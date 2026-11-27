@@ -268,7 +268,7 @@
   .scrim.ok h2 { color: var(--ok-ink); }
   .scrim.found h2 { color: var(--scope-ink); }
   :global(:root[data-theme="dark"]) .scrim { background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(8, 12, 26, 0.8) 0%, rgba(8, 12, 26, 0.6) 55%, rgba(8, 12, 26, 0) 100%); }
-  :global(:root[data-theme="dark"]) .scrim h2 { color: var(--proof); text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7); }
+  :global(:root[data-theme="dark"]) .scrim h2 { color: var(--proof); text-shadow: 0 0 3px #080c1a, 0 0 8px #080c1a, 0 0 16px #080c1a, 0 2px 18px rgba(0, 0, 0, 0.7); }
   :global(:root[data-theme="dark"]) .scrim.ok h2 { color: var(--ok); }
   :global(:root[data-theme="dark"]) .scrim.found h2 { color: var(--scope); }
 
