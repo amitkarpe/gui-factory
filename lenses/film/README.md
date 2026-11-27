@@ -99,3 +99,10 @@ Click a scene label or the "Go deeper" bar; Esc goes back to depth 1 at the same
 - **Layout is generic and plain.** Big stories with many networks get a wide, flat set; there is no per-story art direction.
 - **Not cold-tested.** No newcomer test was run; clarity is my guess.
 - **Desktop only.** No phone or tablet layout, on purpose.
+
+## Goal 4 fixes (critic round 3, #33)
+
+| What | How |
+|---|---|
+| Proof slam | A solid dark band crosses the top for 1.5 s with the title split in red and cyan (RGB split, one smooth settle, no flicker); a translucent red scrim lets the lit tower show through below it; then the card. Only at the Story level (`view.depth === 1`), so the drawer stays readable at the other depths. Never in calm. |
+| Act bands | Dark and 84% translucent in both themes (the set shows through), a per-act accent colour, 1.8 s. Every stage opens with one: Briefing, Recon, Foothold, Proof, Debrief. |
