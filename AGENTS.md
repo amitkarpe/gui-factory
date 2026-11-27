@@ -4,6 +4,13 @@ The entry point for every agent in this repository: Claude Code (through
 `CLAUDE.md`), Codex and cloud agents. It holds a copy of the Amit core, then
 this repository's read order and rules. Authority lives in `POLICY.md` only.
 
+**Agent from another repo or factory?** This is the GUI factory: you write one
+story file and any lens (X-ray, Arena, Film) plays it. Follow
+[README.md, "Use it from another project"](README.md#use-it-from-another-project-for-example-a-nextflow-factory):
+clone read only, write `stories/<name>.story.js`, run the checker, play it. If you
+get stuck or need a fact that is not written down, open an Issue here titled
+`adopter: <your repo>: <question>`. Do not push to this repository.
+
 <!-- AMIT-CORE:BEGIN — public copy of ~/.config/agent/CORE.md, built by amitkarpe/dotfiles scripts/build-agent-core.sh. Do not edit here; edit the source and copy again. -->
 
 ## Amit Core — read at every agent launch
