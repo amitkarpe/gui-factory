@@ -140,7 +140,7 @@ async function start() {
     const rel = (r) => ({ x: r.left - sr.left - 6, y: r.top - sr.top - 6, w: r.width + 12, h: r.height + 12 });
     const blocks = ["whatif", "actcard", "banner", "stamp", "lock", "findchip", "drawer", "endcard", "whatifbanner"].map((id) => $(id))
       .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "banner", "stamp", "lock"].includes(n.id)))
-      .map((n) => rel((n.id === "actcard" || (n.id === "stamp" && n.classList.contains("big")) ? n.firstElementChild || n : n).getBoundingClientRect()));
+      .map((n) => rel((n.id === "actcard" ? n.firstElementChild || n : n).getBoundingClientRect()));
     const orbs = world.orbBoxes(); // labels never sit on an actor
     const placed = [], used = new Set(); let lines = "";
     for (const a of want) {
@@ -251,10 +251,10 @@ async function start() {
     }
     // act title: the first beat of a stage opens with a full-width title band for 1.5 s (never with the stamp or the end card)
     const firstOfStage = M.beats.find((x) => x.t >= stage.t);
-    const actOn = firstOfStage === b && rs < 1.5 && view.depth === 1 && b !== M.key.finding && b !== M.key.done && !view.fixOn;
+    const actOn = firstOfStage === b && rs < 1.8 && view.depth === 1 && b !== M.key.finding && b !== M.key.done && !view.fixOn;
     $("actno").textContent = "Act " + (ROMAN[si] || si + 1) + (stage.name && stage.act && stage.act !== stage.name ? " · " + stage.name : "");
     $("actname").textContent = stage.act || stage.name; $("actwhat").textContent = stage.what;
-    $("actcard").classList.toggle("on", actOn);
+    $("actcard").classList.toggle("on", actOn); $("actcard").dataset.act = String(si % 5);
     // target lock: about 2 s into the film the set powers up and the subject of the story is named (lens words only: story values)
     const clock0 = Math.max(0, M.since(M.beats[0], t)), subj = story.subject;
     const lockOn = !!subj && !actOn && view.depth === 1 && !view.fixOn && b !== M.key.finding && b !== M.key.done && (view.calm ? b === M.beats[0] : clock0 >= 2 && clock0 < 7);
@@ -265,7 +265,7 @@ async function start() {
     $("banner").textContent = bannerOn ? b.banner : ""; $("banner").classList.toggle("on", bannerOn); $("banner").classList.toggle("scope", b.type === "scope");
     // signature stamp at the finding beat (or the fix holding, in the replay)
     const F = M.key.finding, sf = M.since(F, t), stamp = $("stamp"), fixedNow = () => view.fixOn && M.fix;
-    const stampOn = !!F && b === F && (view.calm || rs >= 0.35);
+    const stampOn = !!F && b === F && (view.calm || rs >= 0.2);
     if (F) {
       const fixed = view.fixOn && M.fix;
       const sev = F.severity || (story.subject && story.subject.severity);
@@ -277,7 +277,8 @@ async function start() {
     }
     stamp.classList.toggle("on", stampOn); stamp.classList.toggle("calm", view.calm);
     // the first 1.2 s of the proof the card fills the stage (one slam, one glitch); then it settles to the card (never in calm)
-    stamp.classList.toggle("big", stampOn && !view.calm && !fixedNow() && rs < 1.55);
+    const slam = stampOn && !view.calm && !fixedNow() && view.depth === 1 && rs < 1.55; // only on the Story level: the drawer stays readable at the others
+    stamp.classList.toggle("big", slam); stageEl.classList.toggle("slam", slam);
     $("stampbig").dataset.t = $("stampbig").textContent;
     // the proof flash: one warm burst of light behind the cards, 1.2 s, never in calm
     $("flash").style.opacity = F && b === F && !view.calm && view.depth === 1 && !view.fixOn ? String(+(0.55 * Math.pow(Math.max(0, 1 - rs / 1.2), 2)).toFixed(3)) : "0";
