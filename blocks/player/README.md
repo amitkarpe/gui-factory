@@ -28,6 +28,7 @@ const lens = exposeLens(p, { onDepth: (n) => draw(p.state()), onCalm: (on) => dr
 | `depth(n)` | 1 Story, 2 Connections, 3 Parts and what is touched, 4 Why it matters |
 | `calm(on)` | Calm mode: no autoplay, no non-essential motion, same meaning. On at load when `prefers-reduced-motion: reduce` |
 | `state()` | `{t, beatId, stage, now, depth, calm, playing, speed, mode}`; `t, beatId, stage, now` equal `stateAt(t)` |
+| `labels()` | Canvas and WebGL lenses: their drawn label boxes `[{x, y, w, h, text}]` in CSS pixels (pass `labels` to `exposeLens`). DOM lenses: `[]` |
 
 The page also marks: `data-wow="now"` (shows `now`), `data-wow="phase"` (shows the stage name), `data-wow="theme"` (one click: light/dark), `data-wow="calm"` (the Calm switch), `data-wow="label"` (labels, for the overlap check), `data-wow="finding"`, `data-wow="primary"` (the play button).
 
