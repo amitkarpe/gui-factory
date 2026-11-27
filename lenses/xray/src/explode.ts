@@ -58,8 +58,10 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
     ? layers.map((l, i) => ({ name: String(l.name), broken: i === brokenLayer })).reverse()
     : [{ name: String(focus.name), broken: true }];
   const nSlab = slabs.length, bIdx = slabs.findIndex((x) => x.broken);
-  // Parts: the path parts first, in path order (front row), then the others (back row). At most 6.
-  const order = [...pathParts, ...world.parts.filter((p) => !pathParts.includes(p))].slice(0, 6);
+  // Parts: every part on the path first, in path order (front row), then the others (back rows). Only the unrelated ones are trimmed (to fill six):
+  // a part the token must reach, the struck part and the fix gate are never dropped, however long the path is.
+  const must = [...pathParts, ...[targetPart, world.gate].filter((id): id is string => !!id && world.parts.includes(id) && !pathParts.includes(id))];
+  const order = [...must, ...world.parts.filter((p) => !must.includes(p))].slice(0, Math.max(6, must.length));
   const cards: Card[] = order.map((id, i) => {
     const row = Math.floor(i / 3), col = i % 3, inRow = Math.min(3, order.length - row * 3);
     const p = places[id];
