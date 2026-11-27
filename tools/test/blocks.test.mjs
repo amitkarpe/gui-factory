@@ -45,6 +45,15 @@ test("totals: one rule for requests; a story with no finding and no done", () =>
   assert.equal(o.requests, 3); assert.equal(o.hasFinding, false); assert.equal(o.hasDone, false); assert.equal(o.result, "ok");
 });
 
+test("requests sum beat.count (default 1), per docs/STORY-FORMAT.md", () => {
+  // b03 (look, t 10) merges 3 requests; b04 (probe, t 16) keeps the default 1.
+  const merged = { ...demo, beats: demo.beats.map((b) => (b.id === "b03" ? { ...b, count: 3 } : b)) };
+  assert.equal(stateAt(merged, 12).requests, 3);
+  assert.equal(stateAt(merged, 17).requests, 4);
+  assert.equal(totals(merged).requests, 6);
+  assert.equal(totals(demo).requests, 4, "no count field: each request beat counts 1");
+});
+
 test("holdSeconds = max(2, chars/17)", () => {
   assert.equal(holdSeconds(demo, { plain: "short" }), 2);
   assert.equal(holdSeconds(demo, { plain: "x".repeat(85) }), 5);
@@ -172,4 +181,51 @@ test("player: jump goes beat to beat", () => {
   p.jump(-1); assert.equal(p.state().beatId, "b02");
   p.seek(41); p.jump(-1); assert.equal(p.t, 40);
   assert.equal(beatIndexAt(demo, 4), 1);
+});
+
+test("player: previous beat skips beats that share the current t (story 1.0 allows ties)", () => {
+  // b03 and b04 both at 10: the later one wins, so at t 10 "previous" must go to b02 (t 4), not stay at 10.
+  const tied = { ...demo, beats: demo.beats.map((b) => (b.id === "b04" ? { ...b, t: 10 } : b)) };
+  const p = createPlayer(tied);
+  p.seek(10); assert.equal(p.state().beatId, "b04");
+  p.jump(-1); assert.equal(p.t, 4); assert.equal(p.state().beatId, "b02");
+  const start = { ...demo, beats: demo.beats.map((b) => (b.id === "b02" ? { ...b, t: 0 } : b)) };
+  const q = createPlayer(start);
+  q.seek(0); q.jump(-1); assert.equal(q.t, 0, "ties at the first t go to 0");
+});
+
+// A tiny story whose gaps are all shorter than the hold: on screen = max(gap, hold) / speed exactly.
+const holdStory = {
+  ...demo,
+  duration: 3,
+  beats: [
+    { ...demo.beats[0], id: "h1", t: 0, plain: "Short." },          // 6 chars: hold is the 2 s floor (6/17 = 0.35 s)
+    { ...demo.beats[1], id: "h2", t: 0.5, plain: "x".repeat(68) },  // 68 chars: hold 4 s
+    { ...demo.beats[2], id: "h3", t: 1, plain: "Also short." },     // 11 chars: hold is the 2 s floor
+    { ...demo.beats[3], id: "h4", t: 2, plain: "End." },
+  ],
+};
+
+test("player: the 2 s floor holds short Now lines (a player without the floor fails here)", () => {
+  const { shown } = onScreen(holdStory, 1);
+  assert.deepEqual(shown.map((x) => x.i), [0, 1, 2, 3]);
+  const want = [2, 4, 2];
+  for (let n = 0; n < 3; n++) assert.ok(Math.abs(shown[n].secs - want[n]) < 0.03, `beat ${n} on screen ${shown[n].secs.toFixed(2)} s at 1x, want ${want[n]} s`);
+});
+
+test("player: the hold is divided by speed (on screen = max(gap, hold) / speed)", () => {
+  for (const speed of [1, 2, 4, 8]) {
+    const { shown } = onScreen(holdStory, speed);
+    for (let n = 0; n < 3; n++) {
+      const want = Math.max(gapOf(holdStory, n), holdSeconds(holdStory, holdStory.beats[n])) / speed;
+      assert.ok(Math.abs(shown[n].secs - want) < 0.03, `${speed}x: beat ${n} on screen ${shown[n].secs.toFixed(3)} s, want ${want.toFixed(3)} s`);
+    }
+  }
+  // The real demo-1 too: each beat's time on screen is bounded on both sides, so a hold not divided by speed fails at 8x.
+  const { shown } = onScreen(demo1, 8);
+  for (const { i, secs } of shown) {
+    if (demo1.beats[i].t >= demo1.duration) continue;
+    const want = Math.max(gapOf(demo1, i), holdSeconds(demo1, demo1.beats[i])) / 8;
+    assert.ok(Math.abs(secs - want) < 0.03, `8x: beat ${demo1.beats[i].id} on screen ${secs.toFixed(3)} s, want ${want.toFixed(3)} s`);
+  }
 });

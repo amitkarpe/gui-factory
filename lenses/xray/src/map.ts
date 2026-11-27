@@ -1,0 +1,345 @@
+// Depths 1 and 2: the blueprint map. dagre places every node from the story's places and links,
+// so a new story needs no fixed positions. Drawn once; update(t) only moves the pulse and sets classes.
+import dagre from "@dagrejs/dagre";
+import type { World } from "./model";
+import { clamp01, ease } from "./model";
+import { s, setText, toggle, wrap, measure, FONT, MONO } from "./dom";
+
+export interface Frame { t: number; bi: number; beat: any; next: any; depth: number; calm: boolean; fix: boolean; sel: string | null }
+
+type Box = { x: number; y: number; w: number; h: number };
+const NODE_W = 184, PAD = 12;
+const F_NAME = `600 17px ${FONT}`, F_SMALL = `400 14px ${FONT}`, F_MONO = `400 13px ${MONO}`, F_LABEL = `500 13px ${FONT}`, F_GROUP = `700 14px ${FONT}`;
+
+export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string) => void) {
+  const { story, places } = world;
+
+  // Node content is measured first, so the box always fits its words.
+  const inner = NODE_W - PAD * 2;
+  const content: Record<string, { name: string[]; cap: string[]; detail: string[]; actors: { id: string; x: number; y: number }[]; h: number }> = {};
+  for (const id of world.nodes) {
+    const p = places[id];
+    const name = wrap(p.name, F_NAME, inner, 2);
+    const cap = wrap(p.caption || p.note || "", F_SMALL, inner, 2);
+    const detail = wrap([p.port != null ? `port ${p.port}` : "", p.ip || "", p.service || ""].filter(Boolean).join(" · "), F_MONO, inner, 2);
+    // Actor chips: a dot and a name, wrapped in rows.
+    const acts = Object.keys(story.actors || {}).filter((a) => world.actorNode(a) === id);
+    const chips: { id: string; x: number; y: number }[] = [];
+    let cx = 0, row = 0;
+    for (const a of acts) {
+      const w = 18 + Math.min(measure(story.actors[a].name, F_SMALL), inner - 18) + 12;
+      if (cx > 0 && cx + w > inner) { cx = 0; row++; }
+      chips.push({ id: a, x: cx, y: row * 24 });
+      cx += w;
+    }
+    const rowH = Math.max(acts.length ? (row + 1) * 24 : 0, detail.length * 17 + 6);
+    const h = PAD + name.length * 21 + (cap.length ? 4 + cap.length * 18 : 0) + (rowH ? 10 + rowH : 0) + PAD;
+    content[id] = { name, cap, detail, actors: chips, h };
+  }
+  // Group with no node at any depth: left out of the layout (R1 rule 2).
+  const inGroup = (n: string, grp: string) => { let c = places[n].in, k = 0; while (c && k++ < 32) { if (c === grp) return true; c = places[c]?.in; } return false; };
+  const groups = world.groups.filter((grp) => world.nodes.some((n) => inGroup(n, grp)));
+  const depthOf = (id: string) => { let k = 0, c = places[id].in; while (c && k < 32) { k++; c = places[c]?.in; } return k; };
+
+  // Lay out left-to-right and top-to-bottom; keep the one that draws biggest in this stage.
+  const avail = svg.getBoundingClientRect();
+  const AW = Math.max(400, avail.width), AH = Math.max(300, avail.height);
+  function layout(rankdir: "LR" | "TB", nodesep: number, ranksep: number) {
+    const g = new dagre.graphlib.Graph({ compound: true, multigraph: true });
+    g.setGraph({ rankdir, nodesep, ranksep, edgesep: 16, marginx: 8, marginy: 8 });
+    g.setDefaultEdgeLabel(() => ({}));
+    for (const id of world.nodes) g.setNode(id, { width: NODE_W, height: content[id].h });
+    for (const id of groups) g.setNode(id, {});
+    for (const id of [...world.nodes, ...groups]) { const pa = places[id].in; if (pa && groups.includes(pa)) g.setParent(id, pa); }
+    world.links.forEach((l, i) => g.setEdge(l.a, l.b, { minlen: 1 }, "e" + i));
+    dagre.layout(g);
+    const nodeBox: Record<string, Box> = {};
+    for (const id of world.nodes) { const n = g.node(id); nodeBox[id] = { x: n.x! - n.width / 2, y: n.y! - n.height / 2, w: n.width, h: n.height }; }
+    // Group boxes: the union of what is inside, plus room for the title. Inner groups first.
+    const groupBox: Record<string, Box> = {};
+    for (const id of groups.slice().sort((a, b) => depthOf(b) - depthOf(a))) {
+      const kids = [...world.nodes, ...groups].filter((k) => places[k].in === id).map((k) => nodeBox[k] || groupBox[k]).filter(Boolean);
+      if (!kids.length) continue;
+      const x0 = Math.min(...kids.map((b) => b.x)) - 14, y0 = Math.min(...kids.map((b) => b.y)) - 38;
+      const x1 = Math.max(...kids.map((b) => b.x + b.w)) + 14, y1 = Math.max(...kids.map((b) => b.y + b.h)) + 14;
+      groupBox[id] = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    }
+    const edges = g.edges().map((e) => ({ i: +(e.name || "e0").slice(1), pts: (g.edge(e).points || []) as { x: number; y: number }[] }));
+    const all = [...Object.values(nodeBox), ...Object.values(groupBox)];
+    const vx = Math.min(...all.map((b) => b.x)) - 14, vy = Math.min(...all.map((b) => b.y)) - 16;
+    const vw = Math.max(...all.map((b) => b.x + b.w)) + 14 - vx, vh = Math.max(...all.map((b) => b.y + b.h)) + 16 - vy;
+    return { nodeBox, groupBox, edges, vx, vy, vw, vh, scale: Math.min(AW / vw, AH / vh) };
+  }
+  const tries = [layout("LR", 40, 64), layout("TB", 40, 64), layout("LR", 32, 52), layout("TB", 32, 52), layout("LR", 28, 40)];
+  const L0 = tries.reduce((a, b) => (b.scale > a.scale * 1.04 ? b : a));
+  const { nodeBox, groupBox } = L0;
+  // Never blow small maps up past 1.3x; centre them instead.
+  const sc = Math.min(1.3, L0.scale);
+  const vw = AW / sc, vh = AH / sc;
+  const vx = L0.vx - (vw - L0.vw) / 2, vy = L0.vy - (vh - L0.vh) / 2;
+  svg.setAttribute("viewBox", `${vx} ${vy} ${vw} ${vh}`);
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  const liveGroups = groups.filter((id) => groupBox[id]).sort((a, b) => depthOf(b) - depthOf(a));
+
+  // ---- draw ----
+  // Group titles and labels sit above the moving packet, so no line or trail ever runs through their words.
+  const L = { groups: s("g"), ring: s("g"), edges: s("g"), nodes: s("g"), beam: s("g"), pulse: s("g"), titles: s("g"), labels: s("g"), tags: s("g") };
+  const defs = s("defs");
+  svg.append(defs, ...Object.values(L));
+
+  const groupEls: Record<string, SVGElement> = {};
+  for (const id of liveGroups.slice().reverse()) {
+    const b = groupBox[id]; if (!b) continue;
+    const p = places[id];
+    const el = s("g", { class: `grp k-${p.kind}`, "data-id": id });
+    el.append(s("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 14, class: "grp-box" }));
+    // The title sits on a small plate above the lines, so no line ever runs through it.
+    const title = wrap(p.name, F_GROUP, b.w - 32, 1)[0];
+    const tw = measure(title, F_GROUP);
+    const sub = [p.cidr, p.caption].filter(Boolean).join(" · ");
+    const subOk = !!sub && tw + 40 + measure(sub, F_SMALL) < b.w - 24;
+    const plate = s("g", { class: `grp-plate k-${p.kind}` },
+      s("rect", { x: b.x + 8, y: b.y + 7, width: tw + 16, height: 24, rx: 8, class: "plate" }),
+      s("text", { x: b.x + 16, y: b.y + 24, class: "grp-title", "data-wow": "label" }, title));
+    if (subOk) plate.append(s("g", { class: "d2" },
+      s("rect", { x: b.x + 16 + tw + 8, y: b.y + 7, width: measure(sub, F_SMALL) + 12, height: 24, rx: 8, class: "plate" }),
+      s("text", { x: b.x + 16 + tw + 14, y: b.y + 24, class: "grp-sub", "data-wow": "label" }, sub)));
+    groupEls[id] = el;
+    L.groups.append(el);
+    L.titles.append(plate);
+  }
+
+  const edgeEls: { el: SVGElement; a: string; b: string; d: string; pts: { x: number; y: number }[]; label: SVGElement | null }[] = [];
+  const curve = (pts: { x: number; y: number }[]) => pts.map((p, i) => (i ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1)).join(" ");
+  // Labels sit on their line, in a spot that covers no box and no other label.
+  const hit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const taken: Box[] = Object.values(nodeBox).map((b) => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 }));
+  for (const id of liveGroups) { const b = groupBox[id]; taken.push({ x: b.x, y: b.y, w: Math.min(b.w, measure(places[id].name, F_GROUP) + 40), h: 34 }); }
+  const pointAt = (pts: { x: number; y: number }[], f: number) => {
+    const len = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
+    let d = f * len.reduce((x, y) => x + y, 0);
+    for (let i = 0; i < len.length; i++) {
+      if (d <= len[i] || i === len.length - 1) {
+        const k = len[i] ? Math.min(1, d / len[i]) : 0, dx = pts[i + 1].x - pts[i].x, dy = pts[i + 1].y - pts[i].y, l = Math.hypot(dx, dy) || 1;
+        return { x: pts[i].x + dx * k, y: pts[i].y + dy * k, nx: -dy / l, ny: dx / l };
+      }
+      d -= len[i];
+    }
+    return { ...pts[0], nx: 0, ny: 1 };
+  };
+  for (const e of L0.edges) {
+    const l = world.links[e.i];
+    const pts = e.pts;
+    const d = curve(pts);
+    const path = s("path", { d, class: "edge" + (l.blocked ? " blocked" : "") });
+    L.edges.append(path);
+    let lab: SVGElement | null = null;
+    if (pts.length > 1 && l.label) {
+      const text = wrap(l.label, F_LABEL, 220, 1)[0];
+      const w = measure(text, F_LABEL) + 18, h = 24;
+      // On the line first; if no room there, beside it, joined to the line by a short leader.
+      let best: Box | null = null, anchor: { x: number; y: number } | null = null;
+      search: for (const off of [0, -30, 30, -52, 52, -76, 76, -100, 100, -124, 124]) {
+        for (const f of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]) {
+          const c = pointAt(pts, f); const cx = c.x + c.nx * off, cy = c.y + c.ny * off;
+          const box = { x: cx - w / 2, y: cy - h / 2, w, h };
+          if (!taken.some((t) => hit(t, box))) { best = box; anchor = off ? c : null; break search; }
+        }
+      }
+      if (!best) { const c = pointAt(pts, 0.5); best = { x: c.x - w / 2, y: c.y - h / 2, w, h }; }
+      taken.push(best);
+      const lead = anchor ? s("line", { x1: anchor.x, y1: anchor.y, x2: Math.max(best.x, Math.min(best.x + w, anchor.x)), y2: anchor.y < best.y ? best.y : best.y + h, class: "leader" }) : null;
+      // The label box is the plate and its words; the thin leader line is not part of it.
+      lab = s("g", { class: "elabel" }, lead,
+        s("g", { "data-wow": "label" },
+          s("rect", { x: best.x, y: best.y, width: w, height: h, rx: 12 }),
+          s("text", { x: best.x + w / 2, y: best.y + 16.5, "text-anchor": "middle" }, text)));
+      L.labels.append(lab);
+    }
+    edgeEls.push({ el: path, a: l.a, b: l.b, d, pts, label: lab });
+  }
+
+  const nodeEls: Record<string, SVGElement> = {};
+  const chipEls: Record<string, SVGElement> = {};
+  for (const id of world.nodes) {
+    const b = nodeBox[id], c = content[id], p = places[id];
+    const el = s("g", { class: "node" + (id === world.focus ? " focus" : ""), "data-id": id, "data-wow": "part", tabindex: 0, role: "button", "aria-describedby": "hint-trace" });
+    el.append(s("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 10, class: "node-box" }));
+    let y = b.y + PAD + 15;
+    for (const line of c.name) { el.append(s("text", { x: b.x + PAD, y, class: "n-name" }, line)); y += 21; }
+    if (c.cap.length) { y += 2; for (const line of c.cap) { el.append(s("text", { x: b.x + PAD, y, class: "n-cap" }, line)); y += 18; } }
+    const rowY = y + 8;
+    const chips = s("g", { class: "d1" });
+    for (const ch of c.actors) {
+      const a = story.actors[ch.id];
+      const name = wrap(a.name, F_SMALL, inner - 18, 1)[0];
+      const chip = s("g", { class: "chip" },
+        s("circle", { cx: b.x + PAD + ch.x + 7, cy: rowY + ch.y + 9, r: 6, class: "chip-dot", style: a.color ? `--ac:${a.color}` : null }),
+        s("text", { x: b.x + PAD + ch.x + 18, y: rowY + ch.y + 13.5, class: "chip-name" }, name));
+      chipEls[ch.id] = chip;
+      chips.append(chip);
+    }
+    el.append(chips);
+    const det = s("g", { class: "d2" });
+    c.detail.forEach((line, k) => det.append(s("text", { x: b.x + PAD, y: rowY + 13 + k * 17, class: "n-det" }, line)));
+    el.append(det);
+    el.addEventListener("click", () => onSelect(id));
+    el.addEventListener("keydown", (ev) => { const k = (ev as KeyboardEvent).key; if (k === "Enter" || k === " ") { ev.preventDefault(); ev.stopPropagation(); onSelect(id); } });
+    nodeEls[id] = el;
+    L.nodes.append(el);
+  }
+
+  // ---- signature (X-ray reveal on the focus) ----
+  const fb = world.focus ? nodeBox[world.focus] : null;
+  const wall = world.focusGroup && groupBox[world.focusGroup] ? groupBox[world.focusGroup] : null;
+  let beam: SVGElement | null = null, ring: SVGElement | null = null, ringFill: SVGElement | null = null, stopTag: SVGElement | null = null, fixTag: SVGElement | null = null;
+  if (fb) {
+    defs.append(s("clipPath", { id: "clip-focus" }, s("rect", { x: fb.x, y: fb.y, width: fb.w, height: fb.h, rx: 10 })));
+    defs.append(s("linearGradient", { id: "beam-grad", x1: 0, x2: 1, y1: 0, y2: 0 },
+      s("stop", { offset: "0", "stop-color": "var(--beam)", "stop-opacity": "0" }),
+      s("stop", { offset: "0.5", "stop-color": "var(--beam)", "stop-opacity": "0.85" }),
+      s("stop", { offset: "1", "stop-color": "var(--beam)", "stop-opacity": "0" })));
+    beam = s("rect", { x: fb.x, y: fb.y, width: 60, height: fb.h, fill: "url(#beam-grad)", "clip-path": "url(#clip-focus)", class: "beam", "data-wow": "signature", visibility: "hidden" });
+    L.beam.append(beam);
+    if (wall) {
+      defs.append(s("clipPath", { id: "clip-wall" }, s("rect", { x: wall.x, y: wall.y, width: wall.w, height: wall.h, rx: 14 })));
+      ringFill = s("circle", { cx: fb.x + fb.w / 2, cy: fb.y + fb.h / 2, r: 0, class: "ring-fill", "clip-path": "url(#clip-wall)" });
+      ring = s("circle", { cx: fb.x + fb.w / 2, cy: fb.y + fb.h / 2, r: 0, class: "ring", "clip-path": "url(#clip-wall)" });
+      L.ring.append(ringFill, ring);
+      const tag = "STOPS HERE";
+      const tw = measure(tag, `700 13px ${FONT}`) + tag.length * 0.8 + 22;
+      stopTag = s("g", { class: "stop-tag", visibility: "hidden", "data-wow": "label" },
+        s("rect", { x: wall.x + wall.w / 2 - tw / 2, y: wall.y + wall.h - 12, width: tw, height: 24, rx: 12 }),
+        s("text", { x: wall.x + wall.w / 2, y: wall.y + wall.h + 4.5, "text-anchor": "middle" }, tag));
+      L.tags.append(stopTag);
+    }
+    if (world.gate) {
+      const tag = "Blocked by the fix";
+      const tw = measure(tag, `700 13px ${FONT}`) + tag.length * 0.8 + 22;
+      fixTag = s("g", { class: "fix-tag", visibility: "hidden", "data-wow": "label" },
+        s("rect", { x: fb.x + fb.w / 2 - tw / 2, y: fb.y + fb.h - 12, width: tw, height: 24, rx: 12 }),
+        s("text", { x: fb.x + fb.w / 2, y: fb.y + fb.h + 4.5, "text-anchor": "middle" }, tag));
+      L.tags.append(fixTag);
+    }
+  }
+  const ringMax = fb && wall ? Math.max(...[[wall.x, wall.y], [wall.x + wall.w, wall.y], [wall.x, wall.y + wall.h], [wall.x + wall.w, wall.y + wall.h]].map(([x, y]) => Math.hypot(x - (fb.x + fb.w / 2), y - (fb.y + fb.h / 2)))) : 0;
+
+  // ---- pulse: who talks to whom, for the current beat ----
+  const trail = s("path", { class: "trail", d: "" });
+  const dot = s("circle", { class: "dot", r: 7, cx: 0, cy: 0, visibility: "hidden" });
+  const selfRing = s("rect", { class: "self-ring", rx: 14, visibility: "hidden" });
+  L.pulse.append(trail, selfRing, dot);
+  const routeCache = new Map<string, { pts: { x: number; y: number }[]; len: number[]; total: number }>();
+  const centre = (id: string) => ({ x: nodeBox[id].x + nodeBox[id].w / 2, y: nodeBox[id].y + nodeBox[id].h / 2 });
+  const route = (a: string, b: string) => {
+    const key = a + ">" + b;
+    if (!routeCache.has(key)) {
+      const e = edgeEls.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+      let pts = e ? (e.a === a ? e.pts : e.pts.slice().reverse()) : [];
+      if (!pts.length) { const p = centre(a), q = centre(b); const mx = (p.x + q.x) / 2, my = Math.min(p.y, q.y) - 60; pts = [p, { x: mx, y: my }, q]; }
+      const len = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
+      routeCache.set(key, { pts, len, total: len.reduce((x, y) => x + y, 0) });
+    }
+    return routeCache.get(key)!;
+  };
+  const along = (r: { pts: { x: number; y: number }[]; len: number[]; total: number }, f: number) => {
+    let d = f * r.total; const pts = r.pts;
+    for (let i = 0; i < r.len.length; i++) {
+      if (d <= r.len[i] || i === r.len.length - 1) { const k = r.len[i] ? Math.min(1, d / r.len[i]) : 1; return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * k, y: pts[i].y + (pts[i + 1].y - pts[i].y) * k, i }; }
+      d -= r.len[i];
+    }
+    return { ...pts[0], i: 0 };
+  };
+
+  // Intro: the blueprint draws itself while the first beat plays (a function of t, so a scrub shows it too).
+  const introEls: SVGElement[] = [...L.groups.children, ...L.nodes.children, ...L.edges.children] as SVGElement[];
+  L.edges.querySelectorAll("path").forEach((p) => p.setAttribute("pathLength", "1"));
+  const T_INTRO = Math.min(1.6, Math.max(0.6, story.duration * 0.05));
+  let introDone = false;
+  function intro(q: number) {
+    if (q >= 1 && introDone) return;
+    introDone = q >= 1;
+    const n = introEls.length;
+    introEls.forEach((el, k) => {
+      const a = q >= 1 ? 1 : clamp01((q - (k / n) * 0.65) / 0.35);
+      if (el.tagName === "path") { el.style.strokeDasharray = a >= 1 ? "" : "1"; el.style.strokeDashoffset = a >= 1 ? "" : String(1 - a); }
+      else el.style.opacity = a >= 1 ? "" : String(0.15 + 0.85 * a);
+    });
+    (L.labels as SVGElement).style.opacity = q >= 1 ? "" : String(clamp01((q - 0.7) / 0.3));
+  }
+
+  let lastBi = -1, lastSel: string | null | undefined, lastDepth = -1;
+  function update(f: Frame) {
+    intro(f.calm ? 1 : clamp01(f.t / T_INTRO));
+    const b = f.beat;
+    const fromN = world.actorNode(b.from), toN = world.actorNode(b.to);
+    if (f.bi !== lastBi || f.sel !== lastSel) {
+      for (const id of world.nodes) {
+        toggle(nodeEls[id], "now", id === toN || nodeEls[id] === nodeEls[world.nodeOf(b.place) || ""]);
+        toggle(nodeEls[id], "from", id === fromN && id !== toN);
+        toggle(nodeEls[id], "sel", id === f.sel);
+      }
+      for (const [a, el] of Object.entries(chipEls)) toggle(el, "act", a === b.actor);
+      for (const e of edgeEls) {
+        const on = !!fromN && !!toN && ((e.a === fromN && e.b === toN) || (e.a === toN && e.b === fromN));
+        toggle(e.el, "live", on);
+        if (e.label) toggle(e.label, "live", on);
+        const traced = !!f.sel && (e.a === f.sel || e.b === f.sel);
+        toggle(e.el, "traced", traced);
+        if (e.label) toggle(e.label, "traced", traced);
+      }
+      lastBi = f.bi; lastSel = f.sel;
+    }
+    if (f.depth !== lastDepth) { toggle(svg, "depth2", f.depth >= 2); lastDepth = f.depth; }
+
+    // Pulse along the link, from the actor's place to the receiver's place.
+    const span = Math.max(0.4, Math.min(1.4, ((f.next ? f.next.t : world.story.duration) - b.t) * 0.8));
+    const p = f.calm ? 1 : clamp01((f.t - b.t) / span);
+    if (fromN && toN && fromN !== toN) {
+      const r = route(fromN, toN);
+      const at = along(r, ease(p));
+      dot.setAttribute("cx", at.x.toFixed(1)); dot.setAttribute("cy", at.y.toFixed(1));
+      dot.setAttribute("visibility", "inherit");
+      const pts = [...r.pts.slice(0, at.i + 1), at];
+      trail.setAttribute("d", pts.map((q, i) => (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1)).join(" "));
+      selfRing.setAttribute("visibility", "hidden");
+    } else if (toN || fromN) {
+      const n = nodeBox[(toN || fromN)!];
+      const grow = 4 + 8 * (1 - ease(p));
+      selfRing.setAttribute("x", String(n.x - grow)); selfRing.setAttribute("y", String(n.y - grow));
+      selfRing.setAttribute("width", String(n.w + grow * 2)); selfRing.setAttribute("height", String(n.h + grow * 2));
+      selfRing.setAttribute("opacity", String(0.35 + 0.65 * ease(p)));
+      selfRing.setAttribute("visibility", "inherit");
+      dot.setAttribute("visibility", "hidden"); trail.setAttribute("d", "");
+    } else { dot.setAttribute("visibility", "hidden"); trail.setAttribute("d", ""); selfRing.setAttribute("visibility", "hidden"); }
+
+    // Signature: X-ray beam through the focus, reach ring grows to the wall and stops there.
+    if (fb && beam) {
+      const F = world.finding;
+      const sp = F && f.t >= F.t ? (f.calm ? 1 : clamp01((f.t - F.t) / 2)) : -1;
+      const beamP = sp < 0 ? -1 : clamp01(sp / 0.45);
+      beam.setAttribute("visibility", beamP >= 0 && beamP < 1 ? "inherit" : "hidden");
+      if (beamP >= 0) beam.setAttribute("x", (fb.x - 60 + (fb.w + 60) * ease(beamP)).toFixed(1));
+      toggle(nodeEls[world.focus!], "revealed", sp >= 0.3);
+      const blocked = f.fix && !!world.gate;
+      if (ring && ringFill) {
+        const rp = sp < 0 || blocked ? 0 : ease(clamp01((sp - 0.25) / 0.5));
+        ring.setAttribute("r", (ringMax * rp).toFixed(1));
+        ringFill.setAttribute("r", (ringMax * rp).toFixed(1));
+        toggle(ring, "settled", sp >= 1);
+        const hit = !blocked && sp >= 0.6;
+        if (world.focusGroup && groupEls[world.focusGroup]) {
+          toggle(groupEls[world.focusGroup], "hit", hit);
+          toggle(groupEls[world.focusGroup], "flash", hit && sp < 0.85 && !f.calm);
+        }
+        stopTag?.setAttribute("visibility", hit ? "inherit" : "hidden");
+      }
+      fixTag?.setAttribute("visibility", blocked && sp >= 0.4 ? "inherit" : "hidden");
+    }
+  }
+
+  return { update, nodeBox, focusBox: fb, svg };
+}
+
+export function textWidth(text: string) { return measure(text, F_SMALL); }
+export { setText };
