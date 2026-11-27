@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { serve } from "./serve.mjs";
+import { buildSheet } from "./sheet.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url)), REPO = resolve(TOOLS, "..");
 const argv = process.argv.slice(2), get = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
@@ -122,21 +123,23 @@ for (const t of times) {
   await p2.waitForTimeout(700);
   tiles.push((await p2.screenshot()).toString("base64"));
 }
-await p2.setContent(`<body style="margin:0;background:#fff;display:grid;grid-template-columns:repeat(4,480px);gap:0">${tiles.map((b, i) =>
-  `<figure style="margin:0;position:relative"><img width="480" height="300" style="display:block" src="data:image/png;base64,${b}"><figcaption style="position:absolute;left:4px;top:4px;background:#000c;color:#fff;font:12px system-ui;padding:1px 4px">t=${times[i]}s</figcaption></figure>`).join("")}</body>`);
-await p2.setViewportSize({ width: 1920, height: 900 });
-const sheet = join(out, "04-contact-sheet.png");
-await p2.screenshot({ path: sheet });
 await ctx2.close();
+// The sheet is built in a fresh blank page (sheet.mjs), not in the lens page: the lens CSP would break its styles.
+const sheet = join(out, "04-contact-sheet.png");
+const sheetProblems = await buildSheet(browser, tiles, times, sheet);
 await browser.close();
 srv.close();
+if (sheetProblems.length) {
+  console.error(`CAPTURE FAILED: the contact sheet is wrong (${sheet}):\n  ${sheetProblems.join("\n  ")}`);
+  process.exit(1);
+}
 
 const sorted = frames.slice().sort((a, b) => a - b);
 const res = {
   capture: "tools/capture.mjs", captureSha256: sha256(fileURLToPath(import.meta.url)), when: started, lens: name, sha, root, path, story: storyUrl || storyFile,
   headed: true, viewport: `${W}x${H}`, colorScheme: "light", tourSeconds, drivenBy: "input[type=range]", contactSheetBy: hasLens ? "__lens.seek" : "input[type=range]",
   shots: Object.fromEntries(Object.entries(shots).map(([k, f]) => [k, { file: f, sha256: sha256(f) }])),
-  contactSheet: { file: sheet, sha256: sha256(sheet), times },
+  contactSheet: { file: sheet, sha256: sha256(sheet), times, frames: tiles.length, grid: "4x3 of 480x300, checked in a fresh page" },
   video: { file: video, sha256: sha256(video), inGit: false },
   fps: { median: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null, seconds: sorted.length, pass: sorted.length ? sorted[Math.floor(sorted.length / 2)] >= 30 : null },
   consoleErrors: errors, blockedRequests: blocked,
