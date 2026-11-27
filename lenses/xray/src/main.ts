@@ -135,6 +135,7 @@ function start(story: any) {
     const next = story.beats.slice(bi + 1).find((b: any) => b.t > beat.t) || null;
     const stg = story.stages.find((x: any) => x.id === st.stage) || story.stages[0];
     const depth = ui.manual ?? world.autoDepth(t);
+    lens.depth = depth; // __lens.state().depth always tells the depth on screen, also when the camera moved by itself
     // From 2x up the finding moment is a steady highlight: no beam, wave or flash (WCAG 2.3.1: at most 3 flashes a second).
     const still = clock.mode === "play" && clock.speed >= 2;
     const f: Frame = { t, bi, beat, next, depth, calm: ui.calm, still, fix: ui.fix, sel: ui.sel, sigAt: world.finding ? (ui.manual === null ? world.diveAt : world.finding.t) : 0 };

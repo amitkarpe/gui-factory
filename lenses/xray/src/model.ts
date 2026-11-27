@@ -4,9 +4,9 @@ import { holdSeconds } from "./contract";
 import type { Story } from "./contract";
 
 export const GROUP_KINDS = ["area", "network", "outside"];
-// The finding is a moment on the map first (beam, wave, "Stops here"); the camera dives in after it.
-// It lasts SIG seconds on the screen at 1x. The player slows story time inside a held beat, so the span in story seconds is SIG x that rate.
-const SIG = 1;
+// The finding is one moment (goal 4): the camera dives to the parts at once, a red beam runs ENTRY -> PATH, then "Stops here" slams in.
+// It lasts SIG seconds on the screen at 1x (under 2 s). The player slows story time inside a held beat, so the span in story seconds is SIG x that rate.
+const SIG = 1.8;
 export const MOVE_TYPES = ["connect", "handoff", "try", "proof", "look", "probe", "scope", "plan", "record", "review", "judge", "done", "cleanup", "stop"];
 
 export interface World {
@@ -94,7 +94,7 @@ export function buildWorld(story: Story): World {
   };
 
   // Auto camera: the last beat that names a depth wins; the finding dives to the parts when there are any.
-  // The dive waits SIG seconds, so the finding shows on the map first (never past the next beat).
+  // The dive starts at the finding itself; the moment then plays inside (never past the next beat).
   const changes: { at: number; d: number }[] = [];
   let diveAt = finding ? finding.t : 0, sig = SIG;
   if (finding) {
@@ -107,7 +107,7 @@ export function buildWorld(story: Story): World {
     const d = typeof b.depth === "number" ? b.depth : b === finding && parts.length ? 3 : null;
     if (d === null) return;
     let at = b.t;
-    if (b === finding) { at = b.t + sig; diveAt = at; }
+    if (b === finding) { at = b.t; diveAt = at; }
     changes.push({ at, d });
   });
   changes.sort((a, b) => a.at - b.at);
