@@ -29,11 +29,19 @@ The page loads the story at run time through `blocks/story`. No story text is co
 | Space, arrows, Home, End | Play or pause, step back or forward, jump to start or end |
 | 1x 2x 4x 8x, Step | Speed, or stop at every step |
 | Drag the scrubber | Beat marks show every step; the red mark is the finding |
+| Click the X-RAY rail | Opens the X-ray panel (folded by default so the ring gets the stage); it also opens when you pick a depth or click a thing |
 | Click 1 to 4 in X-ray | Story, Connections, Parts, Why it matters |
 | Click any part, person, agent or the core | X-ray follows that one thing; "Follow the story" goes back |
 | What if it was fixed? | Replays the proof with the fix on (only when the story has `lesson.fix`) |
 | Dark / Calm | Theme and reduced motion; calm keeps every meaning, as still arrows and still marks |
 | Esc | Back to depth 1 and the story |
+
+## Alive from the first second (wow round)
+
+The map never stands still while the story plays: drifting motes, a heartbeat from the core, a scanner on the network wall,
+marching dashes, and a comet that keeps running along the link of the step being held. All of it runs on a presentation
+clock that only ticks while the story plays, so pause, Step and Calm still freeze the picture. Light is a bright morning sky
+with a blueprint grid and colour blooms; dark is night with neon edges.
 
 ## Signature moments
 

@@ -1,9 +1,9 @@
 <script lang="ts">
   // The X-ray panel: 4 depths for what you clicked, or for the story's current step when you clicked nothing.
   import type { Layout } from "./layout";
-  let { S, L, t, idx, depth, sel, seen, touches, proven, onseek, ondepth, onfollow }: {
+  let { S, L, t, idx, depth, sel, seen, touches, proven, onseek, ondepth, onfollow, onclose }: {
     S: any; L: Layout; t: number; idx: number; depth: number; sel: string | null; seen: Set<string>; touches: Record<string, number>; proven: boolean;
-    onseek: (t: number) => void; ondepth: (n: number) => void; onfollow: () => void;
+    onseek: (t: number) => void; ondepth: (n: number) => void; onfollow: () => void; onclose: () => void;
   } = $props();
 
   const NAMES = ["Story", "Connections", "Parts", "Why it matters"];
@@ -27,7 +27,7 @@
 
 <aside class="panel" aria-label="X-ray">
   <div class="head">
-    <div class="kicker">X-ray</div>
+    <div class="kickrow"><div class="kicker">X-ray</div><button class="link-btn" onclick={onclose} aria-label="Fold the X-ray panel">Fold ›</button></div>
     <div class="tabs" role="group" aria-label="Depth">
       {#each NAMES as n, i}
         <button class="tab" class:on={depth === i + 1} aria-pressed={depth === i + 1} onclick={() => ondepth(i + 1)} data-depth={i + 1}>
@@ -117,7 +117,8 @@
 <style>
   .panel { display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--line); min-height: 0; }
   .head { padding: 16px 20px 8px; border-bottom: 1px solid var(--line); }
-  .kicker { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-ink); margin-bottom: 8px; }
+  .kickrow { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .kicker { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-ink); }
   .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .tab { display: flex; align-items: center; gap: 8px; font: 600 13px var(--font); padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; text-align: left; min-height: 36px; }
   .tab .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--chip); font-weight: 800; font-size: 12px; }

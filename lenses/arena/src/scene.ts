@@ -5,6 +5,7 @@ import { holdSeconds } from "../../../blocks/story/index.mjs";
 
 export const SELF = new Set(["start", "think", "plan", "prepare", "stop", "review", "judge", "record", "done"]);
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const TRAIL = [0.04, 0.08, 0.12, 0.17, 0.23, 0.3];
 export const ease = (u: number) => 1 - Math.pow(1 - clamp(u), 3);
 
 export interface Timing { t: number; end: number; rate: number; travel: number; ripple: number; strike: number; fence: number; entrance: number }
@@ -38,11 +39,12 @@ export interface Scene {
   seen: Set<string>; touches: Record<string, number>; reveal: Record<string, number>;
   speaking: string | null; spin: { tok: string; a: number } | null; tag: { x: number; y: number; text: string; color: string; o: number } | null;
   fence: { r: number; closed: boolean; label: string; flash: number } | null;
-  strike: { u: number; chain: P[]; wave: number; flash: number; blocked: boolean; entry: P | null } | null;
+  strike: { u: number; chain: P[]; wave: number; flash: number; blocked: boolean; entry: P | null; sparks: { x: number; y: number; o: number; r: number }[]; glow: number } | null;
+  live: { d: string; color: string; dots: { x: number; y: number; o: number; r: number }[] } | null; // the link of the current step stays alive while it is held
   proven: boolean; clean: number; entrance: number;
 }
 
-export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: boolean; fix: boolean }): Scene {
+export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: boolean; fix: boolean; pt?: number }): Scene {
   const beats: any[] = S.beats;
   let idx = -1; beats.forEach((b, i) => { if (b.t <= t) idx = i; });
   const beat = idx >= 0 ? beats[idx] : null;
@@ -65,11 +67,23 @@ export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: bool
     const u = tm.travel <= 0 ? 1 : (t - b.t) / tm.travel;
     if (u >= 0 && u < 1) {
       const e = 0.3 * ease(u) + 0.7 * u, [x, y] = bez(ln, e);
-      packets.push({ id: b.id, x, y, d: ln.d, u: e, color: col(b.actor), trail: [0.06, 0.12, 0.18].map((k) => bez(ln, Math.max(0, e - k))) });
+      packets.push({ id: b.id, x, y, d: ln.d, u: e, color: col(b.actor), trail: TRAIL.map((k) => bez(ln, Math.max(0, e - k))) });
     }
     const v = tm.ripple <= 0 ? 1 : (t - arrive) / tm.ripple;
     if (v >= 0 && v < 1) ripples.push({ id: b.id, x: z[0], y: z[1], r: rad(to) + 4 + v * 40, o: 1 - v, color: col(b.actor), port: b.port != null ? ":" + b.port : "" });
   });
+
+  // the live link: the current step's lane keeps carrying a comet while the step is held (presentation time, so it stops when paused)
+  let live: Scene["live"] = null;
+  if (!o.calm && beat && beat.from !== beat.to && t >= beat.t + T[idx].travel) {
+    const ln = lane(L.pos(beat.from), L.pos(beatTarget(S, L, beat)), rad(beat.from), rad(beatTarget(S, L, beat))), pt = o.pt ?? 0;
+    const dots: { x: number; y: number; o: number; r: number }[] = [];
+    for (const k of [0, 0.5]) {
+      const u = ((pt / 1.7) + k) % 1;
+      for (let j = 0; j < 5; j++) { const [x, y] = bez(ln, Math.max(0, u - j * 0.035)); dots.push({ x, y, o: (1 - j / 5) * Math.sin(Math.PI * u) , r: 6 - j }); }
+    }
+    live = { d: ln.d, color: col(beat.actor), dots };
+  }
 
   // the speaking actor and the self-beat spinner
   let speaking: string | null = null, spin: Scene["spin"] = null;
@@ -86,7 +100,7 @@ export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: bool
   // a start beat is a request that arrives from outside the map
   if (!o.calm && beat && idx === 0 && beat.type === "start" && speaking && L.tokens[speaking]) {
     const k = L.tokens[speaking], tm = T[0], t0 = beat.t + tm.entrance * 0.55, u = prog(t, t0, tm.travel);
-    if (u > 0 && u < 1) { const ln = lane([k.x - 60, 0], [k.x, k.y], 0, 34); const [x, y] = bez(ln, ease(u)); packets.push({ id: "start", x, y, d: ln.d, u, color: col(beat.actor), trail: [0.06, 0.12, 0.18].map((q) => bez(ln, Math.max(0, ease(u) - q))) }); }
+    if (u > 0 && u < 1) { const ln = lane([k.x - 60, 0], [k.x, k.y], 0, 34); const [x, y] = bez(ln, ease(u)); packets.push({ id: "start", x, y, d: ln.d, u, color: col(beat.actor), trail: TRAIL.map((q) => bez(ln, Math.max(0, ease(u) - q))) }); }
     const v = prog(t, t0 + tm.travel, tm.ripple);
     if (v > 0 && v < 1) ripples.push({ id: "start", x: k.x, y: k.y, r: 38 + v * 36, o: 1 - v, color: col(beat.actor), port: "" });
   }
@@ -123,7 +137,12 @@ export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: bool
       const p = pts[i - 1], q = pts[i]; chain.push([p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w]);
     }
     const entry = pts.length ? pts[0] : null;
-    strike = { u, chain, wave: o.calm || o.fix ? 0 : clamp((u - 0.25) / 0.55), flash: o.calm ? 0 : clamp(1 - Math.abs(u - 0.08) / 0.08), blocked: o.fix, entry };
+    // sparks fly out of the core for about a second; after that only a calm red glow stays (glow)
+    const su = o.calm || o.fix ? 1 : clamp((u - 0.28) / 0.6), sparks = su > 0 && su < 1 ? Array.from({ length: 16 }, (_, i) => {
+      const a = (i / 16) * 2 * Math.PI + (i % 2) * 0.2, dist = 40 + ease(su) * (110 + (i % 3) * 38);
+      return { x: L.focus.x + Math.cos(a) * dist, y: L.focus.y + Math.sin(a) * dist, o: 1 - su, r: 4 - su * 2.5 };
+    }) : [];
+    strike = { u, chain, wave: o.calm || o.fix ? 0 : clamp((u - 0.25) / 0.55), flash: o.calm ? 0 : clamp(1 - Math.abs(u - 0.08) / 0.08), blocked: o.fix, entry, sparks, glow: o.calm || o.fix ? 0 : Math.sin(Math.PI * clamp(u * 1.25)) * 0.9 };
   }
 
   // clean up: the first cleanup beat after the finding returns the focus to green
@@ -132,7 +151,7 @@ export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: bool
 
   // entrance: the first beat builds the arena
   const entrance = o.calm ? 1 : prog(t, beats[0].t, T[0].entrance);
-  return { idx, beat, packets, ripples, arrows, seen, touches, reveal, speaking, spin, tag, fence, strike, proven, clean, entrance };
+  return { idx, beat, packets, ripples, arrows, seen, touches, reveal, speaking, spin, tag, fence, strike, proven, clean, entrance, live };
 }
 
 /** the parts the bug runs through, in order: the way in (hit "entry"), then impact.path */

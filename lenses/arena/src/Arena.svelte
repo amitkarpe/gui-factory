@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { W, H, WALL_R, RING_R, type Layout, type P } from "./layout";
+  import { H, WALL_R, RING_R, FOCUS_R, type Layout, type P } from "./layout";
   import { strikePath, type Scene } from "./scene";
   import { readable, ICONS, STAGE_COLORS, iconFor } from "./look";
 
-  let { S, L, sc, t, depth, calm, fix, dark, sel, dimmed = false, onselect }: {
-    S: any; L: Layout; sc: Scene; t: number; depth: number; calm: boolean; fix: boolean; dark: boolean; sel: string | null; dimmed?: boolean; onselect: (id: string) => void;
+  let { S, L, sc, t, pt = 0, depth, calm, fix, dark, sel, dimmed = false, onselect }: {
+    S: any; L: Layout; sc: Scene; t: number; pt?: number; depth: number; calm: boolean; fix: boolean; dark: boolean; sel: string | null; dimmed?: boolean; onselect: (id: string) => void;
   } = $props();
   const ac = (actor: string | null) => readable(actor ? S.actors[actor]?.color || "#64748b" : "#64748b", dark);
   const focusActor = $derived(L.focus.actors[0] || null);
@@ -57,6 +57,16 @@
   const btn = (tab: number): Record<string, unknown> => (dimmed ? {} : { role: "button", tabindex: tab });
   const sel2 = (e: KeyboardEvent, id: string) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onselect(id); } };
   const enter = (i: number, n: number) => Math.max(0, Math.min(1, sc.entrance * (n + 1) - i));
+  // Ambient life, all driven by pt (presentation seconds that only run while the story plays and calm is off):
+  // drifting motes, the core's heartbeat, a scanner on the wall, marching dashes. At pt 0 (calm) they are still.
+  const rnd = (i: number, k: number) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const MOTES = Array.from({ length: 46 }, (_, i) => ({ x: rnd(i, 1), y: rnd(i, 2), s: 5 + rnd(i, 3) * 12, r: 1.3 + rnd(i, 4) * 2.4, ph: rnd(i, 5) * 6.28, c: Math.floor(rnd(i, 6) * 3) }));
+  const motes = $derived(MOTES.map((m) => ({
+    x: m.x * L.W + Math.sin(pt * 0.35 + m.ph) * 14, y: (((m.y * H - m.s * pt) % H) + H) % H, r: m.r, c: m.c,
+    o: 0.28 + 0.42 * (0.5 + 0.5 * Math.sin(pt * 1.3 + m.ph)),
+  })));
+  const beats2 = $derived([0, 0.5].map((k) => { const ph = (pt / 2.8 + k) % 1; return { r: FOCUS_R + 8 + ph * (WALL_R * 0.62), o: (1 - ph) * 0.5 }; }));
+  const scan = $derived(Array.from({ length: 7 }, (_, j) => { const a = (pt * 55 - j * 7) * (Math.PI / 180); return { d: arc(WALL_R, a, a + 0.12), o: 0.75 * (1 - j / 7) }; }));
   // the busy spinner: a 60° arc on a 34 px circle, drawn at its angle (a rotated path would report a bigger box)
   const spinArc = (deg: number) => {
     const a0 = ((deg - 90) * Math.PI) / 180, a1 = a0 + Math.PI / 3;
@@ -79,7 +89,7 @@
       while (r && r.tagName !== "rect") r = r.previousElementSibling;
       if (!r) return;
       const w = el.getComputedTextLength() + 24;
-      const shift = at == null ? 0 : Math.max(8, Math.min(W - 8 - w, at - w / 2)) - (at - w / 2);
+      const shift = at == null ? 0 : Math.max(8, Math.min(L.W - 8 - w, at - w / 2)) - (at - w / 2);
       r.setAttribute("x", String(-w / 2 + shift)); r.setAttribute("width", String(w)); el.setAttribute("x", String(shift));
     };
     fit();
@@ -89,13 +99,28 @@
   }
 </script>
 
-<svg viewBox="0 0 {W} {H}" class="arena" class:calm class:dimmed aria-label="Arena map: who talks to what, and where" role="group" aria-hidden={dimmed}>
+<svg viewBox="0 0 {L.W} {H}" class="arena" class:calm class:dimmed aria-label="Arena map: who talks to what, and where" role="group" aria-hidden={dimmed}>
   <defs>
-    <radialGradient id="floor" cx="40%" cy="52%" r="70%"><stop offset="0" stop-color="var(--floor-in)" /><stop offset="1" stop-color="var(--floor-out)" /></radialGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="var(--sky-a)" /><stop offset="1" stop-color="var(--sky-b)" /></linearGradient>
+    <radialGradient id="blobA"><stop offset="0" style="stop-color:var(--blob-a);stop-opacity:var(--blob-o)" /><stop offset="1" style="stop-color:var(--blob-a);stop-opacity:0" /></radialGradient>
+    <radialGradient id="blobB"><stop offset="0" style="stop-color:var(--blob-b);stop-opacity:var(--blob-o)" /><stop offset="1" style="stop-color:var(--blob-b);stop-opacity:0" /></radialGradient>
+    <radialGradient id="coreGlow"><stop offset="0" style="stop-color:var(--wall);stop-opacity:var(--core-o)" /><stop offset="0.6" style="stop-color:var(--wall);stop-opacity:calc(var(--core-o) * 0.35)" /><stop offset="1" style="stop-color:var(--wall);stop-opacity:0" /></radialGradient>
+    <radialGradient id="redGlow"><stop offset="0" style="stop-color:var(--proof);stop-opacity:0.55" /><stop offset="1" style="stop-color:var(--proof);stop-opacity:0" /></radialGradient>
+    <radialGradient id="vignette" cx="50%" cy="50%" r="75%"><stop offset="0.55" style="stop-color:var(--proof);stop-opacity:0" /><stop offset="1" style="stop-color:var(--proof);stop-opacity:0.3" /></radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40,0 H0 V40" fill="none" stroke="var(--grid)" stroke-width="1" /></pattern>
+    <pattern id="grid5" width="200" height="200" patternUnits="userSpaceOnUse"><path d="M200,0 H0 V200" fill="none" stroke="var(--grid)" stroke-width="1.6" /></pattern>
     <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)" /></marker>
   </defs>
 
-  <rect x="0" y="0" width={W} height={H} fill="url(#floor)" />
+  <rect x="0" y="0" width={L.W} height={H} fill="url(#sky)" />
+  <circle cx={L.W * 0.1 + Math.sin(pt * 0.17) * 26} cy={H * 0.12 + Math.cos(pt * 0.13) * 18} r="460" fill="url(#blobA)" />
+  <circle cx={L.W * 0.92 + Math.cos(pt * 0.15) * 26} cy={H * 0.95 + Math.sin(pt * 0.12) * 18} r="460" fill="url(#blobB)" />
+  <rect x="0" y="0" width={L.W} height={H} fill="url(#grid)" style="opacity:var(--grid-o)" />
+  <rect x="0" y="0" width={L.W} height={H} fill="url(#grid5)" style="opacity:var(--grid-o)" />
+  <circle class="core-glow" cx={L.focus.x} cy={L.focus.y} r={WALL_R * 1.9} fill="url(#coreGlow)" style="opacity:{enter(0, 4)}" />
+  {#each motes as m, i (i)}
+    <circle class="mote c{m.c}" cx={m.x} cy={m.y} r={m.r} style="opacity:{m.o}" />
+  {/each}
   {#if L.area}
     <rect class="zone" x={L.area.x} y={L.area.y} width={L.area.w} height={L.area.h} rx="22" />
     {#if depth >= 2}<text class="zone-label" x={L.area.x + 18} y={L.area.y + L.area.h - 16} data-label>{L.area.name}</text>{/if}
@@ -114,7 +139,10 @@
 
   <!-- network wall -->
   {#if L.wall}
-    <circle class="wall" class:hit={sc.proven && !fix} cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{enter(1, 4)}" />
+    <circle class="wall-halo" cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{enter(1, 4)}" />
+    <circle class="wall" class:hit={sc.proven && !fix} cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{enter(1, 4)};stroke-dashoffset:{-pt * 14}" />
+    <g class="scan" style="opacity:{enter(1, 4)}">{#each scan as a, j (j)}<path d={a.d} style="opacity:{a.o}" />{/each}</g>
+    {#each beats2 as b, j (j)}<circle class="beat" cx={L.focus.x} cy={L.focus.y} r={b.r} style="opacity:{b.o * enter(0, 4)}" />{/each}
     {#if sc.strike && sc.strike.wave >= 1 && !fix}
       <circle class="wall-flash" cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{Math.max(0, 1 - (sc.strike.u - 0.8) / 0.2)}" />
     {/if}
@@ -122,7 +150,7 @@
 
   <!-- scope fence -->
   {#if sc.fence}
-    <circle class="fence" class:closing={!sc.fence.closed} cx={L.focus.x} cy={L.focus.y} r={sc.fence.r} style="stroke-width:{2.5 + sc.fence.flash * 3}" />
+    <circle class="fence" class:closing={!sc.fence.closed} cx={L.focus.x} cy={L.focus.y} r={sc.fence.r} style="stroke-width:{2.5 + sc.fence.flash * 3};stroke-dashoffset:{pt * 12}" />
     {#if sc.fence.closed}
       <g transform="translate({L.focus.x},{L.focus.y - sc.fence.r})">
         <rect class="lock" x="-8" y="-5" width="16" height="12" rx="2" />
@@ -163,11 +191,18 @@
   {/each}
 
   <!-- the proof strike (signature): a red chain from the way in to the core, a wave that stops at the wall, a flag -->
+  {#if sc.strike && !fix && sc.strike.glow > 0}
+    <circle cx={L.focus.x} cy={L.focus.y} r={FOCUS_R * (2.4 + sc.strike.glow * 1.6)} fill="url(#redGlow)" style="opacity:{sc.strike.glow}" />
+  {/if}
   {#if sc.strike && sc.strike.chain.length > 1}
     <polyline class="chain" class:blocked={fix} points={sc.strike.chain.map((p) => p.join(",")).join(" ")} data-wow={fix ? "fix-path" : "signature"} />
   {/if}
   {#if sc.strike && !fix && sc.strike.wave > 0 && sc.strike.wave < 1}
     <circle class="wave" cx={L.focus.x} cy={L.focus.y} r={L.focus.r + sc.strike.wave * (WALL_R - L.focus.r)} style="opacity:{0.9 * (1 - sc.strike.wave * 0.5)};stroke-width:{9 - sc.strike.wave * 6}" />
+  {/if}
+  {#if sc.strike && !fix && sc.strike.wave > 0.12 && sc.strike.wave < 1}
+    {@const w2 = (sc.strike.wave - 0.12) / 0.88}
+    <circle class="wave" cx={L.focus.x} cy={L.focus.y} r={L.focus.r + w2 * (WALL_R - L.focus.r)} style="opacity:{0.5 * (1 - w2)};stroke-width:{5 - w2 * 3}" />
   {/if}
   {#if sc.strike && sc.strike.entry && sc.strike.flash > 0}
     <circle class="burst" cx={sc.strike.entry[0]} cy={sc.strike.entry[1]} r={18 + (1 - sc.strike.flash) * 34} style="opacity:{sc.strike.flash}" />
@@ -181,7 +216,7 @@
 
   <!-- the focus node -->
   <g class="focus" class:proven={sc.proven && !fix && sc.clean < 1} class:clean={sc.clean >= 1} class:sel={sel === L.focus.id}
-    transform="translate({L.focus.x},{L.focus.y}) scale({0.4 + 0.6 * enter(0, 4)})" {...btn(0)} aria-label={focusName}
+    transform="translate({L.focus.x},{L.focus.y}) scale({(0.4 + 0.6 * enter(0, 4)) * (1 + 0.025 * Math.sin(pt * 2.4))})" {...btn(0)} aria-label={focusName}
     onclick={() => onselect(L.focus.id)} onkeydown={(e) => sel2(e, L.focus.id)}>
     <circle r={L.focus.r} class="focus-disc" style="stroke:{focusActor ? ac(focusActor) : 'var(--accent)'}" />
     {#if focusActor && iconFor(S.actors[focusActor])}
@@ -222,7 +257,9 @@
         {@const k = L.tokens[tid]}
         {@const col = ac(k.actor)}
         <g transform="translate({k.x},{k.y})">
-        {#if sc.speaking === tid}<circle r="46" class="halo" style="fill:{col}" />{/if}
+        <circle r="58" class="aura" style="fill:{col}" />
+        <circle r="44" class="aura in" style="fill:{col}" />
+        {#if sc.speaking === tid}<circle r={50 + 6 * Math.sin(pt * 5)} class="halo" style="fill:{col}" />{/if}
         <g class="tok" class:speaking={sc.speaking === tid} class:sel={sel === tid} {...btn(0)}
           aria-label={k.name} onclick={() => onselect(k.actor || g.id)} onkeydown={(e) => sel2(e, k.actor || g.id)}>
           <rect x="-31" y="-31" width="62" height="62" rx="18" class="tok-box" style="stroke:{col}" />
@@ -261,6 +298,12 @@
     </g>
   {/if}
 
+  <!-- the live link: while a step is held, its lane keeps carrying comets -->
+  {#if sc.live}
+    <path class="live-lane" d={sc.live.d} style="stroke:{readable(sc.live.color, dark)};stroke-dashoffset:{-pt * 26}" />
+    {#each sc.live.dots as q, i (i)}<circle cx={q.x} cy={q.y} r={q.r} style="fill:{readable(sc.live.color, dark)};opacity:{Math.max(0, q.o)}" />{/each}
+  {/if}
+
   <!-- moves -->
   {#each sc.arrows as a (a.id)}
     <path d={a.d} class="arrow" style="stroke:{readable(a.color, dark)}" marker-end="url(#arrowhead)" />
@@ -268,8 +311,9 @@
   {#each sc.packets as p (p.id)}
     <path d={p.d} class="lane" style="stroke:{readable(p.color, dark)}" />
     {#each p.trail as q, i}
-      <circle cx={q[0]} cy={q[1]} r={2 + i * 1.2} style="fill:{readable(p.color, dark)};opacity:{0.2 + i * 0.2}" />
+      <circle cx={q[0]} cy={q[1]} r={6.2 - i * 0.8} style="fill:{readable(p.color, dark)};opacity:{0.62 - i * 0.09}" />
     {/each}
+    <circle class="glow-dot" cx={p.x} cy={p.y} r="17" style="fill:{readable(p.color, dark)}" />
     <circle class="packet" cx={p.x} cy={p.y} r="7" style="fill:{readable(p.color, dark)}" />
   {/each}
   {#each sc.ripples as r (r.id)}
@@ -280,6 +324,12 @@
       <text class="port" x={pp.x} y={pp.y} text-anchor={pp.anchor} style="opacity:{Math.min(1, r.o * 1.6)}" data-label>{r.port}</text>
     {/if}
   {/each}
+  {#if sc.strike && !fix && sc.strike.sparks.length}
+    {#each sc.strike.sparks as k, i (i)}<circle class="spark" cx={k.x} cy={k.y} r={k.r} style="opacity:{k.o}" />{/each}
+  {/if}
+  {#if sc.strike && !fix && sc.strike.glow > 0}
+    <rect class="vignette" x="0" y="0" width={L.W} height={H} fill="url(#vignette)" style="opacity:{sc.strike.glow}" />
+  {/if}
 </svg>
 
 <style>
@@ -287,8 +337,19 @@
   .arena.dimmed { opacity: 0.35; }
   .arena.calm { transition: none; }
   .name, .q, .count, .initial { pointer-events: none; }
-  .zone { fill: var(--zone); stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 6 6; }
+  .core-glow, .mote, .wall-halo, .scan, .beat, .spark, .vignette, .aura, .glow-dot, .live-lane { pointer-events: none; }
+  .mote.c0 { fill: var(--mote-a); } .mote.c1 { fill: var(--mote-b); } .mote.c2 { fill: var(--mote-c); }
+  .zone { fill: var(--zone); stroke: var(--zone-line); stroke-width: 1.5; stroke-dasharray: 6 6; filter: drop-shadow(0 8px 22px var(--shadow)); }
   .zone.out { fill: var(--zone-out); }
+  .wall-halo { fill: none; stroke: var(--wall); stroke-width: 12; opacity: 0.14; filter: blur(7px); }
+  .scan path { fill: none; stroke: var(--wall); stroke-width: 5; stroke-linecap: round; }
+  .beat { fill: none; stroke: var(--wall); stroke-width: 2; }
+  .spark { fill: var(--proof); filter: drop-shadow(0 0 5px var(--proof)); }
+  .vignette { pointer-events: none; }
+  .aura { opacity: var(--aura-o); }
+  .aura.in { opacity: calc(var(--aura-o) * 1.1); }
+  .live-lane { fill: none; stroke-width: 2.5; stroke-dasharray: 3 9; stroke-linecap: round; opacity: 0.7; }
+  .glow-dot { opacity: 0.28; }
   .zone-label { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
   .link { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
   .link-label { font-size: 12px; font-weight: 600; fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
@@ -296,7 +357,7 @@
   .cross circle { fill: var(--surface); stroke: var(--proof); stroke-width: 1.5; }
   .cross path { stroke: var(--proof); stroke-width: 2; stroke-linecap: round; }
   .link.blocked { stroke: var(--proof); stroke-dasharray: 3 6; opacity: 0.7; }
-  .wall { fill: var(--wall-fill); stroke: var(--wall); stroke-width: 2; }
+  .wall { fill: var(--wall-fill); stroke: var(--wall); stroke-width: 2.5; stroke-dasharray: 12 7; }
   .wall.hit { stroke: var(--proof); }
   .wall-flash { fill: none; stroke: var(--proof); stroke-width: 10; }
   .wall-label { font-size: 12px; font-weight: 600; fill: var(--wall-ink); }
@@ -309,7 +370,7 @@
   .seg-bg { fill: none; stroke: var(--ring); stroke-width: 9; stroke-linecap: round; }
   .seg { fill: none; stroke-width: 9; stroke-linecap: round; }
   .part { cursor: pointer; }
-  .part circle { fill: var(--surface); stroke: var(--part); stroke-width: 2; }
+  .part circle { fill: var(--surface); stroke: var(--part); stroke-width: 2; filter: drop-shadow(0 2px 5px var(--shadow)); }
   .part.fog circle { fill: var(--paper); stroke: var(--line-strong); stroke-dasharray: 3 3; }
   .part.path circle { fill: var(--proof-soft); stroke: var(--proof); stroke-width: 2.5; }
   .part.sel circle, .tok.sel .tok-box, .focus.sel .focus-disc { stroke-width: 4; }
@@ -321,7 +382,7 @@
   .part-sub.tag { fill: var(--proof-ink); font-weight: 600; }
   .q { font-size: 14px; font-weight: 700; fill: var(--muted); }
   .count { font-size: 13px; font-weight: 700; fill: var(--ink); }
-  .chain { fill: none; stroke: var(--proof); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+  .chain { fill: none; stroke: var(--proof); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 7px var(--proof)); }
   .chain.blocked { stroke: var(--ok); stroke-dasharray: 2 9; }
   .flag line { stroke: var(--ink); stroke-width: 2.5; }
   .flag path { fill: var(--proof); }
@@ -330,7 +391,7 @@
   .shield path:first-child { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 2; }
   .shield-check { fill: none; stroke: var(--ok); stroke-width: 3.5; stroke-linecap: round; }
   .focus { cursor: pointer; }
-  .focus-disc { fill: var(--surface); stroke-width: 3; filter: drop-shadow(0 4px 10px var(--shadow)); }
+  .focus-disc { fill: var(--surface); stroke-width: 3.5; filter: drop-shadow(0 6px 16px var(--shadow)) drop-shadow(0 0 14px var(--core-edge)); }
   .focus.proven .focus-disc { stroke: var(--proof) !important; fill: var(--proof-soft); }
   .focus.clean .focus-disc { stroke: var(--ok) !important; }
   .focus-label { font-size: 14px; font-weight: 750; fill: var(--ink); }
@@ -340,8 +401,8 @@
   .group { fill: var(--group); stroke: var(--line); stroke-width: 1; }
   .group-label { font-size: 12px; font-weight: 600; fill: var(--muted); }
   .tok { cursor: pointer; }
-  .tok-box { fill: var(--surface); stroke-width: 2.5; filter: drop-shadow(0 3px 8px var(--shadow)); }
-  .halo { opacity: 0.14; }
+  .tok-box { fill: var(--surface); stroke-width: 2.5; filter: drop-shadow(0 5px 12px var(--shadow)); }
+  .halo { opacity: calc(var(--aura-o) * 2.4); pointer-events: none; }
   .tok.speaking .tok-box { stroke-width: 3.5; }
   .name { font-size: 13.5px; font-weight: 650; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 4px; }
   .spin { fill: none; stroke-width: 3.5; stroke-linecap: round; }
