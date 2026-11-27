@@ -60,7 +60,7 @@
       S = story;
       P = createPlayer(story, { speed: 1 });
       P.on("tick", (x: number) => (t = x)).on("play", () => (playing = true)).on("pause", () => (playing = false)).on("speed", (x: number) => (speed = x));
-      lens = exposeLens(P, { onDepth: (n: number) => (depth = n), onCalm: (on: boolean) => (calm = on), calm });
+      lens = (exposeLens as any)(P, { onDepth: (n: number) => (depth = n), onCalm: (on: boolean) => (calm = on), calm });
       t = P.t;
       if (!calm) P.play();
     }).catch((e: any) => (err = String(e.message || e)));
@@ -219,7 +219,6 @@
 
   .primary { font: 700 15px var(--font); background: var(--accent); color: var(--on-accent); border: 0; border-radius: 12px; padding: 10px 20px; cursor: pointer; min-height: 44px; }
   .ghost { font: 600 14px var(--font); background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 12px; cursor: pointer; min-height: 40px; }
-  .ghost[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
   .controls { display: flex; align-items: center; padding: 0 16px; border-top: 1px solid var(--line); background: var(--surface); }
   .controls :global(.pl-bar) { flex: 1; border: 0; padding: 0; gap: 10px; background: transparent;
     --pl-bg: var(--surface); --pl-fg: var(--ink); --pl-muted: var(--muted); --pl-line: var(--line-strong); --pl-accent: var(--accent); --pl-accent-fg: var(--on-accent); --pl-find: var(--proof); --pl-focus: var(--focus-ring); }

@@ -10,5 +10,6 @@ for (const name of list) {
   const lic = ["LICENSE", "LICENSE.md", "license", "LICENSE.txt"].map((f) => join(dir, f)).find(existsSync);
   out.push("=".repeat(72), `${pkg.name} ${pkg.version}  (${pkg.license})`, pkg.homepage || "", "", lic ? readFileSync(lic, "utf8").trim() : "(no licence file in the package)", "");
 }
-writeFileSync("dist/THIRD-PARTY-NOTICES", out.join("\n") + "\n");
+// one copy ships in dist/, one sits next to the source for reviewers
+for (const f of ["dist/THIRD-PARTY-NOTICES", "THIRD-PARTY-NOTICES"]) writeFileSync(f, out.join("\n") + "\n");
 console.log("THIRD-PARTY-NOTICES:", list.join(", ") || "(none)");
