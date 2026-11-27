@@ -1,6 +1,6 @@
 # Initialization
 
-Status: NOT_INITIALIZED
+Status: INTENT_DRAFTED (INTENT.md ready for review, 27 Nov 2026)
 
 Use this file only for first-time repository setup or when Amit explicitly asks to reinitialize the project. When initialization is done, move this file to `docs/archive/INIT.md`.
 

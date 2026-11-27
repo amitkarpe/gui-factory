@@ -9,14 +9,15 @@ It records the goal; it grants no authority (`POLICY.md` does).
 Read this first, at every start ([Planning Protocol](https://github.com/amitkarpe/agents/blob/main/PLANNING.md)).
 Each goal is one Issue with 5 milestones, made from the `Goal` Issue template.
 
+Charter, week 1: [#4](https://github.com/amitkarpe/gui-factory/issues/4) (it holds the full order).
+
 | # | Goal | Issue | State |
 |---|---|---|---|
-| 1 | `<current goal>` | `<link>` | active |
-| 2 | `<next goal>` | `<link>` | ready (accepted) |
-| 3 | `<goal after>` | `<link>` | ready (accepted) |
-| later | `<later goals>` | `<links>` | idea |
+| 1 | Research round: R1 reuse, R2 story format, R3 wow | [#1](https://github.com/amitkarpe/gui-factory/issues/1) [#2](https://github.com/amitkarpe/gui-factory/issues/2) [#3](https://github.com/amitkarpe/gui-factory/issues/3) | active |
+| 2 | Story format v1 + schema + demo-1 converted | written after R2 | next |
+| 3 | Move in 3 lenses + shared blocks + gates | written after R1 | next |
 
-Release plan: `<v0.N.0 = goals …>`
+Release plan: v0.1.0 = goals 1 to 3.
 
 ## Questions for the owner
 
