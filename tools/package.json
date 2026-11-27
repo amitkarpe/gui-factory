@@ -1,0 +1,16 @@
+{
+  "name": "gui-factory-tools",
+  "private": true,
+  "type": "module",
+  "description": "Test tools for gui-factory lenses: the gate, its self-test and the validator's capture. Nothing here ships in a page.",
+  "scripts": {
+    "test": "node --test test/",
+    "gate": "node gate.mjs",
+    "gate:selftest": "node test-gate.mjs",
+    "capture": "node capture.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "playwright-core": "1.65.1"
+  }
+}

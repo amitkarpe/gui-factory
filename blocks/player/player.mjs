@@ -1,0 +1,101 @@
+// Player: ONE clock for a story. Every lens listens to it. No DOM here, so it also runs in Node tests.
+// t is always story seconds. Draw from player.state() (stateAt), never from event history.
+// Events: "tick" (t), "beat" (beat, index) when play reaches a beat, "seek" (t), "play", "pause", "speed", "mode", "end".
+import { stateAt, beatIndexAt, holdSeconds } from "../story/stateAt.mjs";
+
+export const SPEEDS = Object.freeze([1, 2, 4, 8]);
+export const MODES = Object.freeze(["play", "step"]);
+
+export function createPlayer(story, opts = {}) {
+  const h = {};
+  const beats = story.beats;
+  // Minimum hold (R5): inside beat i, story time runs slower when the gap to the next beat
+  // is shorter than the hold, so each Now line stays max(2 s, chars/17) / speed on screen.
+  const rate = beats.map((b, i) => {
+    const end = i + 1 < beats.length ? beats[i + 1].t : story.duration;
+    const gap = end - b.t;
+    const hold = opts.hold === false ? 0 : holdSeconds(story, b);
+    return gap <= 0 ? 1 : Math.min(1, gap / Math.max(hold, 1e-9));
+  });
+
+  const p = {
+    story,
+    t: 0,
+    speed: SPEEDS.includes(opts.speed) ? opts.speed : 1,
+    mode: MODES.includes(opts.mode) ? opts.mode : "play",
+    playing: false,
+    cursor: -1,
+    _last: 0,
+
+    on(ev, fn) { (h[ev] = h[ev] || []).push(fn); return p; },
+    off(ev, fn) { h[ev] = (h[ev] || []).filter((f) => f !== fn); return p; },
+    emit(ev, a, b) { (h[ev] || []).slice().forEach((f) => f(a, b)); },
+
+    play() {
+      if (p.t >= story.duration) p.seek(0);
+      if (p.playing) return;
+      p.playing = true; p._last = 0; p.emit("play");
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(frame);
+    },
+    pause() { if (!p.playing) return; p.playing = false; p.emit("pause"); },
+    toggle() { p.playing ? p.pause() : p.play(); },
+    setSpeed(x) { if (!SPEEDS.includes(x)) return; p.speed = x; p.emit("speed", x); },
+    setMode(m) { if (!MODES.includes(m)) return; p.mode = m; p.emit("mode", m); },
+
+    seek(t) {
+      const n = Number(t);
+      p.t = Math.max(0, Math.min(story.duration, Number.isFinite(n) ? n : 0));
+      p.cursor = beatIndexAt(story, p.t);
+      p.emit("seek", p.t); p.emit("tick", p.t);
+    },
+    // Next (dir 1) or previous (dir -1) beat. Previous goes to the start of the current beat first.
+    jump(dir) {
+      const i = beatIndexAt(story, p.t);
+      if (dir > 0) { if (i + 1 < beats.length) p.seek(beats[i + 1].t); else p.seek(story.duration); return; }
+      if (i >= 0 && p.t - beats[i].t > 0.4) p.seek(beats[i].t);
+      else if (i > 0) p.seek(beats[i - 1].t);
+      else p.seek(0);
+    },
+
+    // Move the clock by dt wall seconds. The rAF loop calls it; tests call it directly.
+    advance(dt) {
+      if (!p.playing || dt <= 0) return;
+      let left = dt * p.speed;
+      while (left > 1e-9 && p.playing) {
+        const i = p.cursor, r = i >= 0 ? rate[i] : 1;
+        const next = i + 1 < beats.length ? beats[i + 1].t : story.duration;
+        const need = (next - p.t) / r; // play seconds (times speed) until the next beat or the end
+        if (need > left) { p.t += left * r; left = 0; break; }
+        left -= need; p.t = next;
+        if (i + 1 < beats.length) {
+          p.cursor = i + 1;
+          while (p.cursor + 1 < beats.length && beats[p.cursor + 1].t <= p.t) p.cursor++;
+          p.emit("beat", beats[p.cursor], p.cursor);
+          if (p.mode === "step") { p.emit("tick", p.t); p.pause(); return; }
+        } else {
+          p.emit("tick", p.t); p.playing = false; p.emit("end"); p.emit("pause"); return;
+        }
+      }
+      p.emit("tick", p.t);
+    },
+
+    // stateAt(t) plus the clock's own settings.
+    state(t) {
+      const s = stateAt(story, t == null ? p.t : t);
+      s.playing = p.playing; s.speed = p.speed; s.mode = p.mode;
+      return s;
+    },
+  };
+
+  function frame(ts) {
+    if (!p.playing) return;
+    if (!p._last) p._last = ts;
+    const dt = Math.min(0.1, (ts - p._last) / 1000);
+    p._last = ts;
+    p.advance(dt);
+    if (p.playing) requestAnimationFrame(frame);
+  }
+
+  p.seek(0);
+  return p;
+}
