@@ -19,3 +19,12 @@ Gate: the full lane 0 `tools/gate.mjs` (PR #18) passes on `dist/` in headed Chro
 
 **Total: 44 of 55** (old self-score 40; R3 re-score 38).
 Top: Now + phase (5), learner choice (5). Bottom: intern clarity (3, untested), reuse (3).
+
+## Round 3 (27 Nov 2026 SGT)
+
+Critic round 2 scored the new Film Delight 4.0 and Alive-in-5 s 4.0 (old Film 4.5 / 4.5). Changes, all in `lenses/film/`:
+1. Full-width act title band (BRIEFING, RECON...) for the first 1.5 s of each act, and a full-stage "Bug proven" slam (solid red plate, one 0.5 s glitch, 1.2 s, then the card). Both are off in Calm and reduced motion.
+2. Bloom (a blurred quarter-size copy of the frame, under all text; strong in dark, weak in light) and bigger glows on actors and places.
+3. A target-lock moment at 2 s of film (ring, sparks, "Target" card from `subject`), so something happens inside the first 5 s on every story.
+
+Not fixed by the lens: the story's own text stays on beat 1 for 3.5 s (hold `max(1 s, chars/25)` on an 87-character line). Self-scores are unchanged until the critic runs; the builder expects Alive 4.5 and Delight 4.5 but did not measure them.

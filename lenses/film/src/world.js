@@ -45,12 +45,13 @@ function fadeTex() { // vertical fade for the beacon: solid at the bottom, gone 
   g.fillStyle = r; g.fillRect(0, 0, 4, 128); return new THREE.CanvasTexture(c);
 }
 
-export function createWorld(model, canvas) {
+export function createWorld(model, canvas, bloomCanvas) {
   const { story, P, A, layout, beats, key, focusNode, path, parts } = model;
   const L = layout.boxes;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
   renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  const bctx = bloomCanvas ? bloomCanvas.getContext("2d") : null; // a quarter-size copy of every frame, blurred by CSS: the bloom
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 800);
   const hemi = new THREE.HemisphereLight("#eef3ff", "#e9e4d8", 1); scene.add(hemi);
@@ -121,7 +122,7 @@ export function createWorld(model, canvas) {
           : new THREE.Mesh(new THREE.RingGeometry(Math.min(b.w, b.d) * (shape === "tower" ? 0.14 : 0.3), Math.min(b.w, b.d) * (shape === "tower" ? 0.26 : 0.44), 32), new THREE.MeshBasicMaterial({ color: rc }));
         if (shape === "box") s.position.set(b.x, b.y + b.h * 0.6, b.z + b.d / 2 + 0.02); else { s.rotation.x = -Math.PI / 2; s.position.set(b.x, top + 0.02, b.z); }
         addTo(g, s);
-        const glowS = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: rc, transparent: true, depthWrite: false, opacity: 0.35 })); glowS.scale.set(b.w * 2.6, b.w * 2.6, 1); glowS.position.set(b.x, b.y + 0.4, b.z); addTo(g, glowS); glows.push(glowS);
+        const glowS = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: rc, transparent: true, depthWrite: false, opacity: 0.35 })); glowS.scale.set(b.w * 3.4, b.w * 3.4, 1); glowS.position.set(b.x, b.y + 0.4, b.z); addTo(g, glowS); glows.push(glowS);
       }
       const hi = edges(new THREE.BoxGeometry(b.w + 0.3, b.h + 0.3, b.d + 0.3), "lit", 0); hi.position.set(b.x, b.y + b.h / 2, b.z); addTo(g, hi);
       V3[id] = { body, hi, tower: !!isTower };
@@ -144,7 +145,7 @@ export function createWorld(model, canvas) {
     const c = new THREE.Color(A[aid].color || "#64748b");
     const mat = new THREE.MeshLambertMaterial({ color: c.clone(), emissive: c.clone(), emissiveIntensity: 0.3 });
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.5, 28, 20), mat); m.position.set(pos.x, pos.y, pos.z); scene.add(m);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: c, transparent: true, depthWrite: false, opacity: 0.4 })); halo.scale.set(2.4, 2.4, 1); halo.position.copy(m.position); scene.add(halo);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: c, transparent: true, depthWrite: false, opacity: 0.4 })); halo.scale.set(3.6, 3.6, 1); halo.position.copy(m.position); scene.add(halo);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.07, 8, 40), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false })); ring.position.copy(m.position); scene.add(ring);
     const pulse = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.05, 8, 40), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false })); pulse.position.copy(m.position); scene.add(pulse);
     orbs[aid] = { m, mat, halo, ring, pulse, base: c, pos: V(pos.x, pos.y, pos.z), place: pos.place };
@@ -300,6 +301,7 @@ export function createWorld(model, canvas) {
   function resize(w, h, offset = 0) {
     W = w; H = h;
     renderer.setSize(w, h, false); camera.aspect = w / h;
+    if (bloomCanvas) { bloomCanvas.width = Math.max(1, Math.round(w / 4)); bloomCanvas.height = Math.max(1, Math.round(h / 4)); }
     if (offset) camera.setViewOffset(w, h, offset / 2, 0, w, h); else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }
@@ -468,7 +470,17 @@ export function createWorld(model, canvas) {
 
     // the signature: one red ring and a beacon at the proof; with the fix on, no proof: the shield holds instead
     sigRing.material.opacity = 0; beacon.material.opacity = 0; burst.visible = false;
+    // target lock (about 2 s in): the powered-up set sends one ring and a spray of sparks out of the target, once
+    const lk = calm || found || sf >= 0 || !fb ? -1 : (clock - 2) / 1.3;
+    if (lk >= 0 && lk <= 1) {
+      sigRing.material.color.set(pal.lit); sigRing.position.set(fb.x, fb.y + 0.2, fb.z); sigRing.scale.setScalar(2.4 + lk * 16); sigRing.material.opacity = 0.9 * (1 - lk);
+      burst.material.color.set(pal.lit);
+      const e = 1 - Math.pow(1 - lk, 2.2);
+      for (let n = 0; n < BN; n++) { const d = bdir[n]; bpos[n * 3] = fb.x + d.x * 0.7 * e; bpos[n * 3 + 1] = fb.y + fb.h * 0.5 + d.y * 0.7 * e - 4 * lk * lk; bpos[n * 3 + 2] = fb.z + d.z * 0.7 * e; }
+      bgeo.attributes.position.needsUpdate = true; burst.material.opacity = 0.9 * (1 - lk); burst.visible = true;
+    }
     if (found && fb) {
+      sigRing.material.color.set(pal.find); burst.material.color.set(pal.find);
       const p = placePos(key.finding.place || focusNode) || anchor(focusNode);
       const rk = calm ? -1 : (sf - 0.3) / 1.2;
       if (rk >= 0 && rk <= 1) { sigRing.position.set(fb.x, p.y, fb.z); sigRing.scale.setScalar(2.4 + rk * 13); sigRing.material.opacity = 0.95 * (1 - rk); }
@@ -500,10 +512,11 @@ export function createWorld(model, canvas) {
     if (fb) {
       const grow = opening ? out3((rs - 0.7) / 0.9) : 1, quiet = sf >= 0 && sc < 0 ? 0.5 : 1;
       towerHalo.material.opacity = (themeName === "light" ? 0.42 : 0.6) * grow * quiet; towerHalo.visible = grow > 0.01 && depth < 3;
-      towerBeam.material.opacity = pal.tower * grow * quiet * (calm ? 1 : 0.8 + 0.2 * Math.sin(clock * 1.6)); towerBeam.visible = grow > 0.01 && depth < 3 && !found;
+      towerBeam.material.opacity = pal.tower * grow * quiet * (calm ? 1 : 0.8 + 0.2 * Math.sin(clock * 1.6) + (lk >= 0 && lk <= 1 ? 1.2 * Math.sin(lk * Math.PI) : 0)); towerBeam.visible = grow > 0.01 && depth < 3 && !found;
     }
 
     renderer.render(scene, camera);
+    if (bctx) { bctx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height); bctx.drawImage(canvas, 0, 0, bloomCanvas.width, bloomCanvas.height); }
     return animating;
   }
 
