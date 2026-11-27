@@ -2,6 +2,7 @@
 // t is always story seconds. Draw from player.state() (stateAt), never from event history.
 // Events: "tick" (t), "beat" (beat, index) when play reaches a beat, "seek" (t), "play", "pause", "speed", "mode", "end".
 import { stateAt, beatIndexAt, holdSeconds } from "../story/stateAt.mjs";
+import { momentRate, momentZone } from "../story/moment.mjs";
 
 export const SPEEDS = Object.freeze([1, 2, 4, 8]);
 export const MODES = Object.freeze(["play", "step"]);
@@ -17,6 +18,10 @@ export function createPlayer(story, opts = {}) {
     const hold = opts.hold === false ? 0 : holdSeconds(story, b);
     return gap <= 0 ? 1 : Math.min(1, gap / Math.max(hold, 1e-9));
   });
+
+  // Moment kit: story time slows around the climax beat (momentRate). Only inside this zone is the clock stepped in small pieces.
+  const zone = opts.moments === false ? null : momentZone(story);
+  const STEP = 0.05; // story seconds per piece inside the zone
 
   const p = {
     story,
@@ -59,16 +64,23 @@ export function createPlayer(story, opts = {}) {
       p.seek(j >= 0 ? beats[j].t : 0);
     },
 
-    // Move the clock by dt wall seconds. The rAF loop calls it; tests call it directly.
+    // Move the clock by dt wall seconds (the slower of the per-beat hold rate and the climax rate). The rAF loop calls it; tests call it directly.
     advance(dt) {
       if (!p.playing || dt <= 0) return;
       let left = dt * p.speed;
       while (left > 1e-9 && p.playing) {
-        const i = p.cursor, r = i >= 0 ? rate[i] : 1;
+        const i = p.cursor, rb = i >= 0 ? rate[i] : 1;
         const next = i + 1 < beats.length ? beats[i + 1].t : story.duration;
-        const need = (next - p.t) / r; // play seconds (times speed) until the next beat or the end
+        let ds = next - p.t, m = 1; // story seconds this piece covers, and the moment multiplier over it
+        if (zone && p.t < zone[1] && next > zone[0]) {
+          if (p.t < zone[0]) ds = Math.min(ds, zone[0] - p.t);
+          else { ds = Math.min(ds, STEP, zone[1] - p.t); m = momentRate(story, p.t + ds / 2); }
+        }
+        const reached = ds >= next - p.t - 1e-12;
+        const r = Math.min(rb, m), need = ds / r; // the slower of the beat hold and the climax rate; play seconds (times speed) until the piece ends
         if (need > left) { p.t += left * r; left = 0; break; }
-        left -= need; p.t = next;
+        left -= need; p.t = reached ? next : p.t + ds;
+        if (!reached) continue;
         if (i + 1 < beats.length) {
           p.cursor = i + 1;
           while (p.cursor + 1 < beats.length && beats[p.cursor + 1].t <= p.t) p.cursor++;

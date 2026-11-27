@@ -148,6 +148,16 @@ export function ruleErrors(s) {
     if (b.depth !== undefined) need(b.depth <= (s.depths || []).length, "DEPTH", "beats." + i + ".depth", "no depth " + b.depth);
   });
 
+  // moments: at most one climax, a short title, an aftermath for the climax (blocks/story/moment.mjs)
+  const climaxes = s.beats.filter((b) => b.moment === "climax");
+  need(climaxes.length <= 1, "MOMENT_COUNT", "beats", "at most one climax per story, found " + climaxes.length);
+  s.beats.forEach((b, i) => {
+    if (b.moment === undefined) return;
+    const words = b.title.trim().split(/\s+/).length;
+    need(words <= 5, "MOMENT_TITLE", "beats." + i + ".title", "a moment title is at most 5 words, found " + words);
+    if (b.moment === "climax") need(b.aftermath !== undefined, "MOMENT_AFTERMATH", "beats." + i + ".aftermath", "a climax needs an aftermath sentence");
+  });
+
   // time: play clock t, real clock time
   const dur = s.duration;
   const inOrder = (list) => list.every((x, i) => i === 0 || list[i - 1].t <= x.t);

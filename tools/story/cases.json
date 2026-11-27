@@ -564,6 +564,45 @@
    "set": {
     "beats.0.plain": "The agent logs in with password Hunter2!2026 to read it."
    }
+  },
+  {
+   "name": "two climaxes",
+   "code": "MOMENT_COUNT",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.0.moment": "climax"
+   },
+   "also": [
+    "MOMENT_AFTERMATH"
+   ]
+  },
+  {
+   "name": "climax without a title",
+   "code": "MISSING_FIELD",
+   "from": "goal 4 moment kit",
+   "delete": "beats.4.title"
+  },
+  {
+   "name": "moment title over 5 words",
+   "code": "MOMENT_TITLE",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.4.title": "The agent applies the new memory value"
+   }
+  },
+  {
+   "name": "climax without an aftermath",
+   "code": "MOMENT_AFTERMATH",
+   "from": "goal 4 moment kit",
+   "delete": "beats.4.aftermath"
+  },
+  {
+   "name": "unknown moment word",
+   "code": "ENUM",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.4.moment": "big"
+   }
   }
  ],
  "allowed": [
@@ -610,6 +649,20 @@
    "name": "outcome without a headline",
    "from": "goal 2",
    "delete": "outcome.headline"
+  },
+  {
+   "name": "found moment without an aftermath",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.0.moment": "found"
+   }
+  },
+  {
+   "name": "a long title without a moment",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.0.title": "The agent reads the memory value the service has now"
+   }
   }
  ]
 }

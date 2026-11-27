@@ -185,6 +185,8 @@ window.STORY = {
       "place": "task",
       "result": "ok",
       "title": "Applies the change",
+      "moment": "climax",
+      "aftermath": "The agent raised the memory with a yes from a person, and a way back.",
       "plain": "The agent sets the new memory value. Tasks restart one at a time.",
       "why": "A rolling restart keeps the service up.",
       "evidence": [

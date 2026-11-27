@@ -2,7 +2,7 @@
 
 One story file is one recorded process (a pentest run, an Ops change, a factory pipeline). Any lens plays it. A new topic is a new story file, not new code. Goal 2, [Issue #6](https://github.com/amitkarpe/gui-factory/issues/6). Research and history: [R2](research/R2-story-format.md).
 
-**Frozen.** `schema/story-1.0.schema.json` sha256: `cd15451bad8a6c5b185757b6cc9bef333adcc9982d25a3a2740072c48c548ba2`. A test fails if the file changes. A new version is a new file.
+**Frozen.** `schema/story-1.0.schema.json` sha256: `e1c80c2ca95914b0ace43b710bc3b8a384774e17afae42c6a471eae3134dab46`. A test fails if the file changes. A new version is a new file. (Goal 4, Amit's direction in Issue #33: two optional beat fields, `moment` and `aftermath`, were added without a new version; every old story stays valid.)
 
 ## Remember it: five words
 
@@ -25,7 +25,7 @@ PROOF   beat.finding / result / evidence   outcome (result, points, next)
 | place | `kind name` R; `in short where caption note about safe port ip cidr service software folder hit layers[] (id name R; note about)` | X A F O |
 | link | `a b label` R; `blocked` | X A F |
 | stage | `id name t what` R; `act color` | X A F O |
-| beat | `id t type stage actor from to title plain why` R; `time dur lane count port place banner carry depth result severity finding evidence[] (label href)` | X A F O |
+| beat | `id t type stage actor from to title plain why` R; `time dur lane count port place banner carry depth result severity finding moment aftermath evidence[] (label href)` | X A F O |
 | impact | `entry path reach limit` R; `note undo label untested` | X A F O |
 | outcome | at least one of `headline result next points[] (label R; value count)` | F O |
 | lesson | `matters defences fix (text R; steps before after beforeNote afterNote chain gate)` | X F |
@@ -46,11 +46,24 @@ PROOF   beat.finding / result / evidence   outcome (result, points, next)
 | `place.hit` | entry, path |
 | `beat.type` | start, connect, scope, plan, handoff, think, look, probe, prepare, try, proof, record, stop, review, judge, done, cleanup |
 | `beat.result` | ok, fail, wait, skip |
+| `beat.moment` | climax, found |
 | `severity` | info, low, medium, high, critical |
 | `outcome.result` | ok, fail, partial |
 | `points[].count` | requests, findTime |
 
 A process with no `finding` and no `done` beat is valid; lenses hide those panels.
+
+## Moments
+
+A beat may carry `moment` so every lens can make it a highlight (kit: `blocks/story/moment.mjs`). It works for any story, not only pentest.
+
+| Field | Rule |
+|---|---|
+| `moment` | `"climax"`: the one beat the story is about (at most ONE per story). `"found"`: a smaller "found something" beat (any number) |
+| `title` | The beat's own `title`, shown over the scene. With a `moment` it is at most 5 words |
+| `aftermath` | One plain sentence an intern can repeat. Required for a climax, optional for found |
+
+The kit gives numbers only: `momentAt(story, t)` (which moment, phase before/hit/after, strength `k`, the actors and places to focus), `momentRate(story, t)` (story-time rate: 0.25 for 2 wall s before and 2 after the climax, easing back to 1; found moments do not slow). The player applies the rate; the lens draws focus, camera, title and aftermath. Calm mode: no shake or glitch. Checker codes: `MOMENT_COUNT MOMENT_TITLE MOMENT_AFTERMATH`.
 
 ## The 4 X-ray depths
 
@@ -113,7 +126,7 @@ One rule set, so all lenses agree (lane 0 puts it in `blocks/story` as `stateAt(
 | `tools/story/convert-demo1.mjs` | demo-1 schema 1 → 1.0 (and back, for the round trip) |
 | `tools/story/shuffle.mjs` | makes `stories/test/demo-1-shuffled.story.js` |
 
-Rule codes: `WRAPPER JSON DUP_KEY VERSION PATH READ` (loader), `UNKNOWN_FIELD MISSING_FIELD MULTILINE UNSAFE_CHAR HREF ID ENUM LENGTH TYPE FORMAT RANGE COUNT` (schema), `REF LOOP DUP_ID RESERVED_ID TIME_ORDER TIME_RANGE CLOCK IP_RANGE LINK_END PLACE_KIND DEPTH FILE_NAME` (rules), `SCAN` (patterns). The scan is a second net of per-string patterns with known limits (a secret can be reworded past any regex): it **cannot** prove a text is safe, so **a person reads every text line** of each story; that read is the other net.
+Rule codes: `WRAPPER JSON DUP_KEY VERSION PATH READ` (loader), `UNKNOWN_FIELD MISSING_FIELD MULTILINE UNSAFE_CHAR HREF ID ENUM LENGTH TYPE FORMAT RANGE COUNT` (schema), `REF LOOP DUP_ID RESERVED_ID MOMENT_COUNT MOMENT_TITLE MOMENT_AFTERMATH TIME_ORDER TIME_RANGE CLOCK IP_RANGE LINK_END PLACE_KIND DEPTH FILE_NAME` (rules), `SCAN` (patterns). The scan is a second net of per-string patterns with known limits (a secret can be reworded past any regex): it **cannot** prove a text is safe, so **a person reads every text line** of each story; that read is the other net.
 
 ## Stories
 
@@ -121,6 +134,7 @@ Rule codes: `WRAPPER JSON DUP_KEY VERSION PATH READ` (loader), `UNKNOWN_FIELD MI
 |---|---|
 | `stories/demo-1.story.js` | pentest-gui demo-1, converted (300 of 300 values; round trip and mutation round trip equal) |
 | `stories/test/demo-1-shuffled.story.js` | every id renamed, times ×1.5, 6 stages, one more actor, `Alt · ` before every text. A lens that hard-codes demo-1 shows it here |
+| `stories/deploy-rollback.story.js` | a release fails its health checks and an agent rolls it back (a non-pentest story with a climax and found moments) |
 | `stories/ops-change.story.js` | a short Ops change; `t` and `time` agree; no `finding` and no `done`, so "hide the panel" is used |
 
 ## Sources (read only, pentest-gui at 29adb95)
@@ -133,4 +147,4 @@ Rule codes: `WRAPPER JSON DUP_KEY VERSION PATH READ` (loader), `UNKNOWN_FIELD MI
 
 **Fixture importer fields → 1.0:** `n` (merged events) → `beat.count`. `outcome` (text) → `outcome.result`: `done ok pass` → `ok`, `fail failed error` → `fail`, `partial` → `partial`, anything else is left out. `stage: null` → the stage from `stage.t` (the importer's own fallback; 1.0 requires `beat.stage`). `module` (name) → `beat.place` (id); `sev` → `severity`. `capabilities.modules` → left out: a story with no `part` places has no parts panel. `technique` → left out of 1.0: only Storylines reads it (with `technique_id`, `tactic`); it comes as `beat.technique` in the minor version that moves Storylines in.
 
-**Converter constants.** The demo-1 converter adds only: actor places (`runner` → runner, `planner` and `worker` → artex, `brain` → brain, `target` → target), `focus: "target"`, the places `host` (area), `docker` (network) and `outside` ("Outside the lab"), place kinds `node` and `part`, `subject.kind: "cve"`, `outcome.result: "ok"`, beat ids `b01` to `b18`, and the 105 X-ray, Arena and Film texts in `tools/story/demo-1-lens-texts.json`. It leaves out an empty `hit`. A module name that is no module ("Drupal core") becomes `software` of the focus node, by rule. A test proves no other value appears.
+**Converter constants.** The demo-1 converter adds only: actor places (`runner` → runner, `planner` and `worker` → artex, `brain` → brain, `target` → target), `focus: "target"`, the places `host` (area), `docker` (network) and `outside` ("Outside the lab"), place kinds `node` and `part`, `subject.kind: "cve"`, `outcome.result: "ok"`, beat ids `b01` to `b18`, the moments (`b08` found, `b12` climax, with their aftermath), and the 105 X-ray, Arena and Film texts in `tools/story/demo-1-lens-texts.json`. It leaves out an empty `hit`. A module name that is no module ("Drupal core") becomes `software` of the focus node, by rule. A test proves no other value appears.

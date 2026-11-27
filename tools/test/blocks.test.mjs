@@ -80,8 +80,8 @@ test("player: natural play and seek give the same state", () => {
 });
 
 // Wall seconds each beat stays on screen when the player runs at `speed`.
-function onScreen(story, speed) {
-  const p = createPlayer(story, { speed });
+function onScreen(story, speed, opts = {}) {
+  const p = createPlayer(story, { speed, ...opts });
   const marks = [{ i: 0, wall: 0 }];
   let wall = 0;
   p.on("beat", (b, i) => marks.push({ i, wall }));
@@ -228,7 +228,7 @@ test("player: the hold is divided by speed (on screen = max(gap, hold) / speed)"
     }
   }
   // The real demo-1 too: each beat's time on screen is bounded on both sides, so a hold not divided by speed fails at 8x.
-  const { shown } = onScreen(demo1, 8);
+  const { shown } = onScreen(demo1, 8, { moments: false }); // the hold rule alone; the climax slow-down has its own tests (moment.test.mjs)
   for (const { i, secs } of shown) {
     if (demo1.beats[i].t >= demo1.duration) continue;
     const want = Math.max(gapOf(demo1, i), holdSeconds(demo1, demo1.beats[i])) / 8;

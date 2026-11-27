@@ -391,7 +391,9 @@ window.STORY = {
       "title": "Alt · Checks the version",
       "plain": "Alt · It checks the exact version using public pages that anyone can open.",
       "why": "Alt · The version tells us which known bugs could apply.",
-      "place": "spot-h"
+      "place": "spot-h",
+      "moment": "found",
+      "aftermath": "Alt · The site runs Drupal 8.5.0, a version with a known bug."
     },
     {
       "id": "step-009",
@@ -451,6 +453,8 @@ window.STORY = {
       "finding": true,
       "place": "spot-k",
       "severity": "critical",
+      "moment": "climax",
+      "aftermath": "Alt · Someone outside made the server run their command.",
       "banner": "Alt · BUG PROVEN · critical · stays inside the container",
       "carry": "Alt · marker word",
       "depth": 3

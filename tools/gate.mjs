@@ -16,7 +16,7 @@ import { parseStory, checkStoryPath } from "../blocks/story/load.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(TOOLS, "..");
-const DEFAULT_STORIES = ["/stories/demo-1.story.js", "/stories/test/demo-1-shuffled.story.js", "/stories/ops-change.story.js"];
+const DEFAULT_STORIES = ["/stories/demo-1.story.js", "/stories/test/demo-1-shuffled.story.js", "/stories/ops-change.story.js", "/stories/deploy-rollback.story.js"];
 const W = 1440, H = 900;
 
 // ---------- rules: every fail code maps to one rule ----------

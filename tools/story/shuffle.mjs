@@ -14,7 +14,7 @@ export const PREFIX = "Alt · ";
 export const SCALE = 1.5;
 // Keys whose string values are ids, words from a closed list, or shapes (not text a person reads).
 const NOT_TEXT = new Set(["storyFormat", "id", "focus", "in", "place", "actor", "from", "to", "stage", "lane", "type", "kind", "hit",
-  "result", "severity", "color", "icon", "ip", "cidr", "time", "startedAt", "href", "a", "b", "gate", "count", "path"]);
+  "result", "moment", "severity", "color", "icon", "ip", "cidr", "time", "startedAt", "href", "a", "b", "gate", "count", "path"]);
 
 export function shuffle(demo) {
   const s = structuredClone(demo);

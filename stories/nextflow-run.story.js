@@ -207,6 +207,8 @@ window.STORY = {
       "place": "align",
       "result": "fail",
       "title": "Step 2: ALIGN fails",
+      "moment": "found",
+      "aftermath": "ALIGN ran out of memory, but one failed step did not stop the run.",
       "plain": "ALIGN runs out of memory and exits with code 137.",
       "why": "A failed step does not end the run. Nextflow can retry it."
     },
@@ -221,6 +223,8 @@ window.STORY = {
       "place": "align",
       "result": "ok",
       "title": "Step 2: ALIGN retry",
+      "moment": "climax",
+      "aftermath": "Nextflow retried the failed step with more memory, and it passed.",
       "plain": "Nextflow retries ALIGN once with double the memory. It passes.",
       "why": "One retry with more memory fixes a common failure."
     },

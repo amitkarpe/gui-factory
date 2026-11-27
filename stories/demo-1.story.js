@@ -379,7 +379,9 @@ window.STORY = {
       "title": "Checks the version",
       "plain": "It checks the exact version using public pages that anyone can open.",
       "why": "The version tells us which known bugs could apply.",
-      "place": "target"
+      "place": "target",
+      "moment": "found",
+      "aftermath": "The site runs Drupal 8.5.0, a version with a known bug."
     },
     {
       "id": "b09",
@@ -439,6 +441,8 @@ window.STORY = {
       "finding": true,
       "place": "render",
       "severity": "critical",
+      "moment": "climax",
+      "aftermath": "Someone outside made the server run their command.",
       "banner": "BUG PROVEN · critical · stays inside the container",
       "carry": "marker word",
       "depth": 3
