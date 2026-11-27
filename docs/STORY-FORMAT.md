@@ -2,7 +2,7 @@
 
 One story file is one recorded process (a pentest run, an Ops change, a factory pipeline). Any lens plays it. A new topic is a new story file, not new code. Goal 2, [Issue #6](https://github.com/amitkarpe/gui-factory/issues/6). Research and history: [R2](research/R2-story-format.md).
 
-**Frozen.** `schema/story-1.0.schema.json` sha256: `c3d684d4f6b26d314603eef893527d955d694e3d379fcbcea7b72e7b55a6b34b`. A test fails if the file changes. A new version is a new file. (Goal 4, Amit's direction in Issue #33: one optional beat field, `moment`, was added without a new version, and later its optional `cause`; every old story stays valid.)
+**Frozen.** `schema/story-1.0.schema.json` sha256: `2d352173e69a41dee928914fa86d669ca5d8d4f9b5c3c1d595500e4cbcc78998`. A test fails if the file changes. A new version is a new file. (Goal 4, Amit's direction in Issue #33: one optional beat field, `moment`, was added without a new version, and later its optional `cause` and the type `rescue`; every old story stays valid.)
 
 ## Remember it: five words
 
@@ -46,7 +46,7 @@ PROOF   beat.finding / result / evidence   outcome (result, points, next)
 | `place.hit` | entry, path |
 | `beat.type` | start, connect, scope, plan, handoff, think, look, probe, prepare, try, proof, record, stop, review, judge, done, cleanup |
 | `beat.result` | ok, fail, wait, skip |
-| `moment.type` | climax, found |
+| `moment.type` | climax, found, rescue |
 | `severity` | info, low, medium, high, critical |
 | `outcome.result` | ok, fail, partial |
 | `points[].count` | requests, findTime |
@@ -61,16 +61,16 @@ A beat may carry `moment` so every lens can make it a highlight (kit: `blocks/st
 
 | Field | Rule |
 |---|---|
-| `type` R | `"climax"`: the one beat the story is about (at most ONE per story). `"found"`: a smaller "found something" beat (any number) |
+| `type` R | `"climax"`: the one beat the story is about (at most ONE per story). `"found"`: a smaller "found something" beat (any number). `"rescue"`: the good news after trouble, such as a rollback or a fix (any number): like found, but the token and the rings are green and there is no flash |
 | `target` R | The place the cause reaches (a place id) |
 | `title` R | Shown over the scene, at most 3 words |
-| `cause` | One plain sentence, at most 16 words, that tells HOW it happened (for example "Our request went in through the sign-up form and reached the page builder."). A lens shows it in the caption during the moment. Default: the beat's `plain` |
+| `cause` | One plain sentence, at most 16 words, that tells HOW it happened (for example "Our request went in through the sign-up form and reached the page builder."). The caption (`stateAt(story, t).now`) shows it during a climax anticipation instead of the beat's `plain`. A lens shows it during the moment too. Default: the beat's `plain` |
 | `aftermath` | One plain sentence an intern can repeat, at most 16 words. Required for a climax |
 | `actor` | The actor id that causes it. Default: the beat's `actor` |
 | `path` | Place ids in order, from the actor's place to the target: the way the cause travels. Default: just `target` |
 | `effect` | Short text that comes back to the actor (for example "the server ran our command") |
 
-The kit gives numbers only. Climax phases: `anticipation` (2 wall s before, slow-mo, the cause travels the path), `impact` (the beat; the player holds still 0.3 s), `reveal` (2 wall s after, slow-mo, the effect travels back), `aftermath` (the next 2 s at normal speed). Found: `impact` then `reveal`, short, no slow-mo. `momentAt(story, t)` returns the phase, `p` (0..1 inside the phase), `k` (overall strength) and the ids to focus; `momentRate(story, t)` is the story-time rate (0.25 in anticipation and reveal, easing to 1); `pulsesAt(story, t)` lists the real request beats near `t`, so a lens can show activity without inventing any. The player applies the rate and the freeze; the lens draws focus, camera, token, title and aftermath. Calm mode: no shake or glitch. Plain words: `title`, `effect`, `cause` and `aftermath` must not contain a word of `JARGON` (exported by `tools/story-check.mjs`; whole words and their plurals, any case): marker, payload, RCE, exploit, PoC, CVE, shell, injection, deserialization, 0day. The `cause` must not only repeat the `title` (not every title word may sit inside it). Checker codes: `MOMENT_COUNT MOMENT_TITLE MOMENT_AFTERMATH MOMENT_CAUSE MOMENT_JARGON` (and `REF` for a missing actor or place).
+The kit gives numbers only. Climax phases: `anticipation` (2 wall s before, slow-mo, the cause travels the path), `impact` (the beat; the player holds still 0.3 s), `reveal` (2 wall s after, slow-mo, the effect travels back), `aftermath` (the next 2 s at normal speed). Found: `impact` (0.15 s) then `reveal` (1 s), short, no slow-mo. Rescue: the same, but `impact` lasts 0.6 s, so `p` is the green token travelling the path (constant `RESCUE` in the kit), then `reveal` 1.4 s; `momentAt(...).type === "rescue"` means green, no flash, no shake. `momentAt(story, t)` returns the phase, `p` (0..1 inside the phase), `k` (overall strength), `hot` and the ids to focus. `hot` is `false` in the anticipation and `true` from the impact on (always `true` for found): **until `hot`, the target and the token must not show the effect colour (red)**, because the caption of the beat before still speaks and the picture must not contradict it; `momentRate(story, t)` is the story-time rate (0.25 in anticipation and reveal, easing to 1); `pulsesAt(story, t)` lists the real request beats near `t`, so a lens can show activity without inventing any. The player applies the rate and the freeze; the lens draws focus, camera, token, title and aftermath. Calm mode: no shake or glitch. Plain words: `title`, `effect`, `cause` and `aftermath` must not contain a word of `JARGON` (exported by `tools/story-check.mjs`; whole words and their plurals, any case): marker, payload, RCE, exploit, PoC, CVE, shell, injection, deserialization, 0day. **Beat before a climax.** The `plain` line of the beat just before a climax is on screen during the anticipation (2 wall s). It must build tension and never say the opposite of the moment (not "the first answers are fine" before a failure). While a climax has a `cause`, the caption shows the cause during the anticipation (`stateAt().now`), so the old line is hidden then. A climax without a `cause` is checked: the beat on screen when the anticipation starts must not hold one of fine, healthy, ok, okay, safe, pass, passes, passed (`MOMENT_ANTICIPATION`). The word check is a net; the person who reads every text line is the other. The `cause` must not only repeat the `title` (not every title word may sit inside it). Checker codes: `MOMENT_COUNT MOMENT_TITLE MOMENT_AFTERMATH MOMENT_CAUSE MOMENT_JARGON MOMENT_ANTICIPATION` (and `REF` for a missing actor or place).
 
 ## The 4 X-ray depths
 
@@ -133,7 +133,7 @@ One rule set, so all lenses agree (lane 0 puts it in `blocks/story` as `stateAt(
 | `tools/story/convert-demo1.mjs` | demo-1 schema 1 → 1.0 (and back, for the round trip) |
 | `tools/story/shuffle.mjs` | makes `stories/test/demo-1-shuffled.story.js` |
 
-Rule codes: `WRAPPER JSON DUP_KEY VERSION PATH READ` (loader), `UNKNOWN_FIELD MISSING_FIELD MULTILINE UNSAFE_CHAR HREF ID ENUM LENGTH TYPE FORMAT RANGE COUNT` (schema), `REF LOOP DUP_ID RESERVED_ID MOMENT_COUNT MOMENT_TITLE MOMENT_AFTERMATH TIME_ORDER TIME_RANGE CLOCK IP_RANGE LINK_END PLACE_KIND DEPTH FILE_NAME` (rules), `SCAN` (patterns). The scan is a second net of per-string patterns with known limits (a secret can be reworded past any regex): it **cannot** prove a text is safe, so **a person reads every text line** of each story; that read is the other net.
+Rule codes: `WRAPPER JSON DUP_KEY VERSION PATH READ` (loader), `UNKNOWN_FIELD MISSING_FIELD MULTILINE UNSAFE_CHAR HREF ID ENUM LENGTH TYPE FORMAT RANGE COUNT` (schema), `REF LOOP DUP_ID RESERVED_ID MOMENT_COUNT MOMENT_TITLE MOMENT_AFTERMATH MOMENT_ANTICIPATION TIME_ORDER TIME_RANGE CLOCK IP_RANGE LINK_END PLACE_KIND DEPTH FILE_NAME` (rules), `SCAN` (patterns). The scan is a second net of per-string patterns with known limits (a secret can be reworded past any regex): it **cannot** prove a text is safe, so **a person reads every text line** of each story; that read is the other net.
 
 ## Stories
 
