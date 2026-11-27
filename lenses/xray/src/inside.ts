@@ -133,7 +133,8 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
   let lastKey = "";
   function update(f: Frame) {
     const blocked = f.fix && !!world.gate;
-    const sp = F && f.t >= F.t ? (f.calm ? 1 : clamp01((f.t - F.t) / 2)) : -1;
+    const FT = f.sigAt;
+    const sp = F && f.t >= FT ? (f.calm ? 1 : clamp01((f.t - FT) / world.sig)) : -1;
     const key = [f.bi, f.sel, blocked, Math.round(sp * 20)].join("|");
     if (key !== lastKey) {
       lastKey = key;
@@ -175,17 +176,17 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
       const stop = blocked && gateIdx >= 0 ? gateIdx / (route.length - 1) : 1;
       let pos = -1, back = false;
       if (f.t >= C.t && f.t < outEnd) pos = f.calm ? stop : ease((f.t - C.t) / (outEnd - C.t)) * stop;
-      else if (f.t >= outEnd && (!F || f.t < F.t)) pos = stop;
-      else if (F && f.t >= F.t && f.t < F.t + 2.5 && !blocked) { back = true; pos = f.calm ? 0 : 1 - ease((f.t - F.t) / 2); }
-      else if (F && f.t >= F.t && f.t < F.t + 2.5 && blocked) pos = stop;
+      else if (f.t >= outEnd && (!F || f.t < FT)) pos = stop;
+      else if (F && f.t >= FT && f.t < FT + 2.5 && !blocked) { back = true; pos = f.calm ? 0 : 1 - ease((f.t - FT) / 2); }
+      else if (F && f.t >= FT && f.t < FT + 2.5 && blocked) pos = stop;
       // Moving: a pill on the route. Resting: a status line inside the part, so it never covers words.
       const restId = blocked ? world.gate : world.chain[world.chain.length - 1];
       const resting = pos >= stop - 0.001 && !!restId;
       const after = F ? (story.stages.find((x: any) => x.t > F.t)?.t ?? F.t + 12) : 0;
       let status = "";
       if (resting && !back) status = blocked ? `${C.carry}: stopped here` : `${C.carry} is here`;
-      if (F && f.t >= F.t && f.t < after) status = blocked ? `${C.carry}: stopped here` : `${F.carry || C.carry} came back`;
-      if (pos >= 0 && !resting && !(F && f.t >= F.t)) {
+      if (F && f.t >= FT && f.t < after) status = blocked ? `${C.carry}: stopped here` : `${F.carry || C.carry} came back`;
+      if (pos >= 0 && !resting && !(F && f.t >= FT)) {
         const at = along(route.slice(0, Math.max(2, Math.ceil(stop * (route.length - 1)) + 1)), stop ? pos / stop : 0);
         marker.style.visibility = "inherit";
         marker.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
@@ -195,7 +196,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
         const el = partEls[id].querySelector(".p-carry")!;
         const on = !!status && id === restId;
         toggle(el, "on", on);
-        if (on) { setText(el, status); toggle(el, "back", !blocked && !!F && f.t >= F.t); toggle(el, "stopped", blocked); }
+        if (on) { setText(el, status); toggle(el, "back", !blocked && !!F && f.t >= FT); toggle(el, "stopped", blocked); }
       }
     } else marker.style.visibility = "hidden";
   }

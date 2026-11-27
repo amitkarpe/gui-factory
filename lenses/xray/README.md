@@ -32,12 +32,17 @@ Desktop 1440x900. It opens light, even when the system is dark. "Dark" is one cl
 The old lens's best moments stay, rebuilt from the story data: the blueprint draws itself, the camera dives into the
 target, and the reach wave stops at the wall.
 
-## Signature moment (2 s or less, then calm)
+## Alive at once, and the signature moment
 
-At the finding beat the X-ray beam sweeps the target. The parts on the path light in order, the reach cards light
-next, and a soft red wave grows to the wall and stops there with "Stops here". All of it is drawn from `t`. A seek
-shows the same frame as natural play. In calm mode (`prefers-reduced-motion`, or the Calm button) the end state shows
-at once, with the same meaning.
+- **Alive in the first second.** The blueprint draws itself in 1 s of wall time (not story time, which runs slow while the
+  first sentence is held). Then packets flow along every link, the current box glows, and a light scan sweeps the grid.
+  Flow, glow and scan run only while the story plays. They stop on pause and in calm mode.
+- **Atmosphere.** Blueprint grid, soft depth and glow in the light theme; dark is richer (cyan glow, deep navy).
+- **The finding (2 s at 1x, then calm).** On the map first: the X-ray beam sweeps the target, a red wave grows to the
+  wall and stops there with "Stops here", the stage edge glows red and the banner pops. Then the camera dives to the
+  parts, which light in order. All of it is drawn from `t` (the span is 2 s at 1x: the clock slows inside a held beat, and
+  the lens scales the span by the same rate). A seek shows the same frame as natural play. In calm mode
+  (`prefers-reduced-motion`, or the Calm button) the end state shows at once, with the same meaning, and nothing moves.
 
 ## Stack and why
 
@@ -56,7 +61,7 @@ No CDN, no external font, no analytics. CSP: `default-src 'none'`, scripts and d
 numbers are real text already, and Tab reaches every control at each depth (checked: 21 to 30 controls, none missed).
 
 **Not a re-skin.** Kept from the old lens (R3 "Keep"): the big Now sentence, "Bug proven" and "Stops here", plain
-words at each depth. Fixed (R3 "Fix first"): text overflow, lines through labels, empty depth 4, legend colour in
+words at each depth. Wow round (Issue #7, one extra visual round): alive start, atmosphere, finding on the map before the dive. Fixed (R3 "Fix first"): text overflow, lines through labels, empty depth 4, legend colour in
 light, 7 px text, grid and logo decoration. New: the signature below, the fix switch, the trace and the carried item.
 
 ## How it reads the story

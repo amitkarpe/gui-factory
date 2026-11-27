@@ -5,7 +5,7 @@ import type { World } from "./model";
 import { clamp01, ease } from "./model";
 import { s, setText, toggle, wrap, measure, FONT, MONO } from "./dom";
 
-export interface Frame { t: number; bi: number; beat: any; next: any; depth: number; calm: boolean; fix: boolean; sel: string | null }
+export interface Frame { t: number; bi: number; beat: any; next: any; depth: number; calm: boolean; fix: boolean; sel: string | null; sigAt: number }
 
 type Box = { x: number; y: number; w: number; h: number };
 const NODE_W = 184, PAD = 12;
@@ -83,7 +83,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
 
   // ---- draw ----
   // Group titles and labels sit above the moving packet, so no line or trail ever runs through their words.
-  const L = { groups: s("g"), ring: s("g"), edges: s("g"), nodes: s("g"), beam: s("g"), pulse: s("g"), titles: s("g"), labels: s("g"), tags: s("g") };
+  const L = { groups: s("g"), ring: s("g"), edges: s("g"), flow: s("g"), nodes: s("g"), beam: s("g"), pulse: s("g"), titles: s("g"), labels: s("g"), tags: s("g") };
   const defs = s("defs");
   svg.append(defs, ...Object.values(L));
 
@@ -133,6 +133,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     const d = curve(pts);
     const path = s("path", { d, class: "edge" + (l.blocked ? " blocked" : "") });
     L.edges.append(path);
+    if (pts.length > 1 && !l.blocked) L.flow.append(s("path", { d, class: "flow", "aria-hidden": "true" }));
     let lab: SVGElement | null = null;
     if (pts.length > 1 && l.label) {
       const text = wrap(l.label, F_LABEL, 220, 1)[0];
@@ -251,26 +252,33 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     return { ...pts[0], i: 0 };
   };
 
-  // Intro: the blueprint draws itself while the first beat plays (a function of t, so a scrub shows it too).
+  // Intro: the blueprint draws itself in the first second of wall time, so the page is alive at once
+  // (story time runs slow while the first sentence is held). Only on load and on Replay, never on a seek.
   const introEls: SVGElement[] = [...L.groups.children, ...L.nodes.children, ...L.edges.children] as SVGElement[];
   L.edges.querySelectorAll("path").forEach((p) => p.setAttribute("pathLength", "1"));
-  const T_INTRO = Math.min(1.6, Math.max(0.6, story.duration * 0.05));
-  let introDone = false;
+  const T_INTRO = 1000;
+  let wall0 = performance.now(), introDone = false, last: Frame | null = null;
   function intro(q: number) {
     if (q >= 1 && introDone) return;
     introDone = q >= 1;
     const n = introEls.length;
     introEls.forEach((el, k) => {
-      const a = q >= 1 ? 1 : clamp01((q - (k / n) * 0.65) / 0.35);
+      const a = q >= 1 ? 1 : clamp01((q - (k / n) * 0.6) / 0.4);
       if (el.tagName === "path") { el.style.strokeDasharray = a >= 1 ? "" : "1"; el.style.strokeDashoffset = a >= 1 ? "" : String(1 - a); }
-      else el.style.opacity = a >= 1 ? "" : String(0.15 + 0.85 * a);
+      else { el.style.opacity = a >= 1 ? "" : String(0.1 + 0.9 * a); if (el.classList.contains("node")) el.style.transform = a >= 1 ? "" : `scale(${(0.93 + 0.07 * ease(a)).toFixed(3)})`; }
     });
-    (L.labels as SVGElement).style.opacity = q >= 1 ? "" : String(clamp01((q - 0.7) / 0.3));
+    (L.labels as SVGElement).style.opacity = q >= 1 ? "" : String(clamp01((q - 0.65) / 0.3));
+    (L.flow as SVGElement).style.opacity = q >= 1 ? "" : String(clamp01((q - 0.8) / 0.2));
   }
+  const introQ = () => clamp01((performance.now() - wall0) / T_INTRO);
+  function introLoop() { if (!last) return; update(last); if (!introDone) requestAnimationFrame(introLoop); }
+  function replayIntro() { wall0 = performance.now(); introDone = false; requestAnimationFrame(introLoop); }
+  requestAnimationFrame(introLoop);
 
   let lastBi = -1, lastSel: string | null | undefined, lastDepth = -1;
   function update(f: Frame) {
-    intro(f.calm ? 1 : clamp01(f.t / T_INTRO));
+    last = f;
+    intro(f.calm ? 1 : introQ());
     const b = f.beat;
     const fromN = world.actorNode(b.from), toN = world.actorNode(b.to);
     if (f.bi !== lastBi || f.sel !== lastSel) {
@@ -316,21 +324,21 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     // Signature: X-ray beam through the focus, reach ring grows to the wall and stops there.
     if (fb && beam) {
       const F = world.finding;
-      const sp = F && f.t >= F.t ? (f.calm ? 1 : clamp01((f.t - F.t) / 2)) : -1;
-      const beamP = sp < 0 ? -1 : clamp01(sp / 0.45);
+      const sp = F && f.t >= F.t ? (f.calm ? 1 : clamp01((f.t - F.t) / world.sig)) : -1;
+      const beamP = sp < 0 ? -1 : clamp01(sp / 0.4);
       beam.setAttribute("visibility", beamP >= 0 && beamP < 1 ? "inherit" : "hidden");
       if (beamP >= 0) beam.setAttribute("x", (fb.x - 60 + (fb.w + 60) * ease(beamP)).toFixed(1));
       toggle(nodeEls[world.focus!], "revealed", sp >= 0.3);
       const blocked = f.fix && !!world.gate;
       if (ring && ringFill) {
-        const rp = sp < 0 || blocked ? 0 : ease(clamp01((sp - 0.25) / 0.5));
+        const rp = sp < 0 || blocked ? 0 : ease(clamp01((sp - 0.2) / 0.45));
         ring.setAttribute("r", (ringMax * rp).toFixed(1));
         ringFill.setAttribute("r", (ringMax * rp).toFixed(1));
         toggle(ring, "settled", sp >= 1);
-        const hit = !blocked && sp >= 0.6;
+        const hit = !blocked && sp >= 0.5;
         if (world.focusGroup && groupEls[world.focusGroup]) {
           toggle(groupEls[world.focusGroup], "hit", hit);
-          toggle(groupEls[world.focusGroup], "flash", hit && sp < 0.85 && !f.calm);
+          toggle(groupEls[world.focusGroup], "flash", hit && sp < 0.8 && !f.calm);
         }
         stopTag?.setAttribute("visibility", hit ? "inherit" : "hidden");
       }
@@ -338,7 +346,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     }
   }
 
-  return { update, nodeBox, focusBox: fb, svg };
+  return { update, replayIntro, nodeBox, focusBox: fb, svg };
 }
 
 export function textWidth(text: string) { return measure(text, F_SMALL); }

@@ -1,8 +1,12 @@
 // Reads a story 1.0 object into the shapes the X-ray draws. No ids, times or texts are invented here:
 // everything below is a lookup or a rule over the story.
+import { holdSeconds } from "./contract";
 import type { Story } from "./contract";
 
 export const GROUP_KINDS = ["area", "network", "outside"];
+// The finding is a moment on the map first (beam, wave, "Stops here"); the camera dives in after it.
+// It lasts SIG seconds on the screen at 1x. The player slows story time inside a held beat, so the span in story seconds is SIG x that rate.
+const SIG = 2;
 export const MOVE_TYPES = ["connect", "handoff", "try", "proof", "look", "probe", "scope", "plan", "record", "review", "judge", "done", "cleanup", "stop"];
 
 export interface World {
@@ -24,6 +28,8 @@ export interface World {
   actorNode(actorId: string): string | null;
   touches(id: string): number[];
   autoDepth(t: number): number;
+  diveAt: number;
+  sig: number;
 }
 
 const has = (o: any, k: string) => o != null && Object.prototype.hasOwnProperty.call(o, k);
@@ -88,17 +94,30 @@ export function buildWorld(story: Story): World {
   };
 
   // Auto camera: the last beat that names a depth wins; the finding dives to the parts when there are any.
+  // The dive waits SIG seconds, so the finding shows on the map first (never past the next beat).
+  const changes: { at: number; d: number }[] = [];
+  let diveAt = finding ? finding.t : 0, sig = SIG;
+  if (finding) {
+    const fi = beats.indexOf(finding), nb = beats[fi + 1];
+    const gap = nb ? nb.t - finding.t : story.duration - finding.t;
+    const rate = gap <= 0 ? 1 : Math.min(1, gap / Math.max(holdSeconds(story, finding), 1e-9));
+    sig = Math.max(0.05, Math.min(SIG * rate, gap > 0 ? gap : SIG));
+  }
+  beats.forEach((b, i) => {
+    const d = typeof b.depth === "number" ? b.depth : b === finding && parts.length ? 3 : null;
+    if (d === null) return;
+    let at = b.t;
+    if (b === finding) { at = b.t + sig; diveAt = at; }
+    changes.push({ at, d });
+  });
+  changes.sort((a, b) => a.at - b.at);
   const autoDepth = (t: number) => {
     let d = 1;
-    for (const b of beats) {
-      if (b.t > t) break;
-      if (typeof b.depth === "number") d = b.depth;
-      else if (b === finding && parts.length) d = 3;
-    }
+    for (const c of changes) { if (c.at > t) break; d = c.d; }
     return Math.max(1, Math.min(4, d));
   };
 
-  return { story, places, nodes, groups, focus, focusGroup, parts, layers, chain, gate, finding, done, carryOut, links, nodeOf, actorNode, touches, autoDepth };
+  return { story, places, nodes, groups, focus, focusGroup, parts, layers, chain, gate, finding, done, carryOut, links, diveAt, sig, nodeOf, actorNode, touches, autoDepth };
 }
 
 export const beatIndexAt = (story: Story, t: number) => { let k = 0; story.beats.forEach((b: any, i: number) => { if (t >= b.t) k = i; }); return k; };
