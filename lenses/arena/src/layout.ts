@@ -11,14 +11,22 @@ export interface Layout {
   W: number;
   focus: { id: string; x: number; y: number; r: number; name: string; actors: string[] };
   wall: { id: string; r: number; name: string; cidr: string } | null;
-  area: { id: string; x: number; y: number; w: number; h: number; name: string } | null;
-  outside: { x: number; y: number; w: number; h: number; name: string } | null;
+  area: { id: string; x: number; y: number; w: number; h: number; name: string; d: string } | null;
+  outside: { x: number; y: number; w: number; h: number; name: string; packed: boolean } | null;
   groups: Group[]; tokens: Record<string, Token>; parts: Record<string, Part>; partOrder: string[];
   actorAt: Record<string, string>; // actor id -> token id or "focus"
   pos(id: string): P;
 }
 
 export const PART_R = 140, WALL_R = 240, RING_R = 86, FOCUS_R = 46;
+
+// the lab's outline: a rounded box, with a notch cut out of the top-right corner where the outside badge sits
+function areaPath(W: number, nw: number, nh: number) {
+  const ax = 16, ay = 16, ar = W - 16, ab = H - 16, r = 22;
+  if (!nw) return `M${ax + r},${ay} H${ar - r} Q${ar},${ay} ${ar},${ay + r} V${ab - r} Q${ar},${ab} ${ar - r},${ab} H${ax + r} Q${ax},${ab} ${ax},${ab - r} V${ay + r} Q${ax},${ay} ${ax + r},${ay} Z`;
+  const nx = ar - nw, ny = ay + nh, q = 14;
+  return `M${ax + r},${ay} H${nx - q} Q${nx},${ay} ${nx},${ay + q} V${ny - q} Q${nx},${ny} ${nx + q},${ny} H${ar - r} Q${ar},${ny} ${ar},${ny + r} V${ab - r} Q${ar},${ab} ${ar - r},${ab} H${ax + r} Q${ax},${ab} ${ax},${ab - r} V${ay + r} Q${ax},${ay} ${ax + r},${ay} Z`;
+}
 
 export function layout(S: any, W: number = 1040): Layout {
   const places: Record<string, any> = S.places, actors: Record<string, any> = S.actors, F: string = S.focus;
@@ -41,10 +49,13 @@ export function layout(S: any, W: number = 1040): Layout {
   const ringIds = gids.filter((g) => !isOutside(g)), outIds = gids.filter((g) => isOutside(g));
   const outsidePlace = Object.entries(places).find(([, p]) => p.kind === "outside");
   const hasOut = outIds.length > 0;
-  // the outside zone is a slim badge column, so the ring gets the room
-  const OUT_W = 132;
-  const limitX = hasOut ? W - OUT_W - 42 : W - 16;
-  const fx = hasOut ? Math.round(16 + (limitX - 16) / 2 + 14) : Math.round(W / 2), fy = 326;
+  // the outside zone is a small badge in the top-right corner of the stage; the lab and the ring keep the full width
+  // Up to 3 groups sit 150 px apart; more are packed down the corner (at least 100 px apart); past 5 a second column starts.
+  const OUT_W = 112, OUT_ROWS = 5, nOut = outIds.length, outCols = Math.max(1, Math.ceil(nOut / OUT_ROWS)), outRows = Math.min(nOut, OUT_ROWS);
+  const OUT_Y0 = outRows <= 3 ? 139 : 104, OUT_STEP = outRows <= 1 ? 0 : Math.min(150, (530 - OUT_Y0) / (outRows - 1));
+  const OUT_H = Math.min(H - 32, OUT_Y0 + Math.max(0, outRows - 1) * OUT_STEP + 71);
+  const limitX = W - 16 - (outCols - 1) * OUT_W;
+  const fx = Math.round(W / 2), fy = 326;
 
   const TOK_W = 96, TOK_H = 96;
   const groups: Group[] = [], tokens: Record<string, Token> = {}, actorAt: Record<string, string> = {};
@@ -69,11 +80,11 @@ export function layout(S: any, W: number = 1040): Layout {
     const step = Math.min(190, (H - 40) / Math.max(1, ids.length));
     ids.forEach((g, i) => mk(g, x, fy + (i - (ids.length - 1) / 2) * step, false));
   };
-  const span = Math.min(Math.round(330 + Math.max(0, W - 1040) * 0.12), (limitX - fx) - 90);
+  const span = Math.min(Math.round(330 + Math.max(0, W - 1040) * 0.3), (limitX - fx) - 90);
   col(left, fx - span);
   // a lone group on the right sits low, so lines from the focus to the outside zone pass under it
   if (hasOut && right.length === 1) mk(right[0], fx + span, fy + 150, false); else col(right, fx + span);
-  outIds.forEach((g, i) => mk(g, W - 16 - OUT_W / 2, fy + (i - (outIds.length - 1) / 2) * 160, true));
+  outIds.forEach((g, i) => mk(g, W - 16 - OUT_W / 2 - Math.floor(i / OUT_ROWS) * OUT_W, OUT_Y0 + (i % OUT_ROWS) * OUT_STEP, true));
   for (const a of focusActors) actorAt[a] = "focus";
 
   const partIds = Object.keys(places).filter((id) => id !== F && places[id].kind === "part" && inFocus(id));
@@ -91,8 +102,8 @@ export function layout(S: any, W: number = 1040): Layout {
     W,
     focus: { id: F, x: fx, y: fy, r: FOCUS_R, name: places[F]?.name || F, actors: focusActors },
     wall: wallId ? { id: wallId, r: WALL_R, name: places[wallId].name, cidr: places[wallId].cidr || "" } : null,
-    area: areaId ? { id: areaId, x: 16, y: 16, w: limitX - 16 - (hasOut ? 14 : 0), h: H - 32, name: places[areaId].name } : null,
-    outside: hasOut ? { x: W - 16 - OUT_W, y: 16, w: OUT_W, h: H - 32, name: outsidePlace ? outsidePlace[1].name : "" } : null,
+    area: areaId ? { id: areaId, x: 16, y: 16, w: W - 32, h: H - 32, name: places[areaId].name, d: areaPath(W, hasOut && OUT_H + 10 < H - 32 - 40 ? OUT_W + 10 : 0, hasOut ? OUT_H + 10 : 0) } : null,
+    outside: hasOut ? { x: W - 16 - outCols * OUT_W, y: 16, w: outCols * OUT_W, h: OUT_H, name: outsidePlace ? outsidePlace[1].name : "", packed: outRows > 3 } : null,
     groups, tokens, parts, partOrder: partIds, actorAt,
     pos(id: string): P {
       if (actorAt[id]) return actorAt[id] === "focus" ? [fx, fy] : [tokens[actorAt[id]].x, tokens[actorAt[id]].y];

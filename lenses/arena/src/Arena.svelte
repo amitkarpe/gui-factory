@@ -1,6 +1,6 @@
 <script lang="ts">
   import { H, WALL_R, RING_R, FOCUS_R, type Layout, type P } from "./layout";
-  import { strikePath, type Scene } from "./scene";
+  import { strikePath, timings, type Scene } from "./scene";
   import { readable, ICONS, STAGE_COLORS, iconFor } from "./look";
 
   let { S, L, sc, t, pt = 0, depth, calm, fix, dark, sel, dimmed = false, onselect }: {
@@ -23,6 +23,25 @@
     const gap = 0.1, span = (2 * Math.PI) / nSt, a0 = -Math.PI / 2 + i * span + gap / 2, a1 = a0 + span - gap;
     return { id: s.id, d: arc(RING_R, a0, a1), dp: arc(RING_R, a0, a0 + (a1 - a0) * (i === stageIdx ? stageProg : i < stageIdx ? 1 : 0) + 0.0001), color: s.color || STAGE_COLORS[i % STAGE_COLORS.length], lit: i <= stageIdx, cur: i === stageIdx };
   }));
+  // step arcs: the beats of the current stage, one slot each on an outer ring. A slot fills as its beat plays, the newest one pops.
+  const STEP_R = RING_R + 20;
+  const TS = $derived(timings(S));
+  const steps = $derived.by(() => {
+    const s = S.stages[stageIdx], end = S.stages[stageIdx + 1] ? S.stages[stageIdx + 1].t : S.duration;
+    const ids: number[] = []; S.beats.forEach((b: any, i: number) => { if (b.t >= s.t && b.t < end) ids.push(i); });
+    const n = ids.length;
+    if (n < 2) return [];
+    const gap = n > 24 ? 0.02 : 0.08, span = (2 * Math.PI) / n;
+    return ids.map((bi, k) => {
+      const b = S.beats[bi], nx = k + 1 < n ? S.beats[ids[k + 1]].t : end;
+      const a0 = -Math.PI / 2 + k * span + gap / 2, a1 = a0 + span - gap;
+      const done = t >= nx ? 1 : t < b.t ? 0 : (t - b.t) / (nx - b.t || 1), ae = a0 + (a1 - a0) * done;
+      const age = (t - b.t) / Math.max(0.05, TS[bi].rate);
+      const pop = calm || t < b.t ? 0 : Math.max(0, 1 - age / 0.9);
+      return { id: b.id, d: arc(STEP_R, a0, a1), dp: done > 0 ? arc(STEP_R, a0, ae + 0.0001) : "", cur: bi === sc.idx && done < 1, pop,
+        hx: L.focus.x + STEP_R * Math.cos(ae), hy: L.focus.y + STEP_R * Math.sin(ae) };
+    });
+  });
   const lines = (name: string) => {
     if (name.length <= 13) return [name];
     const w = name.split(" "); let a = "", i = 0;
@@ -50,7 +69,11 @@
       const p1: P = [fx + RR * Math.cos(a1), fy + RR * Math.sin(a1)], p2: P = [fx + RR * Math.cos(b1), fy + RR * Math.sin(b1)], m = a1 + d / 2;
       return { i, d: `M${a[0]},${a[1]} L${p1[0]},${p1[1]} A${RR},${RR} 0 0 ${d > 0 ? 1 : 0} ${p2[0]},${p2[1]} L${b[0]},${b[1]}`, lx: fx + RR * Math.cos(m), ly: fy + RR * Math.sin(m), label: l.label, blocked: !!l.blocked };
     }
-    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    // the label rides the line at the first of these spots where its box clears every actor (tile and name)
+    const hw = ((l.label || "").length * 7.2) / 2 + 6, toks = Object.values(L.tokens);
+    const free = (x: number, y: number) => !toks.some((k) => Math.abs(x - k.x) < hw + 62 && y - 16 < k.y + 78 && y + 4 > k.y - 40);
+    const spot = Array.from({ length: 19 }, (_, j) => 0.05 + j * 0.05).sort((x, y) => Math.abs(x - 0.5) - Math.abs(y - 0.5)).find((u) => free(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - 16)) ?? 0.5;
+    const mx = a[0] + (b[0] - a[0]) * spot, my = a[1] + (b[1] - a[1]) * spot;
     return { i, d: `M${a[0]},${a[1]} L${b[0]},${b[1]}`, lx: mx, ly: my, label: l.label, blocked: !!l.blocked };
   }).filter(Boolean));
   // while the result card is open the map is its backdrop: no buttons, no tab stops
@@ -123,7 +146,7 @@
     <circle class="mote c{m.c}" cx={m.x} cy={m.y} r={m.r} style="opacity:{m.o}" />
   {/each}
   {#if L.area}
-    <rect class="zone" x={L.area.x} y={L.area.y} width={L.area.w} height={L.area.h} rx="22" />
+    <path class="zone" d={L.area.d} />
     {#if depth >= 2}<text class="zone-label" x={L.area.x + 18} y={L.area.y + L.area.h - 10} data-label>{L.area.name}</text>{/if}
   {/if}
   {#if L.outside}
@@ -170,6 +193,13 @@
       {@const dp = calm ? 1 : Math.max(0, Math.min(1, sc.entrance * (nSt + 0.8) - i))}
       <path d={s.d} class="seg-bg" pathLength="1" style="stroke-dasharray:1;stroke-dashoffset:{1 - dp};opacity:{dp > 0 ? 1 : 0}" />
       {#if s.lit}<path d={s.dp} class="seg" stroke={s.color} />{/if}
+    {/each}
+    {#each steps as k (k.id)}
+      <path d={k.d} class="step-bg" />
+      {#if k.dp}<path d={k.dp} class="step" stroke={segs[stageIdx]?.color} style="stroke-width:{6 + k.pop * 4}" />{/if}
+    {/each}
+    {#each steps as k (k.id)}
+      {#if k.cur && !calm}<circle class="step-head" cx={k.hx} cy={k.hy} r={6 + Math.sin(pt * 6) * 1.2} style="fill:{segs[stageIdx]?.color}" />{/if}
     {/each}
     {#if !calm && pt > 0}
       {#each ringComet as c, j (j)}<path d={c.d} class="ring-comet" style="stroke:{segs[stageIdx]?.color};opacity:{c.o}" />{/each}
@@ -256,7 +286,7 @@
   <!-- groups and actors -->
   {#each L.groups as g, gi (g.id)}
     <g style="opacity:{enter(3 + gi * 0.3, 4 + L.groups.length * 0.3)}">
-      {#if depth >= 2 && g.name && !g.tokens.some((id) => L.tokens[id].name === g.name)}
+      {#if depth >= 2 && g.name && !(g.outside && L.outside?.packed) && !g.tokens.some((id) => L.tokens[id].name === g.name)}
         {@const extra = 16 * (Math.max(...g.tokens.map((id) => lines(L.tokens[id].name).length)) - 1)}
         <rect class="group" x={g.x - g.w / 2} y={g.y - g.h / 2 - 8} width={g.w} height={g.h + 22 + extra} rx="16" />
         <text class="group-label" x={g.x} y={g.y + g.h / 2 + 8 + extra} text-anchor="middle" data-label>{g.name}</text>
@@ -379,6 +409,9 @@
   .lock { fill: var(--scope); }
   .lock-arc { fill: none; stroke: var(--scope); stroke-width: 2.2; }
   .fence-label { font-size: 13px; font-weight: 700; fill: var(--scope-ink); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
+  .step-bg { fill: none; stroke: var(--ring); stroke-width: 4; stroke-linecap: round; opacity: 0.75; }
+  .step { fill: none; stroke-linecap: round; }
+  .step-head { stroke: var(--surface); stroke-width: 2; pointer-events: none; }
   .seg-bg { fill: none; stroke: var(--ring); stroke-width: 9; stroke-linecap: round; }
   .seg { fill: none; stroke-width: 9; stroke-linecap: round; }
   .ring-comet { fill: none; stroke-width: 11; stroke-linecap: round; filter: drop-shadow(0 0 6px currentColor); pointer-events: none; }
