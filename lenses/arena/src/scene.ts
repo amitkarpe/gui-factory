@@ -1,14 +1,14 @@
 // Everything the arena draws at story time t. Pure: same (story, layout, t, options) -> same picture.
-import { lane, bez, type Layout, type P, WALL_R } from "./layout";
+import { lane, bez, type Layout, type P, WALL_R, RING_R } from "./layout";
 // @ts-ignore: plain JS block
 import { holdSeconds } from "../../../blocks/story/index.mjs";
 
 export const SELF = new Set(["start", "think", "plan", "prepare", "stop", "review", "judge", "record", "done"]);
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const TRAIL = [0.04, 0.08, 0.12, 0.17, 0.23, 0.3];
+const TRAIL = [0.03, 0.06, 0.09, 0.125, 0.165, 0.21, 0.26, 0.32, 0.39];
 export const ease = (u: number) => 1 - Math.pow(1 - clamp(u), 3);
 
-export interface Timing { t: number; end: number; rate: number; travel: number; ripple: number; strike: number; fence: number; entrance: number }
+export interface Timing { t: number; end: number; rate: number; travel: number; ripple: number; strike: number; fence: number; entrance: number; seal: number }
 
 // The shared player slows story time inside a beat whose gap is shorter than its hold (rate < 1).
 // So every motion is given in real seconds at 1x and turned into story seconds here: same look at every beat.
@@ -18,7 +18,7 @@ export function timings(S: any): Timing[] {
     const end = i + 1 < b.length ? b[i + 1].t : S.duration, gap = Math.max(0, end - x.t);
     const rate = gap <= 0 ? 1 : Math.min(1, gap / holdSeconds(S, x));
     const real = (sec: number) => Math.min(gap * 0.9, sec * rate);
-    return { t: x.t, end, rate, travel: real(1.0), ripple: real(0.9), strike: real(1.8), fence: real(1.3), entrance: real(2.0) };
+    return { t: x.t, end, rate, travel: real(1.0), ripple: real(0.9), strike: real(1.8), fence: real(1.3), entrance: real(2.0), seal: real(1.1) };
   });
 }
 const prog = (t: number, t0: number, span: number) => (span <= 0 ? (t >= t0 ? 1 : 0) : clamp((t - t0) / span));
@@ -38,8 +38,8 @@ export interface Scene {
   arrows: { id: string; d: string; color: string }[]; // calm mode: still arrow for the current beat
   seen: Set<string>; touches: Record<string, number>; reveal: Record<string, number>;
   speaking: string | null; spin: { tok: string; a: number } | null; tag: { x: number; y: number; text: string; color: string; o: number } | null;
-  fence: { r: number; closed: boolean; label: string; flash: number } | null;
-  strike: { u: number; chain: P[]; wave: number; flash: number; blocked: boolean; entry: P | null; sparks: { x: number; y: number; o: number; r: number }[]; glow: number } | null;
+  fence: { r: number; closed: boolean; locked: boolean; label: string; flash: number; snap: number } | null;
+  strike: { u: number; chain: P[]; wave: number; flash: number; blocked: boolean; entry: P | null; sparks: { x: number; y: number; o: number; r: number; gold: boolean }[]; glow: number } | null;
   live: { d: string; color: string; dots: { x: number; y: number; o: number; r: number }[] } | null; // the link of the current step stays alive while it is held
   proven: boolean; clean: number; entrance: number;
 }
@@ -105,13 +105,21 @@ export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: bool
     if (v > 0 && v < 1) ripples.push({ id: "start", x: k.x, y: k.y, r: 38 + v * 36, o: 1 - v, color: col(beat.actor), port: "" });
   }
 
-  // scope fence: the first scope beat closes a fence on the focus wall
+  // scope fence: it closes on the wall while the arena opens (gold, shackle still open: "not locked yet"),
+  // and the first scope beat snaps the lock shut and names the scope. Calm mode shows it only from the scope beat, closed and still.
   let fence: Scene["fence"] = null;
   const si = firstIndex(S, (b) => b.type === "scope");
-  if (si >= 0 && t >= beats[si].t) {
-    const u = o.calm ? 1 : prog(t, beats[si].t, T[si].fence);
-    const flash = beats.reduce((m, b, i) => (i > si && b.t <= t && L.actorAt[b.to] === "focus" && b.from !== b.to ? Math.max(m, t < b.t + T[i].travel ? 0 : 1 - prog(t, b.t + T[i].travel, T[i].ripple)) : m), 0);
-    fence = { r: WALL_R + 14 + (1 - ease(u)) * 160, closed: u >= 1, label: beats[si].banner || beats[si].title, flash: o.calm || u < 1 ? 0 : flash };
+  if (si >= 0) {
+    const sb = beats[si], locked = t >= sb.t;
+    if (o.calm) {
+      if (locked) fence = { r: WALL_R + 14, closed: true, locked: true, label: sb.banner || sb.title, flash: 0, snap: 0 };
+    } else {
+      const s0 = Math.min(beats[0].t + T[0].entrance * 0.4, sb.t), u = prog(t, s0, si === 0 ? T[si].fence : T[0].seal);
+      const flash = locked ? beats.reduce((m, b, i) => (i > si && b.t <= t && L.actorAt[b.to] === "focus" && b.from !== b.to ? Math.max(m, t < b.t + T[i].travel ? 0 : 1 - prog(t, b.t + T[i].travel, T[i].ripple)) : m), 0) : 0;
+      const shut = u >= 1 ? 1 - prog(t, s0 + (si === 0 ? T[si].fence : T[0].seal), T[0].ripple) : 0;
+      const snap = Math.max(locked ? 1 - prog(t, sb.t, T[si].ripple) : 0, shut * 0.8);
+      if (t >= s0) fence = { r: WALL_R + 14 + (1 - ease(u)) * 170, closed: u >= 1, locked, label: locked ? sb.banner || sb.title : "Scope not locked yet", flash: u < 1 ? 0 : flash, snap };
+    }
   }
 
   // proof strike: the signature moment on the first finding. The chain runs from the way in, along the path, into the focus.
@@ -138,9 +146,9 @@ export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: bool
     }
     const entry = pts.length ? pts[0] : null;
     // sparks fly out of the core for about a second; after that only a calm red glow stays (glow)
-    const su = o.calm || o.fix ? 1 : clamp((u - 0.28) / 0.6), sparks = su > 0 && su < 1 ? Array.from({ length: 16 }, (_, i) => {
-      const a = (i / 16) * 2 * Math.PI + (i % 2) * 0.2, dist = 40 + ease(su) * (110 + (i % 3) * 38);
-      return { x: L.focus.x + Math.cos(a) * dist, y: L.focus.y + Math.sin(a) * dist, o: 1 - su, r: 4 - su * 2.5 };
+    const su = o.calm || o.fix ? 1 : clamp((u - 0.28) / 0.6), sparks = su > 0 && su < 1 ? Array.from({ length: 34 }, (_, i) => {
+      const a = (i / 34) * 2 * Math.PI + (i % 2) * 0.2, ring = i % 2 === 1, dist = (ring ? RING_R : 40) + ease(su) * (110 + (i % 3) * 38);
+      return { x: L.focus.x + Math.cos(a) * dist, y: L.focus.y + Math.sin(a) * dist, o: 1 - su, r: (ring ? 5 : 4) - su * 2.5, gold: ring };
     }) : [];
     strike = { u, chain, wave: o.calm || o.fix ? 0 : clamp((u - 0.25) / 0.55), flash: o.calm ? 0 : clamp(1 - Math.abs(u - 0.08) / 0.08), blocked: o.fix, entry, sparks, glow: o.calm || o.fix ? 0 : Math.sin(Math.PI * clamp(u * 1.25)) * 0.9 };
   }
