@@ -12,7 +12,7 @@ export interface Layout {
   focus: { id: string; x: number; y: number; r: number; name: string; actors: string[] };
   wall: { id: string; r: number; name: string; cidr: string } | null;
   area: { id: string; x: number; y: number; w: number; h: number; name: string; d: string } | null;
-  outside: { x: number; y: number; w: number; h: number; name: string } | null;
+  outside: { x: number; y: number; w: number; h: number; name: string; packed: boolean } | null;
   groups: Group[]; tokens: Record<string, Token>; parts: Record<string, Part>; partOrder: string[];
   actorAt: Record<string, string>; // actor id -> token id or "focus"
   pos(id: string): P;
@@ -103,7 +103,7 @@ export function layout(S: any, W: number = 1040): Layout {
     focus: { id: F, x: fx, y: fy, r: FOCUS_R, name: places[F]?.name || F, actors: focusActors },
     wall: wallId ? { id: wallId, r: WALL_R, name: places[wallId].name, cidr: places[wallId].cidr || "" } : null,
     area: areaId ? { id: areaId, x: 16, y: 16, w: W - 32, h: H - 32, name: places[areaId].name, d: areaPath(W, hasOut && OUT_H + 10 < H - 32 - 40 ? OUT_W + 10 : 0, hasOut ? OUT_H + 10 : 0) } : null,
-    outside: hasOut ? { x: W - 16 - outCols * OUT_W, y: 16, w: outCols * OUT_W, h: OUT_H, name: outsidePlace ? outsidePlace[1].name : "" } : null,
+    outside: hasOut ? { x: W - 16 - outCols * OUT_W, y: 16, w: outCols * OUT_W, h: OUT_H, name: outsidePlace ? outsidePlace[1].name : "", packed: outRows > 3 } : null,
     groups, tokens, parts, partOrder: partIds, actorAt,
     pos(id: string): P {
       if (actorAt[id]) return actorAt[id] === "focus" ? [fx, fy] : [tokens[actorAt[id]].x, tokens[actorAt[id]].y];

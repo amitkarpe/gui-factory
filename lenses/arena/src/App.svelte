@@ -129,6 +129,7 @@
     </header>
 
     <section class="nowbar" aria-live="polite">
+      <div class="phasebar">
       <ol class="phases" aria-label="Phases">
         {#each S.stages as s, i (s.id)}
           <li class:done={i < stageI} class:cur={i === stageI} aria-current={i === stageI ? "step" : undefined}>
@@ -136,6 +137,12 @@
           </li>
         {/each}
       </ol>
+      {#if S.lesson?.fix}
+        <button class="fix" class:on={fix} aria-pressed={fix} onclick={() => (fix = !fix)} data-wow="fix">
+          <span class="sw" aria-hidden="true"><span></span></span>What if it was fixed?
+        </button>
+      {/if}
+      </div>
       <div class="nowline">
         {#if beat}<span class="who" style="--c:{S.actors[beat.actor]?.color || '#64748b'}">{actorName(beat.actor)}</span>{/if}
         <p class="now" data-wow="now">{st.now}</p>
@@ -144,11 +151,6 @@
 
     <section class="stage" class:open={panelOpen}>
       <div class="arena-wrap" data-wow="stage" bind:clientWidth={cw} bind:clientHeight={ch}>
-        {#if S.lesson?.fix}
-          <button class="fix" class:on={fix} aria-pressed={fix} onclick={() => (fix = !fix)} data-wow="fix">
-            <span class="sw" aria-hidden="true"><span></span></span>What if it was fixed?
-          </button>
-        {/if}
         <Arena {S} {L} {sc} {t} pt={calm ? 0 : pt} {depth} {calm} {fix} {dark} {sel} dimmed={ended} onselect={(id) => { sel = id; panelOpen = true; if (depth === 1) depth = 2; }} />
         {#if fState !== "none" && fBeat}
           <div class="finding" class:big={fState === "big"} class:fixed={fix} data-wow={fState === "big" ? "signature" : "finding"} role="status"
@@ -218,7 +220,8 @@
   .chip[aria-pressed="true"] { background: var(--chip); }
 
   .nowbar { padding: 14px 24px 16px; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: 0 6px 18px var(--shadow); position: relative; z-index: 2; }
-  .phases { display: flex; gap: 6px; list-style: none; margin: 0 0 10px; padding: 0; flex-wrap: wrap; }
+  .phasebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 0 10px; }
+  .phases { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
   .phases li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); padding: 5px 12px 5px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); }
   .phases .pn { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--chip); font-size: 12px; font-weight: 800; color: var(--ink); }
   .phases li.done { color: var(--ink); }
@@ -235,7 +238,7 @@
   .rail b { font-size: 20px; line-height: 1; }
   .rail:hover { background: var(--accent-soft); }
   .arena-wrap { position: relative; min-height: 0; overflow: hidden; }
-  .fix { position: absolute; right: 16px; bottom: 16px; z-index: 3; display: flex; align-items: center; gap: 10px; font: 700 14px var(--font); padding: 8px 14px 8px 10px; border-radius: 999px; border: 1.5px solid var(--ok); background: var(--surface); color: var(--ok-ink); cursor: pointer; box-shadow: 0 2px 10px var(--shadow); min-height: 36px; }
+  .fix { flex: none; display: flex; align-items: center; gap: 10px; font: 700 14px var(--font); padding: 8px 14px 8px 10px; border-radius: 999px; border: 1.5px solid var(--ok); background: var(--surface); color: var(--ok-ink); cursor: pointer; box-shadow: 0 2px 10px var(--shadow); min-height: 36px; }
   .fix .sw { width: 34px; height: 20px; border-radius: 999px; background: var(--chip); position: relative; transition: background 160ms ease-out; }
   .fix .sw span { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px var(--shadow); transition: transform 160ms ease-out; }
   .fix.on .sw { background: var(--ok); }

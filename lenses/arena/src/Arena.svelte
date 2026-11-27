@@ -69,7 +69,11 @@
       const p1: P = [fx + RR * Math.cos(a1), fy + RR * Math.sin(a1)], p2: P = [fx + RR * Math.cos(b1), fy + RR * Math.sin(b1)], m = a1 + d / 2;
       return { i, d: `M${a[0]},${a[1]} L${p1[0]},${p1[1]} A${RR},${RR} 0 0 ${d > 0 ? 1 : 0} ${p2[0]},${p2[1]} L${b[0]},${b[1]}`, lx: fx + RR * Math.cos(m), ly: fy + RR * Math.sin(m), label: l.label, blocked: !!l.blocked };
     }
-    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    // the label rides the line at the first of these spots where its box clears every actor (tile and name)
+    const hw = ((l.label || "").length * 7.2) / 2 + 6, toks = Object.values(L.tokens);
+    const free = (x: number, y: number) => !toks.some((k) => Math.abs(x - k.x) < hw + 62 && y - 16 < k.y + 78 && y + 4 > k.y - 40);
+    const spot = Array.from({ length: 19 }, (_, j) => 0.05 + j * 0.05).sort((x, y) => Math.abs(x - 0.5) - Math.abs(y - 0.5)).find((u) => free(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - 16)) ?? 0.5;
+    const mx = a[0] + (b[0] - a[0]) * spot, my = a[1] + (b[1] - a[1]) * spot;
     return { i, d: `M${a[0]},${a[1]} L${b[0]},${b[1]}`, lx: mx, ly: my, label: l.label, blocked: !!l.blocked };
   }).filter(Boolean));
   // while the result card is open the map is its backdrop: no buttons, no tab stops
@@ -282,7 +286,7 @@
   <!-- groups and actors -->
   {#each L.groups as g, gi (g.id)}
     <g style="opacity:{enter(3 + gi * 0.3, 4 + L.groups.length * 0.3)}">
-      {#if depth >= 2 && g.name && !g.tokens.some((id) => L.tokens[id].name === g.name)}
+      {#if depth >= 2 && g.name && !(g.outside && L.outside?.packed) && !g.tokens.some((id) => L.tokens[id].name === g.name)}
         {@const extra = 16 * (Math.max(...g.tokens.map((id) => lines(L.tokens[id].name).length)) - 1)}
         <rect class="group" x={g.x - g.w / 2} y={g.y - g.h / 2 - 8} width={g.w} height={g.h + 22 + extra} rx="16" />
         <text class="group-label" x={g.x} y={g.y + g.h / 2 + 8 + extra} text-anchor="middle" data-label>{g.name}</text>
