@@ -17,6 +17,7 @@ const el = (tag, props = {}, ...kids) => {
 };
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 const DEPTHS = ["Story", "Connections", "Parts", "Why"];
+const words = (x, n) => { const w = String(x || "").trim().split(/\s+/).filter(Boolean); return w.length <= n ? w.join(" ") : w.slice(0, n).join(" ").replace(/[,;:.\s]+$/, ""); }; // the stage carries few words; the caption carries the sentence
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
 async function start() {
@@ -127,8 +128,9 @@ async function start() {
   const hit = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
   function placeLabels(t) {
     const b = M.at(t).beat, d = view.depth;
+    const quiet = !!world.moment && player.playing && d === 1; // the moment owns the stage while it plays: no labels
     const want = world.anchors().filter((a) => {
-      if (a.hidden || a.at.z >= 1) return false;
+      if (quiet || a.hidden || a.at.z >= 1) return false;
       if (a.kind === "part") return d >= 3 || b.place === a.id;
       if (a.kind === "link") return d === 2;
       if (a.kind === "reach") return d >= 3 && a.k === 0 && M.key.finding && t >= M.key.finding.t && !view.fixOn && !(M.key.cleanup && t >= M.key.cleanup.t);
@@ -138,9 +140,12 @@ async function start() {
     want.sort((x, y) => prio(x) - prio(y));
     const sr = stageEl.getBoundingClientRect();
     const rel = (r) => ({ x: r.left - sr.left - 6, y: r.top - sr.top - 6, w: r.width + 12, h: r.height + 12 });
-    const blocks = ["whatif", "actcard", "banner", "stamp", "lock", "findchip", "drawer", "endcard", "whatifbanner"].map((id) => $(id))
-      .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "banner", "stamp", "lock"].includes(n.id)))
+    const thin = $("app").classList.contains("thin");
+    const blocks = ["whatif", "actcard", "lock", "findchip", "drawer", "endcard", "whatifbanner", "mtitle", "mflow", "maft", "mcount"].map((id) => $(id))
+      .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "lock", "mtitle", "mflow", "maft", "mcount"].includes(n.id)) && !(thin && n.id === "whatif"))
       .map((n) => rel((n.id === "actcard" ? n.firstElementChild || n : n).getBoundingClientRect()));
+    // the chrome overlays: the whole bars when they show, only the caption when they have faded to a thin bar
+    for (const n of thin ? [$("now")] : [$("top"), $("dock")]) blocks.push(rel(n.getBoundingClientRect()));
     const orbs = world.orbBoxes(); // labels never sit on an actor
     const placed = [], used = new Set(); let lines = "";
     for (const a of want) {
@@ -235,7 +240,7 @@ async function start() {
     }
   }
 
-  // ---- per-frame DOM mirror: Now, phase, act card, banner, stamp, finding chip, end card (all real text)
+  // ---- per-frame DOM mirror: Now, phase, act card, moment text, flash, finding chip, end card (all real text)
   let lastKey = "";
   function drawDom(t) {
     const st = stateAt(story, t), c = M.at(t), b = c.beat, rs = c.rs, si = st.stageIndex, stage = story.stages[si];
@@ -249,45 +254,42 @@ async function start() {
       stageBtns.forEach((x, k) => { if (k === si) x.setAttribute("aria-current", "step"); else x.removeAttribute("aria-current"); x.classList.toggle("past", k < si); });
       lastKey = key;
     }
-    // act title: the first beat of a stage opens with a full-width title band for 1.5 s (never with the stamp or the end card)
+    const mo = world.moment, mp = mo ? mo.phase : "", show = !!mo && view.depth === 1 && !view.fixOn;
+    $("beattitle").style.visibility = show ? "hidden" : ""; // during the moment the caption says cause, then effect: the title is on the scene, not repeated
+    // act title: the first beat of a stage opens with a soft title for 1.5 s (never over a moment or the end card)
     const firstOfStage = M.beats.find((x) => x.t >= stage.t);
-    const actOn = firstOfStage === b && rs < 1.8 && view.depth === 1 && b !== M.key.finding && b !== M.key.done && !view.fixOn;
-    $("actno").textContent = "Act " + (ROMAN[si] || si + 1) + (stage.name && stage.act && stage.act !== stage.name ? " · " + stage.name : "");
-    $("actname").textContent = stage.act || stage.name; $("actwhat").textContent = stage.what;
+    const actOn = firstOfStage === b && rs < 1.8 && view.depth === 1 && b !== M.key.finding && b !== M.key.done && !view.fixOn && !show;
+    $("actno").textContent = "Act " + (ROMAN[si] || si + 1);
+    $("actname").textContent = words(stage.act || stage.name, 3);
     $("actcard").classList.toggle("on", actOn); $("actcard").dataset.act = String(si % 5);
-    // target lock: about 2 s into the film the set powers up and the subject of the story is named (lens words only: story values)
+    // target lock: about 2 s into the film the set powers up and the subject of the story is named (a few words)
     const clock0 = Math.max(0, M.since(M.beats[0], t)), subj = story.subject;
-    const lockOn = !!subj && !actOn && view.depth === 1 && !view.fixOn && b !== M.key.finding && b !== M.key.done && (view.calm ? b === M.beats[0] : clock0 >= 2 && clock0 < 7);
-    if (subj) { $("lockeye").textContent = "Target"; $("lockref").textContent = subj.ref; $("locksub").textContent = [subj.severity, subj.label].filter(Boolean).join(" · "); }
+    const lockOn = !!subj && !actOn && !show && view.depth === 1 && !view.fixOn && b !== M.key.finding && b !== M.key.done && (view.calm ? b === M.beats[0] : clock0 >= 2 && clock0 < 7);
+    if (subj) { $("lockeye").textContent = "Target"; $("lockref").textContent = subj.ref; $("locksub").textContent = subj.severity || ""; }
     $("lock").classList.toggle("on", lockOn);
-    // banner: one short story line while its beat runs
-    const bannerOn = !!b.banner && b !== M.key.finding && b !== M.key.done && !actOn && !view.fixOn;
-    $("banner").textContent = bannerOn ? b.banner : ""; $("banner").classList.toggle("on", bannerOn); $("banner").classList.toggle("scope", b.type === "scope");
-    // signature stamp at the finding beat (or the fix holding, in the replay)
-    const F = M.key.finding, sf = M.since(F, t), stamp = $("stamp"), fixedNow = () => view.fixOn && M.fix;
-    const stampOn = !!F && b === F && (view.calm || rs >= 0.2);
-    if (F) {
-      const fixed = view.fixOn && M.fix;
-      const sev = F.severity || (story.subject && story.subject.severity);
-      const big = fixed ? M.fix.after || M.fix.text : F.title;
-      $("stampeye").textContent = fixed ? "What if · not the recorded run" : story.subject ? story.subject.ref : st.stageName;
-      $("stampbig").textContent = big;
-      $("stampsub").textContent = fixed ? M.fix.afterNote || M.fix.text : [sev, story.subject && story.subject.label].filter(Boolean).join(" · ") || F.banner || F.plain;
-      stamp.classList.toggle("fixed", !!fixed); stamp.classList.toggle("long", big.length > 16);
-    }
-    stamp.classList.toggle("on", stampOn); stamp.classList.toggle("calm", view.calm);
-    // the first 1.2 s of the proof the card fills the stage (one slam, one glitch); then it settles to the card (never in calm)
-    const slam = stampOn && !view.calm && !fixedNow() && view.depth === 1 && rs < 1.55; // only on the Story level: the drawer stays readable at the others
-    stamp.classList.toggle("big", slam); stageEl.classList.toggle("slam", slam);
-    $("stampbig").dataset.t = $("stampbig").textContent;
-    // the proof flash: one warm burst of light behind the cards, 1.2 s, never in calm
-    $("flash").style.opacity = F && b === F && !view.calm && view.depth === 1 && !view.fixOn ? String(+(0.55 * Math.pow(Math.max(0, 1 - rs / 1.2), 2)).toFixed(3)) : "0";
-    stageEl.classList.toggle("letterbox", !!F && b === F && !view.calm && view.depth === 1); // the film frame closes in for the proof, then opens
-    // the finding chip keeps the finding on screen after the stamp
+    // the moment (momentAt): colour isolation is drawn by the world; here the title, the effect, the aftermath line, the one flash
+    const bad = !!(mo && (mo.beat.finding || mo.beat.result === "fail" || mo.beat.severity));
+    stageEl.classList.toggle("good", !!mo && !bad);
+    stageEl.style.setProperty("--iso", world.iso.toFixed(3));
+    const txt = (id, on, v) => { const n = $(id); if (on && n.textContent !== v) n.textContent = v; n.classList.toggle("on", on); };
+    txt("mtitle", show && mp === "reveal" && !!mo.title, show ? words(mo.title, 3) : "");
+    txt("mflow", show && mp === "reveal" && !!mo.effect, show && mo.effect ? words(mo.effect, 5) : "");
+    txt("maft", show && mp === "aftermath" && !!mo.aftermath, show && mo.aftermath ? words(mo.aftermath, 8) : "");
+    // one flash per moment, at the freeze frame (the player holds story time for 0.3 s: player.freezeP 0..1). Never in calm.
+    const fp = player.freezeP;
+    let fl = 0;
+    if (show && !view.calm && mp === "impact") fl = mo.type === "climax" ? (fp == null ? 0 : 0.6 * Math.pow(1 - fp, 2)) : 0.35 * Math.pow(1 - mo.p, 2);
+    $("flash").style.opacity = fl.toFixed(3);
+    // the request counter ticks with each real request (the quiet stretches are never empty)
     const endOn = (M.key.done ? t >= M.key.done.t : st.ended) && !view.fixOn;
+    const F = M.key.finding, sf = M.since(F, t);
+    const cnt = $("mcount"), cOn = view.depth === 1 && !view.fixOn && !show && !endOn && st.requests > 0, cTxt = st.requests + (st.requests === 1 ? " request" : " requests");
+    if (cOn && cnt.textContent !== cTxt) { const had = cnt.textContent !== ""; cnt.textContent = cTxt; if (had && !view.calm) { cnt.classList.add("tick"); setTimeout(() => cnt.classList.remove("tick"), 180); } }
+    cnt.classList.toggle("on", cOn);
+    // the finding chip keeps the finding on screen after the stamp
     const chipOn = !!F && sf >= 0 && b !== F && !view.fixOn && !(endOn && view.depth === 1);
     $("findchip").hidden = !chipOn;
-    if (chipOn) { const sev = F.severity || (story.subject && story.subject.severity); $("findtext").textContent = F.title + (sev ? " · " + sev : ""); }
+    if (chipOn) { const sev = F.severity || (story.subject && story.subject.severity); $("findtext").textContent = words(F.title, 4) + (sev ? " · " + sev : ""); }
     // end card: at the "done" beat, or at the end of the timeline when the story has no "done"
     $("endcard").hidden = !endOn;
     if (endOn && !$("endcard").dataset.filled) fillEnd();
@@ -313,16 +315,22 @@ async function start() {
   // ---- layout and the frame loop (the player runs its own clock; this loop only draws)
   function layoutStage() {
     const r = stageEl.getBoundingClientRect();
-    world.resize(Math.round(r.width), Math.round(r.height), view.depth > 1 ? 416 : 0);
+    world.resize(Math.round(r.width), Math.round(r.height), view.depth > 1 ? 416 : 0, 48); // 48: the scene sits above the caption
     for (const L of labelEls.values()) L.w = 0;
     dirty = true;
   }
   addEventListener("resize", layoutStage);
   let lastT = -1, moving = false;
+  // chrome: while the film plays it fades to a thin bar (the caption stays); it returns on hover, pause, keyboard focus or a key, and stays in Explore and at the deeper levels
+  let lastAct = -1e9;
+  for (const ev of ["pointermove", "pointerdown", "keydown", "wheel"]) addEventListener(ev, () => { lastAct = performance.now(); $("app").classList.remove("thin"); }, { passive: true, capture: true }); // at once, so a Tab lands on a shown control
+  const focusVisible = () => { const a = document.activeElement; return !!a && a !== document.body && a.matches(":focus-visible"); };
   function frame(now) {
     const t = player.t;
+    $("app").classList.toggle("thin", player.playing && !world.explore && view.depth === 1 && performance.now() - lastAct > 2500 && !focusVisible());
+    if (player.freezeP != null) dirty = true;
     if (t !== lastT || dirty || moving || world.explore) {
-      moving = world.update(t, view, now);
+      view.freezeP = player.freezeP; moving = world.update(t, view, now);
       drawDom(t); drawDrawer(t); placeLabels(t);
       lastT = t; dirty = false;
     }

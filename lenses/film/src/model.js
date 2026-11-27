@@ -31,6 +31,7 @@ export function buildModel(story) {
   const first = (pred) => beats.find(pred) || null;
   const key = {
     finding: first((b) => b.finding === true),
+    moment: first((b) => b.moment !== undefined && b.moment.type === "climax"), // the beat the story is about (moment kit)
     done: first((b) => b.type === "done"),
     scope: first((b) => b.type === "scope"),
     cleanup: first((b) => b.type === "cleanup"),

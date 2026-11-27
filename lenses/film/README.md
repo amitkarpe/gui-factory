@@ -39,13 +39,13 @@ Debug parameters (for shots only): `t`, `depth`, `theme=dark`, `fix=1`, `paused=
 
 | Mark | Moment | Length |
 |---|---|---|
-| `signature` | **The proof shot.** At the finding beat the frame closes to letterbox, the camera does one dolly-zoom onto the focus tower, the path parts glow red, and the finding title lands on a solid card. Then it holds still. | 1.6 s |
+| `signature` | Removed in goal 4: the moment kit below replaces the letterbox, the stamp card and the jolt. | |
 | `finding` | The finding chip stays after the proof. | |
 | `total` | The end card: real numbers from `totals()` and `outcome.points`. | |
 | `now`, `phase` | The Now sentence and the phase name, always visible. | |
 | `calm`, `theme` | One click to calm mode or dark. | |
 
-**The real control: "Replay with the fix".** A switch (from `lesson.fix`) replays the same run with the fix in place: a green shield appears at the fix gate, the test cube stops there, and the stamp shows the after version. A banner says "What if, not the recorded run". The Now line stays the story text. Hidden when a story has no fix.
+**The real control: "Replay with the fix".** A switch (from `lesson.fix`) replays the same run with the fix in place: a green shield appears at the fix gate, the test cube stops there. A banner says "What if, not the recorded run". The Now line stays the story text. (The proof moment is off in the replay: it shows the plain story.) Hidden when a story has no fix.
 
 ## Wow round (alive from the first second)
 
@@ -55,8 +55,8 @@ Debug parameters (for shots only): `t`, `depth`, `theme=dark`, `fix=1`, `paused=
 | Atmosphere (light default) | Warm and cool light on the backdrop, a vignette, coloured haze under each place, a halo and beam on the target tower; dark is richer (additive glow). |
 | Own shapes | Each place has its own silhouette (box, drum, hex, tapered tower) and the colour of its actor. |
 | Readable trails | Thicker ribbon plus a comet of beads behind each packet. |
-| Signature at the finding | Jolt (0.5 s), flash (1.2 s), spark burst and a wide ring (1.5 s), then calm. |
-| Calm and reduced motion | Remove all of the above that moves (pulse, sparks, push-in, jolt, flash, burst). The still colours stay. |
+| The proof | See "The moment (goal 4)" below. |
+| Calm and reduced motion | Remove all of the above that moves (pulse, sparks, push-in, flash). The still colours stay. |
 
 ## Every animation maps to a story event
 
@@ -71,9 +71,28 @@ Debug parameters (for shots only): `t`, `depth`, `theme=dark`, `fix=1`, `paused=
 | `cleanup` | Fence dissolves |
 | viewer picks a depth | Camera reframes (0.6 s) |
 
-Removed from the old lens: grain, orb bobbing, camera sway, shake, the 9 chips. Round 3 brought back, on story beats only: the full-width act title band (first 1.5 s of an act), a one-time proof slam (the proof fills the stage on a solid red plate for 1.2 s with one 0.5 s glitch, then settles to the card; never in calm) and bloom.
+Removed from the old lens: grain, orb bobbing, camera sway, shake, the 9 chips. Goal 4 also removed the letterbox, the stamp card, the red scrim and the solid act band.
 
 **Round 3, first 5 s:** the act title band (0 to 1.5 s) over the building set; the target lock at 2 s of film (one ring and a spray of sparks out of the target, and a solid "Target" card with the story's `subject` ref, severity and label); then the story's own beats. How many story beats show by 5 s is set by the shared hold (`max(1 s, chars/25)`): on demo-1 beat 1 holds 3.5 s and beat 2 holds about 3.9 s, so 2 beats at 5 s, the third at 7.5 s; the Ops and Nextflow stories show 1 (beat 2 starts at 6 s and 5 s). The lens does not change the hold.
+
+## The moment (goal 4, moment kit)
+
+Drawn only from `momentAt(story, t)` and `pulsesAt(story, t)` (`blocks/story/moment.mjs`), so a seek and a play look the same. The player slows the clock and holds the 0.3 s freeze; the lens reads `player.freezeP` for it.
+
+| Beat | What you see |
+|---|---|
+| Anticipation | Colour isolation: every material outside `focus` drains to its own grey (same brightness, so no flash), the sky desaturates (`--iso` on `#sky`), the path glows in the moment colour (red if the beat is a finding, a failure or has a severity; green if it is good). Slow push-in. The cause token travels the real `path`. |
+| Impact | The freeze frame: one flash (`#flash`, driven by `freezeP`), the target turns hot, a small punch-in. |
+| Reveal | The `effect` travels from the target back to the actor. The title (at most 3 words) sits ON the scene over a soft gradient scrim, with the effect (at most 5 words) under it. |
+| Aftermath | Pull-out. The wall (the network that holds the target) glows, the blast radius shows dashed, and the `aftermath` line (at most 8 words) says it in plain words. |
+| Found moment | Impact and reveal only, short zoom, no slow-mo. |
+| Quiet stretch | Each `pulsesAt` event is a small pulse along its link, the request counter ticks, and after 3 s with no pulse the camera drifts to the next actor to speak. Real events only. |
+
+The caption keeps the exact `stateAt(t).now` text: the cause before the climax beat, then the effect. The beat title is hidden from the eyebrow during the moment, so the title is not said twice. Calm and reduced motion: no flash, no zoom, no drift (a cut); colour isolation stays.
+
+**Chrome.** The stage fills the whole window. The top bar, the "what if" panel and the dock controls fade out while the film plays; the phase and the caption stay. They come back at once on pointer move, pause, keyboard focus or any key (a Tab lands on a shown control), and stay in Explore and at depth 2 to 4. The stage text is capped: moment title 3 words, effect 5, aftermath 8; labels are hidden while a moment plays.
+
+**Known limit.** Colour isolation greys materials by owner (the place they belong to); sprites (glows, halos, comet beads) are dimmed, not recoloured.
 
 ## The 4 depths
 
