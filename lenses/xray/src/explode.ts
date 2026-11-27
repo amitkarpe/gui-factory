@@ -194,7 +194,7 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
       toggle(e.g, "pierced", !!tokPt && reached < dropEnd && Math.abs(tokPt.z - zi) < 40 && !sl.broken); // the layer the token is crossing right now
       toggle(e.g, "struck", sl.broken && struck);
       e.g.style.setProperty("--hit", (sl.broken ? mx.hit : 0).toFixed(3));
-      const edge = P({ x: -hw, y: 0, z: zi - THICK / 2 }), bh = 30, rx = edge.x - 40, r: Rect = { x: rx - e.tw - 22, y: edge.y - bh / 2, w: e.tw + 22, h: bh };
+      const edge = P({ x: -hw, y: 0, z: zi - THICK / 2 }), bh = 30, rx = edge.x - 56, r: Rect = { x: rx - e.tw - 22, y: edge.y - bh / 2, w: e.tw + 22, h: bh };
       e.leader.setAttribute("x1", num(edge.x - 4)); e.leader.setAttribute("y1", num(edge.y)); e.leader.setAttribute("x2", num(rx + 2)); e.leader.setAttribute("y2", num(edge.y));
       place(e.co, r, e.text, 21);
       const vis = callOn > 0.15 ? "inherit" : "hidden";
@@ -247,11 +247,13 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
     // The effect comes back the same way in reverse: out along the parts, up the shaft. Its pill keeps clear of every label.
     if (mx.inE >= 0 && effText && !blocked) {
       const back = along(R.slice().reverse(), smooth(mx.inE)), a = P(back[back.length - 1]);
-      let best = { x: a.x, y: a.y - 34 }, bestV = Infinity;
-      for (const [dx, dy] of [[0, -34], [0, 36], [0, -62], [0, 64], [90, -34], [-90, -34], [110, 36], [-110, 36]]) {
+      // The nearest free spot to the head of the effect; if the picture is crowded, the one that covers the fewest labels.
+      let best = { x: a.x, y: a.y - 34 }, bestV = Infinity, bestD = Infinity;
+      for (let dy = -150; dy <= 150; dy += 16) for (let dx = -360; dx <= 360; dx += 30) {
         const r: Rect = { x: a.x + dx - effW / 2, y: a.y + dy - 15, w: effW, h: 30 };
-        const v = obstacles.filter((o) => hit(r, pad(o, 4))).length + (r.x < 6 || r.x + r.w > W - 6 || r.y < 6 || r.y + r.h > Hh - 6 ? 3 : 0);
-        if (v < bestV) { bestV = v; best = { x: a.x + dx, y: a.y + dy }; if (!v) break; }
+        if (r.x < 6 || r.x + r.w > W - 6 || r.y < 6 || r.y + r.h > Hh - 6) continue;
+        const v = obstacles.filter((o) => hit(r, pad(o, 4))).length, dd = Math.hypot(dx, dy + 34);
+        if (v < bestV || (v === bestV && dd < bestD)) { bestV = v; bestD = dd; best = { x: a.x + dx, y: a.y + dy }; }
       }
       eff.setAttribute("transform", `translate(${num(best.x)} ${num(best.y)})`); eff.style.visibility = "inherit";
     } else eff.style.visibility = "hidden";

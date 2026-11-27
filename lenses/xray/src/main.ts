@@ -155,20 +155,34 @@ function start(story: any) {
       if (r.width < 1 || r.height < 1) return;
       obs.push({ x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height, wt: (el as HTMLElement).dataset.wow === "label" ? 1 : 0.04 });
     });
-    const score = (cx: number, ty: number) => {
+    // The words drawn on the map and in the layers count too (a node's name and address, a layer name), not only the boxes around them.
+    stage.querySelectorAll("svg text").forEach((el) => {
+      let op = 1; for (let n: Element | null = el; n && n !== stage; n = n.parentElement) op *= parseFloat(getComputedStyle(n).opacity);
+      if (getComputedStyle(el).visibility === "hidden" || op < 0.3) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      obs.push({ x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height, wt: 1 });
+    });
+    const score = (cx: number, ty: number, sw: number, sh: number) => {
       const a = cx - sw / 2 - gap, b = cx + sw / 2 + gap, c = ty - gap, d = ty + sh + gap;
       let v = 0;
       for (const o of obs) { const ox = Math.min(b, o.x + o.w) - Math.max(a, o.x), oy = Math.min(d, o.y + o.h) - Math.max(c, o.y); if (ox > 0 && oy > 0) v += ox * oy * o.wt; }
       return v;
     };
-    if (titleAt && titleAt.k === text && score(titleAt.x, titleAt.y + padY) === 0) return apply(titleAt.x, titleAt.y);
-    const low = sr.height * 0.85 - sh, cxs = [sr.width / 2, sw / 2 + padX / 2 + 24, sr.width - sw / 2 - padX / 2 - 24];
-    let best = { v: Infinity, x: cxs[0], ty: low };
-    for (const cx of cxs) for (let ty = low; ty >= 70; ty -= 24) {
-      const v = score(cx, ty);
-      if (v < best.v - 0.5) best = { v, x: cx, ty };
-      if (v === 0) break;
+    if (titleAt && titleAt.k === text && score(titleAt.x, titleAt.y + padY, sw, sh) === 0) return apply(titleAt.x, titleAt.y);
+    // The lowest band first, then up, then to the sides; if the picture is crowded, a smaller title (down to 68%) before one that covers words.
+    let best = { v: Infinity, x: sr.width / 2, ty: 0, k: 1 }, w0 = sw, h0 = sh;
+    const k0 = parseFloat(mTitle.style.getPropertyValue("--ts") || "1") || 1;
+    for (const k of [1, 0.82, 0.68]) {
+      const w = (w0 / k0) * k, h = (h0 / k0) * k, low = sr.height * 0.85 - h, cxs = [sr.width / 2, w / 2 + padX / 2 + 24, sr.width - w / 2 - padX / 2 - 24, sr.width * 0.35, sr.width * 0.65];
+      for (const cx of cxs) for (let ty = low; ty >= 70; ty -= 24) {
+        const v = score(cx, ty, w, h);
+        if (v < best.v - 0.5) best = { v, x: cx, ty, k };
+        if (v === 0) break;
+      }
+      if (best.v === 0) break;
     }
+    mTitle.style.setProperty("--ts", String(best.k));
     titleAt = { x: best.x, y: best.ty - padY, k: text };
     apply(titleAt.x, titleAt.y);
     function apply(x: number, y: number) { mTitle.style.left = x.toFixed(0) + "px"; mTitle.style.top = y.toFixed(0) + "px"; mTitle.style.bottom = "auto"; }
@@ -193,6 +207,7 @@ function start(story: any) {
 
   // ---------- camera: slow breathing, a drift toward the next speaker, a punch at the moment (all functions of t) ----------
   const smoothS = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+  const HANDOVER = 0.12; // where in the map-to-layers crossfade the map stops being rendered and the next view starts
   function camera(t: number, beat: any, next: any, mx: ReturnType<typeof momentFrame>) {
     if (ui.calm) return "none";
     const W = sMap.clientWidth, H = sMap.clientHeight, cx = W / 2, cy = H / 2;
@@ -254,10 +269,11 @@ function start(story: any) {
     for (let d = 1; d <= 4; d++) toggle(stage, "at-" + d, depth === d);
     toggle(stage, "diving", diving);
     if (diving) {
-      const d = mx.d, sm = smoothS((d - 0.12) / 0.66);
-      sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - sm); sMap.style.visibility = sm < 0.99 ? "visible" : "hidden";
-      const sIn = onX ? sX : sInside;
-      sIn.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = String(sm); sIn.style.visibility = sm > 0.01 ? "visible" : "hidden";
+      // A hand-over, not a mix: the map fades and leaves (not rendered) before the next view is rendered, so two sets of boxes and labels
+      // are never on screen together at any speed (the map's boxes, scaled up, would also run over the controls). Both are faint at the cut.
+      const d = mx.d, sm = smoothS((d - 0.12) / 0.66), sIn = onX ? sX : sInside, mapOut = sm < HANDOVER;
+      sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - 0.9 * smoothS(sm / HANDOVER)); sMap.style.visibility = mapOut ? "visible" : "hidden";
+      sIn.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = String(0.1 + 0.9 * smoothS((sm - HANDOVER) / (1 - HANDOVER))); sIn.style.visibility = mapOut ? "hidden" : "visible";
       (onX ? sInside : sX).style.visibility = "hidden"; // the other one stays out (the depth class would show the parts panel)
     } else for (const sc of [sMap, sInside, sX]) {
       // Leaving the dive is a cut, not the depth animation: the scene must not slide back from its zoomed size.

@@ -454,7 +454,7 @@ div.m-eff { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: non
 .reach-card.blast { border-style: dashed; background: color-mix(in srgb, var(--reach-bg) 60%, var(--panel)); }
 .m-title { position: absolute; left: 50%; bottom: 15%; z-index: 8; padding: 30px 84px; text-align: center; pointer-events: none; opacity: 0; visibility: hidden; transform: translate(-50%, 0); }
 .m-title::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--bg) 90%, transparent) 0%, color-mix(in srgb, var(--bg) 80%, transparent) 55%, transparent 100%); }
-.m-title-t { font-size: clamp(34px, 5.4vw, 66px); font-weight: 800; letter-spacing: -.01em; line-height: 1.1; color: var(--tone); white-space: nowrap; }
+.m-title-t { font-size: calc(clamp(34px, 5.4vw, 66px) * var(--ts, 1)); font-weight: 800; letter-spacing: -.01em; line-height: 1.1; color: var(--tone); white-space: nowrap; }
 .stage.diving .scene { transition: none !important; }
 .stage.diving.at-1 .s-map, .stage.diving.at-2 .s-map, .stage.diving.at-3 .s-inside { pointer-events: auto; }
 :root.calm .cam, :root.calm .m-title { transition: none; }

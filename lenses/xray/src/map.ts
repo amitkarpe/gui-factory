@@ -434,7 +434,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     } else ping.setAttribute("visibility", "hidden");
     const popId = dest && !quiet && f.t >= arrive && q < 1 ? dest : null;
     if (popId !== poppedId) { if (poppedId && nodeEls[poppedId] && introDone) nodeEls[poppedId].style.transform = ""; poppedId = popId; }
-    if (popId && introDone) nodeEls[popId].style.transform = `scale(${(1 + 0.07 * Math.sin(Math.PI * q)).toFixed(3)})`;
+    if (popId && introDone) nodeEls[popId].style.transform = `scale(${(1 + 0.045 * Math.sin(Math.PI * q)).toFixed(3)})`;
     // The next link draws toward the next step, so the wait is never a still picture. It ends exactly when the next packet starts.
     const nb = f.next, nFrom = nb ? world.actorNode(nb.from) : null, nTo = nb ? world.actorNode(nb.to) : null;
     if (nb && nFrom && nTo && nFrom !== nTo && f.depth <= 2 && !f.calm) {
