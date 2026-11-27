@@ -16,7 +16,7 @@ No post-processing (no bloom, no grain). The canvas is transparent over a CSS "s
 
 ## Reused vs built
 
-- **Reused, shipped:** three.js (MIT). Listed with its licence in `THIRD-PARTY-NOTICES`, made at build time from the bundle's module list.
+- **Reused, shipped:** three.js (MIT). Listed with its licence in `THIRD-PARTY-NOTICES`, made at build time from the bundle's module list (the same list, with transitive packages, is `dist/third-party.json`).
 - **Reused, repo blocks:** `blocks/story` (loader, `stateAt`, `totals`, `holdSeconds`), `blocks/player` (clock, controls, `exposeLens`, `player.css`).
 - **Built here:** `src/model.js` (layout of any story's places, key beats, beat clock), `src/world.js` (the set, camera shots, effects; a pure function of `t`), `src/main.js` (DOM mirror, labels, drawer, what-if switch), `src/style.css`.
 
@@ -25,7 +25,7 @@ No post-processing (no bloom, no grain). The canvas is transparent over a CSS "s
 ```
 cd lenses/film
 npm ci
-npm run build          # dist/ and THIRD-PARTY-NOTICES
+npm run build          # dist/, THIRD-PARTY-NOTICES and dist/third-party.json
 ```
 
 Serve the repo root with any static server and open `/lenses/film/dist/index.html`.
