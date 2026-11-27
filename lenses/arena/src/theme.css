@@ -1,0 +1,27 @@
+/* Light is designed first and is the default, whatever the OS says. Dark is one click. */
+:root, :root[data-theme="light"] {
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --paper: #f6f7fb; --surface: #ffffff; --ink: #0f172a; --muted: #475569; --line: #e2e8f0; --line-strong: #94a3b8;
+  --chip: #e2e8f0; --zone: rgba(255, 255, 255, 0.55); --floor-in: #ffffff; --floor-out: #eef1f7; --zone-out: #fdf4f8; --group: #f8fafc;
+  --accent: #2563eb; --accent-ink: #1d4ed8; --accent-soft: #eff6ff; --on-accent: #ffffff;
+  --proof: #dc2626; --proof-ink: #b91c1c; --proof-soft: #fef2f2;
+  --scope: #d97706; --scope-ink: #92400e; --ok: #059669; --ok-ink: #047857; --ok-soft: #ecfdf5;
+  --wall: #14b8a6; --wall-fill: rgba(20, 184, 166, 0.06); --wall-bg: #f3fbfa; --wall-ink: #0f766e; --ring: #e2e8f0; --part: #64748b;
+  --focus-ring: #2563eb; --shadow: rgba(15, 23, 42, 0.10); --shadow-strong: rgba(15, 23, 42, 0.25);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --paper: #0b1120; --surface: #151d33; --ink: #e8edf7; --muted: #a3b1c9; --line: #26314d; --line-strong: #4b5b7e;
+  --chip: #26314d; --zone: rgba(15, 23, 43, 0.6); --floor-in: #121b31; --floor-out: #0a1020; --zone-out: #1a1426; --group: #121a30;
+  --accent: #3b82f6; --accent-ink: #93c5fd; --accent-soft: #172554; --on-accent: #ffffff;
+  --proof: #f87171; --proof-ink: #fca5a5; --proof-soft: #3a1620;
+  --scope: #fbbf24; --scope-ink: #fcd34d; --ok: #34d399; --ok-ink: #6ee7b7; --ok-soft: #0f2e26;
+  --wall: #2dd4bf; --wall-fill: rgba(45, 212, 191, 0.07); --wall-bg: #0f1f2a; --wall-ink: #5eead4; --ring: #26314d; --part: #94a3b8;
+  --focus-ring: #93c5fd; --shadow: rgba(0, 0, 0, 0.35); --shadow-strong: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font-family: var(--font); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+[role="button"]:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

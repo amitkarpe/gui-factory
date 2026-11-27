@@ -1,0 +1,225 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import Arena from "./Arena.svelte";
+  import Panel from "./Panel.svelte";
+  import { layout } from "./layout";
+  import { scene, timings } from "./scene";
+  // The shared blocks (bundled at build): the strict story loader, stateAt, and the one player clock.
+  // @ts-ignore
+  import { loadStory, storyPathFrom, stateAt, totals } from "../../../blocks/story/index.mjs";
+  // @ts-ignore
+  import { createPlayer } from "../../../blocks/player/player.mjs";
+  // @ts-ignore
+  import { mountControls } from "../../../blocks/player/controls.mjs";
+  // @ts-ignore
+  import { exposeLens, prefersCalm } from "../../../blocks/player/lens.mjs";
+
+  let S: any = $state(null), err = $state(""), t = $state(0), playing = $state(false), speed = $state(1);
+  let depth = $state(1), sel: string | null = $state(null), fix = $state(false), endClosed = $state(false);
+  let calm = $state(prefersCalm()), dark = $state(false), ctrlEl: HTMLElement | undefined = $state();
+  let P: any = null, lens: any = null;
+
+  const L = $derived(S ? layout(S) : null);
+  const T = $derived(S ? timings(S) : []);
+  const st = $derived(S ? stateAt(S, t) : null);
+  const sc = $derived(S && L ? scene(S, L, T, t, { calm, fix }) : null);
+  const stage = $derived(S && st ? S.stages.find((s: any) => s.id === st.stage) : null);
+  const stageI = $derived(S && stage ? S.stages.indexOf(stage) : 0);
+  const beat = $derived(S && st && st.index >= 0 ? S.beats[st.index] : null);
+  const fBeat = $derived(S ? S.beats.find((b: any) => b.finding === true) || null : null);
+  const dBeat = $derived(S ? S.beats.find((b: any) => b.type === "done") || null : null);
+  const fGap = $derived.by(() => { if (!S || !fBeat) return 0; const i = S.beats.indexOf(fBeat); return (i + 1 < S.beats.length ? S.beats[i + 1].t : S.duration) - fBeat.t; });
+  const fState = $derived(!fBeat || t < fBeat.t ? "none" : t < fBeat.t + fGap ? "big" : "dock");
+  const tot = $derived(S ? totals(S) : null);
+  const endAt = $derived(dBeat ? dBeat.t : S && S.outcome ? S.duration : Infinity);
+  const ended = $derived(!!S && t >= endAt && !endClosed);
+  const totalFindings = $derived(tot ? tot.findings : 0);
+  const count = (n: number) => (calm || !isFinite(endAt) ? n : Math.round(n * Math.min(1, Math.max(0, (t - endAt) / 1))));
+  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  const actorName = (id: string) => S?.actors[id]?.name || id;
+  const sev = $derived(fBeat?.severity || S?.subject?.severity || "");
+  const gateName = $derived.by(() => { const g = S?.lesson?.fix?.gate; return (g && S.places[g]?.name) || (S?.impact?.entry ?? "the way in"); });
+
+  function setTheme(d: boolean) {
+    dark = d; document.documentElement.dataset.theme = d ? "dark" : "light";
+    try { localStorage.setItem("arena-theme", d ? "dark" : "light"); } catch {}
+  }
+  function seek(x: number) { P?.seek(x); endClosed = false; }
+  let mounted = false;
+  $effect(() => { if (ctrlEl && S && P && !mounted) { mounted = true; mountControls(ctrlEl, P); } });
+  function toggle() { P?.toggle(); }
+  function setSpeed(x: number) { speed = x; P?.setSpeed(x); }
+  function setDepth(n: number) { if (lens) lens.setDepth(n); else depth = n; }
+  function setCalm(on: boolean) { if (lens) lens.setCalm(on); else calm = on; }
+
+  onMount(() => {
+    try { if (localStorage.getItem("arena-theme") === "dark") setTheme(true); else setTheme(false); } catch { setTheme(false); }
+    let path = "/stories/demo-1.story.js";
+    try { path = storyPathFrom(location.search); } catch (e: any) { err = String(e.message || e); return; }
+    loadStory(path).then((story: any) => {
+      S = story;
+      P = createPlayer(story, { speed: 1 });
+      P.on("tick", (x: number) => (t = x)).on("play", () => (playing = true)).on("pause", () => (playing = false)).on("speed", (x: number) => (speed = x));
+      lens = exposeLens(P, { onDepth: (n: number) => (depth = n), onCalm: (on: boolean) => (calm = on), calm });
+      t = P.t;
+      if (!calm) P.play();
+    }).catch((e: any) => (err = String(e.message || e)));
+    // the shared controls own Space, arrows, Home and End; Esc goes back to depth 1 at the same moment
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setDepth(1); sel = null; } };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  });
+</script>
+
+{#if err}
+  <main class="error"><h1>Live Arena</h1><p>This story could not be opened: {err}</p></main>
+{:else if S && L && st && sc}
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /></svg>
+        <div><div class="name">Live Arena</div><div class="title">{S.title}</div></div>
+      </div>
+      <div class="counters" aria-label="Counters">
+        <div class="ctr"><span class="k">Step</span><span class="v" data-wow="total">{st.index + 1}<small>/{S.beats.length}</small></span></div>
+        <div class="ctr"><span class="k">Requests</span><span class="v">{st.requests}</span></div>
+        {#if totalFindings}<div class="ctr" class:hot={st.findings > 0}><span class="k">Findings</span><span class="v">{st.findings}</span></div>{/if}
+      </div>
+      <div class="toggles">
+        <button class="chip" data-wow="theme" aria-pressed={dark} onclick={() => setTheme(!dark)}>{dark ? "Light" : "Dark"}</button>
+        <button class="chip" data-wow="calm" aria-pressed={calm} onclick={() => setCalm(!calm)}>Calm {calm ? "on" : "off"}</button>
+      </div>
+    </header>
+
+    <section class="nowbar" aria-live="polite">
+      <ol class="phases" aria-label="Phases">
+        {#each S.stages as s, i (s.id)}
+          <li class:done={i < stageI} class:cur={i === stageI} aria-current={i === stageI ? "step" : undefined}>
+            <span class="pn">{i + 1}</span><span data-wow={i === stageI ? "phase" : undefined} data-stage={s.id}>{s.name}</span>
+          </li>
+        {/each}
+      </ol>
+      <div class="nowline">
+        {#if beat}<span class="who" style="--c:{S.actors[beat.actor]?.color || '#64748b'}">{actorName(beat.actor)}</span>{/if}
+        <p class="now" data-wow="now">{st.now}</p>
+      </div>
+    </section>
+
+    <section class="stage">
+      <div class="arena-wrap" data-wow="stage">
+        {#if S.lesson?.fix}
+          <button class="fix" class:on={fix} aria-pressed={fix} onclick={() => (fix = !fix)} data-wow="fix">
+            <span class="sw" aria-hidden="true"><span></span></span>What if it was fixed?
+          </button>
+        {/if}
+        <Arena {S} {L} {sc} {t} {depth} {calm} {fix} {dark} {sel} onselect={(id) => { sel = id; if (depth === 1) depth = 2; }} />
+        {#if fState !== "none" && fBeat}
+          <div class="finding" class:big={fState === "big"} class:fixed={fix} data-wow={fState === "big" ? "signature" : "finding"} role="status">
+            {#if fix}
+              <div class="f-kick ok">With the fix{S.lesson.fix.after ? " · " + S.lesson.fix.after : ""}</div>
+              <div class="f-title">Stopped at {gateName}</div>
+              <div class="f-sub">{S.lesson.fix.afterNote || S.lesson.fix.text}</div>
+            {:else}
+              <div class="f-kick">{sev ? sev + " · " : ""}finding</div>
+              <div class="f-title">{fBeat.title}</div>
+              {#if S.subject?.label || S.subject?.ref}<div class="f-sub">{[S.subject.label, S.subject.ref].filter(Boolean).join(" · ")}</div>{/if}
+            {/if}
+          </div>
+        {/if}
+        {#if ended && dBeat}
+          <div class="endcard" role="dialog" aria-label="Result" data-wow="end">
+            <button class="x" aria-label="Close the result" onclick={() => (endClosed = true)}>×</button>
+            <div class="e-kick">Result</div>
+            <h2>{S.outcome?.headline || dBeat.title}</h2>
+            <div class="nums">
+              <div><b>{count(st.requests)}</b><span>requests</span></div>
+              {#if totalFindings}<div class="hot"><b>{count(st.findings)}</b><span>{st.findings === 1 ? "finding" : "findings"}</span></div>{/if}
+              {#if fBeat}<div><b>{fmt(fBeat.t)}</b><span>found at</span></div>{/if}
+              <div><b>{count(st.index + 1)}</b><span>steps</span></div>
+            </div>
+            {#if S.outcome?.next}<p class="turn"><b>Your turn:</b> {S.outcome.next.replace(/^your turn:\s*/i, "")}</p>{/if}
+            <div class="e-actions">
+              <button class="primary" onclick={() => { seek(0); P?.play(); }}>Replay</button>
+              {#if S.lesson?.fix}<button class="ghost" onclick={() => { fix = true; endClosed = true; seek(fBeat ? fBeat.t : 0); }}>Try the fix</button>{/if}
+            </div>
+          </div>
+        {/if}
+      </div>
+      <Panel {S} {L} {t} idx={st.index} {depth} {sel} seen={sc.seen} touches={sc.touches} proven={sc.proven && !fix}
+        onseek={seek} ondepth={setDepth} onfollow={() => (sel = null)} />
+    </section>
+
+    <footer class="controls" bind:this={ctrlEl}></footer>
+  </div>
+{:else}
+  <main class="loading">Loading the story…</main>
+{/if}
+
+<style>
+  .app { height: 100vh; display: grid; grid-template-rows: 64px auto 1fr 76px; background: var(--paper); color: var(--ink); overflow: hidden; }
+  .top { display: flex; align-items: center; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .brand { display: flex; gap: 12px; align-items: center; min-width: 0; flex: 1; }
+  .logo { width: 30px; height: 30px; fill: none; stroke: var(--accent); stroke-width: 2.5; flex: none; }
+  .name { font-weight: 800; font-size: 17px; letter-spacing: -0.01em; }
+  .title { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .counters { display: flex; gap: 22px; }
+  .ctr { display: flex; align-items: baseline; gap: 8px; }
+  .ctr .k { font-size: 13px; color: var(--muted); }
+  .ctr .v { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .ctr .v small { font-size: 14px; color: var(--muted); font-weight: 600; }
+  .ctr.hot .v { color: var(--proof-ink); }
+  .toggles { display: flex; gap: 8px; }
+  .chip { font: 600 13px var(--font); padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; min-height: 32px; }
+  .chip[aria-pressed="true"] { background: var(--chip); }
+
+  .nowbar { padding: 14px 24px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .phases { display: flex; gap: 6px; list-style: none; margin: 0 0 10px; padding: 0; flex-wrap: wrap; }
+  .phases li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); padding: 5px 12px 5px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); }
+  .phases .pn { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--chip); font-size: 12px; font-weight: 800; color: var(--ink); }
+  .phases li.done { color: var(--ink); }
+  .phases li.cur { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .phases li.cur .pn { background: rgba(255, 255, 255, 0.25); color: var(--on-accent); }
+  .nowline { display: flex; align-items: baseline; gap: 14px; min-height: 76px; }
+  .who { flex: none; font-size: 14px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--c) 18%, var(--surface)); color: var(--ink); border: 1.5px solid color-mix(in srgb, var(--c) 70%, var(--ink)); transform: translateY(-4px); }
+  .now { margin: 0; font-size: 28px; line-height: 1.3; font-weight: 650; letter-spacing: -0.012em; max-width: 1220px; }
+
+  .stage { display: grid; grid-template-columns: 1fr 380px; min-height: 0; }
+  .arena-wrap { position: relative; min-height: 0; overflow: hidden; }
+  .fix { position: absolute; right: 16px; bottom: 16px; z-index: 3; display: flex; align-items: center; gap: 10px; font: 700 14px var(--font); padding: 8px 14px 8px 10px; border-radius: 999px; border: 1.5px solid var(--ok); background: var(--surface); color: var(--ok-ink); cursor: pointer; box-shadow: 0 2px 10px var(--shadow); min-height: 36px; }
+  .fix .sw { width: 34px; height: 20px; border-radius: 999px; background: var(--chip); position: relative; transition: background 160ms ease-out; }
+  .fix .sw span { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px var(--shadow); transition: transform 160ms ease-out; }
+  .fix.on .sw { background: var(--ok); }
+  .fix.on .sw span { transform: translateX(14px); }
+
+  .finding { position: absolute; z-index: 2; left: 16px; top: 14px; background: var(--surface); border: 2px solid var(--proof); border-radius: 14px; padding: 8px 14px; box-shadow: 0 6px 20px var(--shadow); transition: all 220ms ease-out; max-width: 300px; }
+  .finding.big { left: 50%; transform: translateX(-60%); top: 18px; padding: 14px 28px 16px; max-width: 560px; text-align: center; border-width: 3px; }
+  .finding.fixed { border-color: var(--ok); }
+  .f-kick { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--proof-ink); }
+  .f-kick.ok { color: var(--ok-ink); }
+  .f-title { font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.15; }
+  .big .f-title { font-size: 40px; letter-spacing: -0.02em; color: var(--proof-ink); }
+  .fixed.big .f-title { color: var(--ok-ink); }
+  .f-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .big .f-sub { font-size: 16px; margin-top: 4px; }
+
+  .endcard { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; background: var(--surface); border-radius: 20px; padding: 24px 28px; box-shadow: 0 20px 60px var(--shadow-strong); border: 1px solid var(--line); }
+  .endcard .x { position: absolute; right: 12px; top: 10px; width: 36px; height: 36px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; border-radius: 8px; }
+  .e-kick { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-ink); }
+  .endcard h2 { font-size: 26px; margin: 4px 0 16px; line-height: 1.2; }
+  .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .nums div { background: var(--paper); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; }
+  .nums b { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .nums span { font-size: 13px; color: var(--muted); }
+  .nums .hot b { color: var(--proof-ink); }
+  .turn { font-size: 16px; margin: 0 0 16px; padding: 12px 14px; background: var(--accent-soft); border-radius: 12px; }
+  .e-actions { display: flex; gap: 10px; }
+
+  .primary { font: 700 15px var(--font); background: var(--accent); color: var(--on-accent); border: 0; border-radius: 12px; padding: 10px 20px; cursor: pointer; min-height: 44px; }
+  .ghost { font: 600 14px var(--font); background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 12px; cursor: pointer; min-height: 40px; }
+  .ghost[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .controls { display: flex; align-items: center; padding: 0 16px; border-top: 1px solid var(--line); background: var(--surface); }
+  .controls :global(.pl-bar) { flex: 1; border: 0; padding: 0; gap: 10px; background: transparent;
+    --pl-bg: var(--surface); --pl-fg: var(--ink); --pl-muted: var(--muted); --pl-line: var(--line-strong); --pl-accent: var(--accent); --pl-accent-fg: var(--on-accent); --pl-find: var(--proof); --pl-focus: var(--focus-ring); }
+  .controls :global(.pl-main) { min-width: 64px; min-height: 48px; border-radius: 12px; font-size: 18px; }
+  .error, .loading { padding: 48px; font-size: 18px; }
+</style>
