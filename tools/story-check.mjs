@@ -195,8 +195,21 @@ export function clock(text) {
 const V4 = [["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0", 16], ["192.0.2.0", 24], ["198.51.100.0", 24], ["203.0.113.0", 24]];
 const v4num = (ip) => ip.split(".").reduce((n, x) => n * 256 + Number(x), 0);
 const inV4 = (ip, bits) => V4.some(([base, b]) => bits >= b && Math.floor(v4num(ip) / 2 ** (32 - b)) === Math.floor(v4num(base) / 2 ** (32 - b)));
-// IPv6: documentation 2001:db8::/32 and unique local fc00::/7 only.
-const inV6 = (ip, bits) => (/^2001:0?db8(:|$)/i.test(ip) && bits >= 32) || (/^f[cd][0-9a-f]{0,2}:/i.test(ip) && bits >= 7);
+// IPv6: documentation 2001:db8::/32 and unique local fc00::/7 only. Expand to 8 full groups first (fc::1 is 00fc::1).
+function expandV6(ip) {
+  const halves = ip.toLowerCase().split("::");
+  if (halves.length > 2) return null;
+  const part = (h) => (h === "" ? [] : h.split(":"));
+  const [head, tail = null] = halves.map(part);
+  const fill = tail === null ? 0 : 8 - head.length - tail.length;
+  const groups = tail === null ? head : [...head, ...Array(fill).fill("0"), ...tail];
+  if (groups.length !== 8 || (tail !== null && fill < 1) || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
+  return groups.map((g) => g.padStart(4, "0"));
+}
+const inV6 = (ip, bits) => {
+  const g = expandV6(ip);
+  return g !== null && ((g[0] === "2001" && g[1] === "0db8" && bits >= 32) || (/^f[cd]/.test(g[0]) && bits >= 7));
+};
 export const allowedAddress = (ip) => (ip.includes(":") ? inV6(ip, 128) : inV4(ip, 32));
 export const allowedRange = (cidr) => {
   const [ip, bits] = cidr.split("/");

@@ -151,6 +151,48 @@ test("scan catches a 12-digit account id and a key split by a zero-width space",
   assert.ok(scanText("AKIA​IOSFODNN7EXAMPLE").length > 0);
 });
 
+// The M5 validator's samples (PR #12), built from pieces like the critic's.
+const VALIDATOR = {
+  "aws secret-key line": ["aws_secret_" + "access_key=" + "wJalrXUtnFEMI/K7MDENG/" + "bPxRfiCYEXAMPLEKEY", "secret value"],
+  "s3 arn": ["arn:aws:s3:::" + "demo-bucket", "aws arn"],
+  "bearer line": ["Authorization: Bearer " + "abcdefgh" + "0123456789XYZ", "bearer token"],
+  "account id with dashes": ["Account " + "1234-5678" + "-9012 owns it", "account id with dashes or spaces"],
+  "account id with spaces": ["Account " + "1234 5678" + " 9012 owns it", "account id with dashes or spaces"],
+  "public ipv4 in text": ["It then called " + "54.239." + "28.85.", "public ipv4 address"],
+};
+test("scan catches the validator's samples", () => {
+  for (const [name, [s, pattern]] of Object.entries(VALIDATOR)) assert.ok(scanText(s).includes(pattern), name);
+});
+
+test("scan leaves private and documentation addresses and version numbers alone", () => {
+  for (const s of ["The node 172.20.0.5 and 10.20.1.15", "See 192.0.2.10 and 203.0.113.9", "Drupal 8.5.0 and Apache 2.4.25", "On 2026-11-27 at 10:00"]) {
+    assert.deepEqual(scanText(s), [], s);
+  }
+});
+
+test("a pasted 3-line block is refused as MULTILINE", () => {
+  const doc = structuredClone(BASE);
+  doc.beats[0].plain = ["first line of a pasted log", "second line", "third line"].join("\n");
+  assert.deepEqual(codes(checkStory(doc)), ["MULTILINE"]);
+});
+
+test("invisible characters are refused", () => {
+  for (const ch of ["­", "᠎", "⁡", "⁤", "ㅤ", "\ud800"]) {
+    const doc = structuredClone(BASE);
+    doc.beats[0].plain = "Reads" + ch + " the setting";
+    assert.ok(codes(checkStory(doc)).includes("UNSAFE_CHAR"), "U+" + ch.charCodeAt(0).toString(16));
+  }
+});
+
+test("IPv6: expanded before the range test", () => {
+  for (const [ip, ok] of [["fc::1", false], ["fd:1:2:3:4:5:6:7", false], ["fd12:3456::1", true], ["2001:db8::15", true],
+    ["2001:4860::8888", false], ["fc00::1::2", false]]) {
+    const doc = structuredClone(BASE);
+    doc.places.web.ip = ip;
+    assert.equal(codes(checkStory(doc)).includes("IP_RANGE"), !ok, ip);
+  }
+});
+
 // R2's 13 scan cases, each put in one beat text of the Ops story.
 const R2_SCAN = {
   "aws key": "Uses AKIA" + "A".repeat(16), "password": "Log in with password " + "Hunter2!" + "2026", "token": "ghp" + "_" + "a1".repeat(12),

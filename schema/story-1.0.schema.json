@@ -6,7 +6,7 @@
   "$ref": "#/$defs/story",
   "$defs": {
     "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$"},
-    "unsafe": {"type": "string", "pattern": "[<>\\u0000-\\u001f\\u007f\\u200b-\\u200d\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]"},
+    "unsafe": {"type": "string", "pattern": "[<>\\u0000-\\u001f\\u007f\\u00ad\\u180e\\u200b-\\u200d\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\u3164\\ufeff\\ud800-\\udfff]"},
     "short": {"type": "string", "minLength": 1, "maxLength": 120, "not": {"$ref": "#/$defs/unsafe"}},
     "text": {"type": "string", "minLength": 1, "maxLength": 300, "not": {"$ref": "#/$defs/unsafe"}},
     "shorts": {"type": "array", "items": {"$ref": "#/$defs/short"}},

@@ -154,7 +154,10 @@
    "from": "R2",
    "set": {
     "places.web.ip": "http://169.254.169.254/latest/"
-   }
+   },
+   "also": [
+    "SCAN"
+   ]
   },
   {
    "name": "ip newline",
@@ -463,7 +466,10 @@
    "from": "goal 2",
    "set": {
     "places.web.ip": "8.8.8.8"
-   }
+   },
+   "also": [
+    "SCAN"
+   ]
   },
   {
    "name": "public range",
@@ -471,7 +477,10 @@
    "from": "goal 2",
    "set": {
     "places.dev.cidr": "0.0.0.0/0"
-   }
+   },
+   "also": [
+    "SCAN"
+   ]
   },
   {
    "name": "public IPv6",

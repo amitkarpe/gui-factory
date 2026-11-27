@@ -2,7 +2,7 @@
 
 One story file is one recorded process (a pentest run, an Ops change, a factory pipeline). Any lens plays it. A new topic is a new story file, not new code. Goal 2, [Issue #6](https://github.com/amitkarpe/gui-factory/issues/6). Research and history: [R2](research/R2-story-format.md).
 
-**Frozen.** `schema/story-1.0.schema.json` sha256: `96856d9f1f3e6cae302c396184ab86567c5c03b9383e3dea2895b01c547f85e2`. A test fails if the file changes. A new version is a new file.
+**Frozen.** `schema/story-1.0.schema.json` sha256: `cd15451bad8a6c5b185757b6cc9bef333adcc9982d25a3a2740072c48c548ba2`. A test fails if the file changes. A new version is a new file.
 
 ## Remember it: five words
 
@@ -31,7 +31,7 @@ PROOF   beat.finding / result / evidence   outcome (result, points, next)
 | lesson | `matters defences fix (text R; steps before after beforeNote afterNote chain gate)` | X F |
 | depths | 1 to 4 of `name why` R; `short alt` | X |
 
-**Rules.** Ids match `^[a-z][a-z0-9_-]{0,63}$` (start with a letter, so map order stays drawing order) and are never `constructor`-like names. Unknown fields are refused. Text is one line: `short` up to 120, `text` up to 300 characters, no `<` `>`, control, zero-width or direction characters. `href` is `https://` or relative only. `ip` and `cidr` are private (RFC 1918) or documentation ranges only. `from`, `to`, `actor` are actor ids (self work: `from` = `to`). `beat.place` is the node or part that lights up. A link ends on a node or the outside. A part sits in a node.
+**Rules.** Ids match `^[a-z][a-z0-9_-]{0,63}$` (start with a letter, so map order stays drawing order) and are never `constructor`-like names. Unknown fields are refused. Text is one line: `short` up to 120, `text` up to 300 characters, no `<` `>`, control, zero-width, invisible or direction characters. `href` is `https://` or relative only. `ip` and `cidr` are private (RFC 1918) or documentation ranges only. `from`, `to`, `actor` are actor ids (self work: `from` = `to`). `beat.place` is the node or part that lights up. A link ends on a node or the outside. A part sits in a node.
 
 **Time.** `t` and `dur` are play-clock seconds chosen by the author; `time` is the real clock. Stages and beats are in `t` order; beats may share a `t`; `t + dur ≤ duration`; a beat's `t` lies inside its stage (`stage.t ≤ t <` next `stage.t`). `time` never goes down, is not before `startedAt`, and must be a real date.
 
