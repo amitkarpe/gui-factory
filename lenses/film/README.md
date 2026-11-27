@@ -47,6 +47,17 @@ Debug parameters (for shots only): `t`, `depth`, `theme=dark`, `fix=1`, `paused=
 
 **The real control: "Replay with the fix".** A switch (from `lesson.fix`) replays the same run with the fix in place: a green shield appears at the fix gate, the test cube stops there, and the stamp shows the after version. A banner says "What if, not the recorded run". The Now line stays the story text. Hidden when a story has no fix.
 
+## Wow round (alive from the first second)
+
+| What | How |
+|---|---|
+| No frozen start | The crane move, the set build, the target "power-up" and the wires draw-in run for the whole first beat; every beat has a slow push-in and the acting actor sends a slow pulse. All are functions of the film clock, so a pause or a scrub freezes them exactly. |
+| Atmosphere (light default) | Warm and cool light on the backdrop, a vignette, coloured haze under each place, a halo and beam on the target tower; dark is richer (additive glow). |
+| Own shapes | Each place has its own silhouette (box, drum, hex, tapered tower) and the colour of its actor. |
+| Readable trails | Thicker ribbon plus a comet of beads behind each packet. |
+| Signature at the finding | Jolt (0.5 s), flash (1.2 s), spark burst and a wide ring (1.5 s), then calm. |
+| Calm and reduced motion | Remove all of the above that moves (pulse, sparks, push-in, jolt, flash, burst). The still colours stay. |
+
 ## Every animation maps to a story event
 
 | Event (beat type) | Animation |

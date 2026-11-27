@@ -13,19 +13,19 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const PALETTE = {
   light: {
     bg: "#e9ebee", ground: "#efeee9", groundLine: "#cfd3d9",
-    area: "#ffffff", areaEdge: "#9aa3ae", outside: "#f4f2fb", outsideEdge: "#8b7fd1",
+    area: "#fffdf7", areaEdge: "#c79a5b", outside: "#f1eefc", outsideEdge: "#8b7fd1", tint: 0.5, wire: "#0f9488", tower: 0.2,
     net: "#0f766e", netFill: 0.06, netEdge: "#0f766e", node: "#ffffff", nodeEdge: "#56606e",
     shell: "#0f766e", shellFill: 0.08, part: "#eef2f1", partEdge: "#7b8794",
     lit: "#d97706", find: "#c2261d", fix: "#15803d", fence: "#d97706", link: "#334155",
-    shadow: 0.16, glowBlend: THREE.NormalBlending, actorDark: 0.22, hemi: 1.55, sun: 0.85, hemiGround: "#f3efe6",
+    shadow: 0.26, glowBlend: THREE.NormalBlending, actorDark: 0.22, hemi: 2.05, sun: 0.95, hemiGround: "#f6ead6", glow: 0.55,
   },
   dark: {
-    bg: "#0d1320", ground: "#0d131e", groundLine: "#1c2838",
-    area: "#141c2b", areaEdge: "#3b8fa0", outside: "#18142b", outsideEdge: "#a78bfa",
+    bg: "#0a0f1c", ground: "#0d131e", groundLine: "#1f3550",
+    area: "#16233a", areaEdge: "#3fb6c8", outside: "#1d1736", outsideEdge: "#a78bfa", tint: 0.35, wire: "#2dd4bf", tower: 0.34,
     net: "#2dd4bf", netFill: 0.05, netEdge: "#2dd4bf", node: "#1c2638", nodeEdge: "#7dd3c8",
     shell: "#34d399", shellFill: 0.06, part: "#1d3532", partEdge: "#5eead4",
     lit: "#fbbf24", find: "#ff5a4a", fix: "#4ade80", fence: "#fbbf24", link: "#a5b4c8",
-    shadow: 0.55, glowBlend: THREE.AdditiveBlending, actorDark: 0, hemi: 0.8, sun: 0.8, hemiGround: "#0a0f1a",
+    shadow: 0.55, glowBlend: THREE.AdditiveBlending, actorDark: 0, hemi: 0.95, sun: 0.9, hemiGround: "#0a0f1a", glow: 1,
   },
 };
 
@@ -59,10 +59,22 @@ export function createWorld(model, canvas) {
   const roles = []; // [material, role, kind]
   const reg = (m, role, kind = "color") => { roles.push([m, role, kind]); return m; };
   const lambert = (role, o = {}) => reg(new THREE.MeshLambertMaterial({ color: "#fff", ...o }), role);
+  const tinted = (tint) => { const m = reg(new THREE.MeshLambertMaterial({ color: "#fff" }), "node", "tint"); m.userData.tint = tint; return m; };
+  // every place gets its own silhouette (a stable pick from its id), so the set reads as different things, not grey boxes
+  const SHAPES = ["box", "drum", "hex", "tower"];
+  const shapeOf = (id) => { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return SHAPES[h % SHAPES.length]; };
+  const shapeGeo = (shape, b) => {
+    const r = Math.min(b.w, b.d) / 2;
+    const g = shape === "drum" ? new THREE.CylinderGeometry(r * 1.05, r * 1.05, b.h, 28)
+      : shape === "hex" ? new THREE.CylinderGeometry(r * 1.15, r * 1.15, b.h, 6)
+      : shape === "tower" ? new THREE.CylinderGeometry(r * 0.62, r * 1.3, b.h * 1.25, 4).rotateY(Math.PI / 4)
+      : new THREE.BoxGeometry(b.w, b.h, b.d);
+    return g.translate(b.x, b.y + (shape === "tower" ? b.h * 1.25 : b.h) / 2, b.z);
+  };
   const basic = (role, o = {}) => reg(new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, depthWrite: false, ...o }), role);
   const lineM = (role, opacity = 1) => reg(new THREE.LineBasicMaterial({ color: "#fff", transparent: true, opacity }), role);
-  const edges = (geo, role, opacity) => new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineM(role, opacity));
-  const pickables = [], solids = [];
+  const edges = (geo, role, opacity) => new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), lineM(role, opacity));
+  const pickables = [], solids = [], glows = [];
   const mark = (obj, id, solid) => { obj.userData.place = id; pickables.push(obj); if (solid) solids.push(obj); return obj; };
 
   // ---- ground: a quiet studio floor (static)
@@ -98,14 +110,18 @@ export function createWorld(model, canvas) {
       V3[id] = { body: vol };
     } else if (k === "node") {
       const isTower = id === focusNode && parts.length;
-      const geo = new THREE.BoxGeometry(b.w, b.h, b.d); geo.translate(b.x, b.y + b.h / 2, b.z);
-      const body = addTo(g, mark(new THREE.Mesh(geo, isTower ? basic("shell", { side: THREE.DoubleSide }) : lambert("node")), id, !isTower));
+      const shape = isTower ? "box" : shapeOf(id), resident = Object.entries(A).find(([, a]) => a.place === id), rc = resident && resident[1].color ? resident[1].color : "#94a3b8";
+      const geo = isTower ? new THREE.BoxGeometry(b.w, b.h, b.d).translate(b.x, b.y + b.h / 2, b.z) : shapeGeo(shape, b);
+      const body = addTo(g, mark(new THREE.Mesh(geo, isTower ? basic("shell", { side: THREE.DoubleSide }) : tinted(rc)), id, !isTower));
       addTo(g, edges(geo, isTower ? "netEdge" : "nodeEdge", isTower ? 0.95 : 0.8));
-      blob(g, b.x, b.z, b.w * 1.7, b.d * 1.7, b.y);
-      if (!isTower) { // a coloured band on the front: the colour of the actor who lives here
-        const resident = Object.entries(A).find(([, a]) => a.place === id);
-        const s = new THREE.Mesh(new THREE.PlaneGeometry(b.w * 0.7, b.h * 0.26), new THREE.MeshBasicMaterial({ color: resident && resident[1].color ? resident[1].color : "#94a3b8" }));
-        s.position.set(b.x, b.y + b.h * 0.6, b.z + b.d / 2 + 0.02); addTo(g, s);
+      blob(g, b.x, b.z, b.w * 1.9, b.d * 1.9, b.y);
+      if (!isTower) { // a coloured plate on top (or on the front of a box): the colour of the actor who lives here
+        const top = b.y + (shape === "tower" ? b.h * 1.25 : b.h);
+        const s = shape === "box" ? new THREE.Mesh(new THREE.PlaneGeometry(b.w * 0.7, b.h * 0.26), new THREE.MeshBasicMaterial({ color: rc }))
+          : new THREE.Mesh(new THREE.RingGeometry(Math.min(b.w, b.d) * (shape === "tower" ? 0.14 : 0.3), Math.min(b.w, b.d) * (shape === "tower" ? 0.26 : 0.44), 32), new THREE.MeshBasicMaterial({ color: rc }));
+        if (shape === "box") s.position.set(b.x, b.y + b.h * 0.6, b.z + b.d / 2 + 0.02); else { s.rotation.x = -Math.PI / 2; s.position.set(b.x, top + 0.02, b.z); }
+        addTo(g, s);
+        const glowS = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: rc, transparent: true, depthWrite: false, opacity: 0.35 })); glowS.scale.set(b.w * 2.6, b.w * 2.6, 1); glowS.position.set(b.x, b.y + 0.4, b.z); addTo(g, glowS); glows.push(glowS);
       }
       const hi = edges(new THREE.BoxGeometry(b.w + 0.3, b.h + 0.3, b.d + 0.3), "lit", 0); hi.position.set(b.x, b.y + b.h / 2, b.z); addTo(g, hi);
       V3[id] = { body, hi, tower: !!isTower };
@@ -130,7 +146,8 @@ export function createWorld(model, canvas) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.5, 28, 20), mat); m.position.set(pos.x, pos.y, pos.z); scene.add(m);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: c, transparent: true, depthWrite: false, opacity: 0.4 })); halo.scale.set(2.4, 2.4, 1); halo.position.copy(m.position); scene.add(halo);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.07, 8, 40), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false })); ring.position.copy(m.position); scene.add(ring);
-    orbs[aid] = { m, mat, halo, ring, base: c, pos: V(pos.x, pos.y, pos.z), place: pos.place };
+    const pulse = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.05, 8, 40), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false })); pulse.position.copy(m.position); scene.add(pulse);
+    orbs[aid] = { m, mat, halo, ring, pulse, base: c, pos: V(pos.x, pos.y, pos.z), place: pos.place };
   }
 
   // ---- story props
@@ -152,6 +169,11 @@ export function createWorld(model, canvas) {
     fence.position.set(fb.x, fb.y, fb.z);
   }
 
+  // the target tower: a soft halo on the floor and a pale beam, so the eye finds it at once (the path inside lights up later)
+  const towerHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false, opacity: 0.5 }));
+  const towerBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: "#fff", map: fadeTex(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+  if (fb) { towerHalo.scale.set(fb.w * 5.2, fb.w * 5.2, 1); towerHalo.position.set(fb.x, fb.y + 0.3, fb.z); towerBeam.position.set(fb.x, fb.y + fb.h + 5, fb.z); towerBeam.scale.set(fb.w * 0.8, 10, fb.w * 0.8); scene.add(towerHalo, towerBeam); }
+
   // packet: the message of the current beat, a bright bead on an arc that leaves a ribbon behind it
   const ARC = 48, RAD = 6;
   const packet = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false })); packet.scale.set(1.8, 1.8, 1); scene.add(packet);
@@ -160,6 +182,13 @@ export function createWorld(model, canvas) {
   let trail = new THREE.Mesh(new THREE.BufferGeometry(), trailMat); scene.add(trail); let trailKey = "";
   const ping = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.0, 48), new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); ping.rotation.x = -Math.PI / 2; scene.add(ping);
 
+  // comet: soft beads that follow the packet, so a message reads as a streak even at 1440 wide
+  const COMET = 9;
+  const comet = Array.from({ length: COMET }, () => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false })); sp.visible = false; scene.add(sp); return sp; });
+  // proof burst: sparks thrown out of the finding, 1.5 s, once
+  const BN = 36, bpos = new Float32Array(BN * 3), bdir = Array.from({ length: BN }, (_, k) => { const a = (k * 2.399963) % (Math.PI * 2), e = 0.35 + ((k * 0.61803) % 1) * 1.1, sp = 5 + ((k * 0.7548) % 1) * 9; return V(Math.cos(a) * Math.cos(e) * sp, Math.sin(e) * sp * 0.9, Math.sin(a) * Math.cos(e) * sp); });
+  const bgeo = new THREE.BufferGeometry(); bgeo.setAttribute("position", new THREE.BufferAttribute(bpos, 3));
+  const burst = new THREE.Points(bgeo, new THREE.PointsMaterial({ map: glow, size: 1.6, sizeAttenuation: true, transparent: true, depthWrite: false, opacity: 0, color: "#fff" })); burst.frustumCulled = false; scene.add(burst);
   // spotlight: a soft pool of the acting colour on the floor under the place this beat is about
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, opacity: 0 }));
   pool.rotation.x = -Math.PI / 2; scene.add(pool);
@@ -197,8 +226,15 @@ export function createWorld(model, canvas) {
     const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
     const mat = l.blocked ? reg(new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false }), "find") : reg(new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false }), "link");
     const line = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.07, 5, false), mat); scene.add(line);
-    return { l, line, mat, mid: curve.getPoint(0.5) };
+    return { l, line, mat, curve, mid: curve.getPoint(0.5) };
   });
+  // wires: the same links seen from the story view, thin and quiet; they draw in at the start and a spark runs along each open one
+  const wires = linkObjs.map((o) => {
+    const mat = new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false });
+    const mesh = new THREE.Mesh(new THREE.TubeGeometry(o.curve, 40, 0.045, 5, false), mat); scene.add(mesh);
+    return { l: o.l, curve: o.curve, mat, mesh };
+  });
+  const sparks = wires.map((w) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false })); sp.scale.set(1.1, 1.1, 1); sp.visible = false; scene.add(sp); return sp; });
   const actorPos = (aid) => (orbs[aid] ? orbs[aid].pos.clone() : null);
   const placePos = (pid) => { const b = L.get(pid); if (!b) return null; if (b.kind === "part") return V(b.x, b.y, b.z + b.d / 2); return anchor(pid); };
   const pathIdx = (pid) => path.indexOf(pid);
@@ -207,7 +243,7 @@ export function createWorld(model, canvas) {
   const bb = layout.bounds, cx = (bb.min[0] + bb.max[0]) / 2, cz = (bb.min[2] + bb.max[2]) / 2;
   const span = Math.max(bb.max[0] - bb.min[0], (bb.max[2] - bb.min[2]) * 1.3, 24);
   const wide = { x: cx, y: 1, z: cz + 1, dist: span * 1.08, az: -0.42, el: 0.6, fov: 40 };
-  const crane = { ...wide, dist: span * 1.6, el: 1.15, az: -0.9 };
+  const crane = { ...wide, dist: span * 1.5, el: 0.95, az: -0.85 };
   const towerShot = fb ? { x: fb.x, y: fb.y + fb.h * 0.45, z: fb.z, dist: Math.max(18, fb.h * 2.6), az: -0.35, el: 0.3, fov: 40 } : wide;
   const shots = beats.map((b, i) => shotFor(b, i));
   function shotFor(b, i) {
@@ -239,6 +275,7 @@ export function createWorld(model, canvas) {
     hemi.intensity = pal.hemi; sun.intensity = pal.sun; hemi.groundColor.set(pal.hemiGround);
     for (const [m, role, kind] of roles) {
       if (kind === "shadow") { m.opacity = pal.shadow; continue; }
+      if (kind === "tint") { m.color.set(pal.node).lerp(new THREE.Color(m.userData.tint), pal.tint); continue; }
       if (role === "net") { m.color.set(pal.net); m.opacity = pal.netFill; continue; }
       if (role === "shell") { m.color.set(pal.shell); m.opacity = pal.shellFill; continue; }
       if (pal[role] !== undefined) m.color.set(pal[role]);
@@ -247,8 +284,11 @@ export function createWorld(model, canvas) {
       const c = o.base.clone().lerp(new THREE.Color("#000"), pal.actorDark);
       o.mat.color.copy(c); o.mat.emissive.copy(c); o.halo.material.color.copy(o.base); o.halo.material.blending = pal.glowBlend; o.halo.material.needsUpdate = true;
     }
-    for (const s of [packet, cubeGlow]) { s.material.blending = pal.glowBlend; s.material.needsUpdate = true; }
+    for (const gs of glows) { gs.material.blending = pal.glowBlend; gs.material.opacity = 0.35 * pal.glow; gs.material.needsUpdate = true; }
+    for (const s of [packet, cubeGlow, towerHalo, ...comet, ...sparks]) { s.material.blending = pal.glowBlend; s.material.needsUpdate = true; }
     cubeE.material.color.set(name === "light" ? "#1f2937" : "#ffffff");
+    towerHalo.material.color.set(pal.net); towerBeam.material.color.set(pal.net); burst.material.color.set(pal.find); burst.material.blending = pal.glowBlend; burst.material.needsUpdate = true;
+    for (const w of wires) w.mat.color.set(w.l.blocked ? pal.find : pal.wire);
   }
 
   function setExplore(on) {
@@ -269,28 +309,32 @@ export function createWorld(model, canvas) {
   function update(t, view, wall = 0) {
     const { calm, depth, fixOn, selected } = view;
     const c = model.at(t), b = c.beat, i = c.i, rs = c.rs;
+    const clock = Math.max(0, model.since(beats[0], t)); // seconds of film at 1x since the start: one smooth clock for the things that keep moving
     const since = (k) => model.since(k, t);
     const done = (k) => k && t >= k.t;
     const sc = since(key.cleanup), sf = since(key.finding);
 
     // opening: at the first "start" beat the set builds itself, place by place
-    const opening = beats[0] && beats[0].type === "start" && i === 0 && !calm;
+    const opening = beats[0] && beats[0].type === "start" && i === 0 && !calm, building = opening && rs < 1.9;
+    const back = (x) => { x = clamp01(x); const c1 = 2.2; return 1 + (c1 + 1) * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }; // a small overshoot: things land, they do not fade in
     for (const [id, g] of groups) {
-      const k = opening ? out3((rs - 0.15 - g.userData.order * 0.16) / 0.55) : 1;
+      const k = opening ? out3((rs - 0.04 - g.userData.order * 0.12) / 0.5) : 1;
       g.scale.y = Math.max(0.001, k); g.visible = k > 0.002;
     }
     for (const o of Object.values(orbs)) {
-      const g = groups.get(o.place), k = opening ? out3((rs - 0.4 - (g ? g.userData.order : 0) * 0.16) / 0.5) : 1;
+      const g = groups.get(o.place), k = opening ? back((rs - 0.3 - (g ? g.userData.order : 0) * 0.12) / 0.6) : 1;
       o.m.scale.setScalar(Math.max(0.001, k)); o.halo.visible = k > 0.5; o.m.visible = k > 0.002;
     }
 
     // camera
     if (!explore) {
-      let s = shots[i];
+      let s = i < 0 ? wide : shots[i];
       if (s.sig) s = dolly({ ...s, fov: 40 }, lerp(40, s.fov, calm ? 1 : ease(rs / 1.6)));
       const prev = i > 0 ? shots[i - 1] : crane;
-      const moveT = i === 0 ? 3.2 : s.sig ? 0.45 : 1.2;
+      const moveT = i === 0 ? Math.max(3.2, c.real) : s.sig ? 0.45 : 1.2; // the crane keeps moving for the whole first beat
       let shot = calm ? s : blendShot(prev.sig ? { ...prev } : prev, s, ease(rs / moveT));
+      // a slow push-in over every beat, so the picture is never still while the story holds (not on the proof or the end card)
+      if (!calm && i >= 0 && !s.sig && b !== key.done) { const pk = clamp01(rs / Math.max(2, c.real)); shot = { ...shot, dist: shot.dist * (1 - 0.06 * pk), az: shot.az + 0.045 * pk }; }
       // depth framing: a viewer action, eased over 0.6 s of wall time from whatever was on screen
       const want = depth >= 3 ? towerShot : depth === 2 ? wide : null;
       if (want !== depthShot.to) depthShot = { from: lastShot, to: want, at: wall };
@@ -300,6 +344,8 @@ export function createWorld(model, canvas) {
       animating = dk < 1;
       lastShot = shot;
       applyShot(shot);
+      // the proof lands with one short jolt (0.5 s), then the camera is still
+      if (!calm && b === key.finding && rs < 0.5) { const a = 0.35 * Math.pow(1 - rs / 0.5, 2); camera.position.x += Math.sin(rs * 70) * a; camera.position.y += Math.cos(rs * 83) * a * 0.7; }
     } else controls.update();
 
     // places: highlight the place this beat names, or the one the viewer picked
@@ -352,6 +398,7 @@ export function createWorld(model, canvas) {
         if (b === key.finding && !calm && found) o = 0.4 + 0.45 * clamp01((rs - 0.15 - pi * 0.22) / 0.2);
         if (held && pid === model.fix.gate) col = pal.fix;
       }
+      if (opening) { const k = (rs - 0.9 - parts.indexOf(pid) * 0.22) / 0.35, fade = 1 - clamp01((rs - 2.4 - parts.indexOf(pid) * 0.1) / 0.7); if (k > 0) { o = Math.max(o, 0.55 * clamp01(k) * fade); col = pal.net; } } // the target powers up, slab by slab
       if (b.place === pid) o = Math.max(o, 0.85);
       if (selected === pid && o < 0.5) { o = 0.55; col = pal.netEdge; }
       if (sc >= 0) o *= 1 - clamp01(sc / 1.5);
@@ -379,14 +426,15 @@ export function createWorld(model, canvas) {
     // packet: the message of this beat travels from the sender to the receiver (or the place it reads)
     const from = actorPos(b.from), to = b.place && (b.type === "look" || b.type === "probe" || b.type === "try") ? placePos(b.place) : actorPos(b.to);
     const { c: ac, d: acDark } = actorCol(b.actor);
-    packet.visible = core.visible = trail.visible = false; ping.material.opacity = 0;
-    if (from && to && from.distanceTo(to) > 0.5 && b !== key.finding && !opening) {
+    packet.visible = core.visible = trail.visible = false; ping.material.opacity = 0; for (const sp of comet) sp.visible = false;
+    if (from && to && from.distanceTo(to) > 0.5 && b !== key.finding && !building) {
       const mid = from.clone().lerp(to, 0.5); mid.y += 2.5 + from.distanceTo(to) * 0.2;
       const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
-      if (trailKey !== b.id) { trail.geometry.dispose(); trail.geometry = new THREE.TubeGeometry(curve, ARC, 0.09, RAD, false); trailKey = b.id; }
+      if (trailKey !== b.id) { trail.geometry.dispose(); trail.geometry = new THREE.TubeGeometry(curve, ARC, 0.15, RAD, false); trailKey = b.id; }
       const u = calm ? 1 : out3(rs / 1.1);
       trail.geometry.setDrawRange(0, Math.max(6, Math.floor(u * ARC) * RAD * 6));
       trailMat.color.copy(acDark); trailMat.opacity = 0.9; trail.visible = true;
+      if (u < 1 && !calm) comet.forEach((sp, n) => { const un = u - (n + 1) * 0.04; if (un <= 0) return; sp.position.copy(curve.getPoint(un)); sp.scale.setScalar(1.7 * (1 - n / COMET) + 0.3); sp.material.color.copy(ac); sp.material.opacity = 0.65 * (1 - n / COMET); sp.visible = true; });
       if (u < 1) { const p = curve.getPoint(u); packet.position.copy(p); core.position.copy(p); packet.material.color.copy(ac); packet.material.opacity = 0.95; core.material.color.copy(themeName === "light" ? acDark : new THREE.Color("#fff")); packet.visible = core.visible = true; }
       const pk = calm ? -1 : (rs - 1.1) / 0.6;
       if (pk >= 0 && pk <= 1) { ping.position.set(to.x, to.y - 0.45, to.z); ping.scale.setScalar(1 + pk * 1.8); ping.material.opacity = 0.85 * (1 - pk); ping.material.color.copy(acDark); }
@@ -394,7 +442,7 @@ export function createWorld(model, canvas) {
     // spotlight pool under the place the beat is about (or the receiver's place)
     const spotId = b.place ? (P[b.place] && P[b.place].kind === "part" ? model.parentOf(b.place) : b.place) : orbs[b.to] ? orbs[b.to].place : null;
     const sb = spotId && L.get(spotId);
-    if (sb && !opening && sb.kind !== "area") {
+    if (sb && !building && sb.kind !== "area") {
       const size = Math.max(sb.w, sb.d) * 1.9 + 3;
       pool.position.set(sb.x, sb.y + 0.03, sb.z); pool.scale.set(size, size, 1);
       pool.material.color.copy(ac); pool.material.blending = pal.glowBlend; pool.material.opacity = (themeName === "light" ? 0.42 : 0.38) * (calm ? 1 : out3(rs / 0.35));
@@ -402,8 +450,11 @@ export function createWorld(model, canvas) {
     } else pool.visible = false;
     // the acting orb wears a ring (one short scale-in when the beat starts, then still)
     for (const [aid, o] of Object.entries(orbs)) {
-      const active = aid === b.actor && !opening;
-      o.ring.material.opacity = active ? 0.95 : 0; o.ring.quaternion.copy(camera.quaternion);
+      const active = aid === b.actor && !building;
+      o.ring.material.opacity = active ? 0.95 : 0;
+      // the acting orb sends a slow pulse every 1.8 s while its beat runs: the picture breathes with the story, and stops when it stops
+      const ph = ((clock - 0.2) % 1.8) / 1.8, pulsing = active && !calm && clock > 0.2 && b !== key.finding && b.type !== "stop";
+      o.pulse.material.opacity = pulsing ? 0.55 * (1 - ph) : 0; o.pulse.quaternion.copy(camera.quaternion); o.pulse.scale.setScalar(1 + ph * 2.6); o.pulse.material.color.copy(actorCol(aid).d); o.ring.quaternion.copy(camera.quaternion);
       o.ring.material.color.copy(actorCol(aid).d);
       o.ring.scale.setScalar(active && !calm ? 1 + 0.35 * (1 - out3(rs / 0.45)) : 1);
       o.halo.material.opacity = active ? 0.7 : 0.3;
@@ -416,11 +467,16 @@ export function createWorld(model, canvas) {
     }
 
     // the signature: one red ring and a beacon at the proof; with the fix on, no proof: the shield holds instead
-    sigRing.material.opacity = 0; beacon.material.opacity = 0;
+    sigRing.material.opacity = 0; beacon.material.opacity = 0; burst.visible = false;
     if (found && fb) {
       const p = placePos(key.finding.place || focusNode) || anchor(focusNode);
       const rk = calm ? -1 : (sf - 0.3) / 1.2;
-      if (rk >= 0 && rk <= 1) { sigRing.position.set(fb.x, p.y, fb.z); sigRing.scale.setScalar(2.4 + rk * 10); sigRing.material.opacity = 0.9 * (1 - rk); }
+      if (rk >= 0 && rk <= 1) { sigRing.position.set(fb.x, p.y, fb.z); sigRing.scale.setScalar(2.4 + rk * 13); sigRing.material.opacity = 0.95 * (1 - rk); }
+      const ek = calm ? -1 : (sf - 0.1) / 1.5; // sparks thrown out of the finding
+      if (ek >= 0 && ek <= 1) {
+        for (let n = 0; n < BN; n++) { const d = bdir[n], e = 1 - Math.pow(1 - ek, 2.2); bpos[n * 3] = fb.x + d.x * e; bpos[n * 3 + 1] = p.y + d.y * e - 6 * ek * ek; bpos[n * 3 + 2] = fb.z + d.z * e; }
+        bgeo.attributes.position.needsUpdate = true; burst.material.opacity = 0.95 * (1 - ek); burst.visible = true;
+      }
       const bk = calm ? 1 : out3((sf - 0.8) / 0.8), bh = 14 * bk;
       if (bk > 0 && sc < 0) { beacon.scale.set(1, Math.max(0.01, bh), 1); beacon.position.set(fb.x, fb.y + fb.h + bh / 2, fb.z); beacon.material.opacity = 0.85; }
     }
@@ -431,6 +487,21 @@ export function createWorld(model, canvas) {
       g.userData.line.opacity = 0.55 * o; g.userData.fill.opacity = 0.022 * o; g.visible = o > 0.01;
     });
     for (const o of linkObjs) o.mat.opacity = depth === 2 ? 0.8 : 0;
+    // wires: draw in during the first beat, then stay as quiet lines; a spark runs along each open link (not in calm, not at depth 3 and 4)
+    wires.forEach((w, k) => {
+      const drawn = opening ? out3((rs - 0.9 - k * 0.22) / 0.9) : 1, show = depth <= 2 && sc < 0.5 ? 1 : 0, calmer = found || b === key.finding ? 0.4 : 1;
+      w.mat.opacity = (opening ? 0.7 : 0.3) * calmer * show * (drawn > 0 ? 1 : 0) * (pal === PALETTE.light ? 1 : 1.3);
+      w.mesh.geometry.setDrawRange(0, Math.max(0, Math.floor(drawn * 40)) * 30); w.mesh.visible = drawn > 0 && show > 0;
+      const sp = sparks[k], on = !calm && show && drawn >= 1 && !w.l.blocked && !building && calmer === 1;
+      sp.visible = !!on;
+      if (on) { const u = (clock * 0.22 + k * 0.37) % 1; sp.position.copy(w.curve.getPoint(u)); sp.material.color.set(pal.wire); sp.material.opacity = 0.9 * Math.sin(u * Math.PI); }
+    });
+    // the target tower: a halo and a beam from the first second
+    if (fb) {
+      const grow = opening ? out3((rs - 0.7) / 0.9) : 1, quiet = sf >= 0 && sc < 0 ? 0.5 : 1;
+      towerHalo.material.opacity = (themeName === "light" ? 0.42 : 0.6) * grow * quiet; towerHalo.visible = grow > 0.01 && depth < 3;
+      towerBeam.material.opacity = pal.tower * grow * quiet * (calm ? 1 : 0.8 + 0.2 * Math.sin(clock * 1.6)); towerBeam.visible = grow > 0.01 && depth < 3 && !found;
+    }
 
     renderer.render(scene, camera);
     return animating;

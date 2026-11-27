@@ -217,7 +217,7 @@ async function start() {
       if (!partsHere.length && !imp) add(el("p", { text: p.about || p.note || "" }));
       if (dep) add(el("p", { cls: "why", text: dep.why }));
     } else {
-      add(el("h4", { text: "This step" }), el("div", { cls: "now" }, el("b", { text: b.title }), el("div", { text: b.why })));
+      if (!b.pre) add(el("h4", { text: "This step" }), el("div", { cls: "now" }, el("b", { text: b.title }), el("div", { text: b.why })));
       const les = story.lesson || {};
       if (les.matters) add(el("h4", { text: "Why it matters" }), el("p", { text: les.matters }));
       if (les.fix && les.fix.text) {
@@ -270,6 +270,8 @@ async function start() {
       stamp.classList.toggle("fixed", !!fixed); stamp.classList.toggle("long", big.length > 16);
     }
     stamp.classList.toggle("on", stampOn); stamp.classList.toggle("calm", view.calm);
+    // the proof flash: one warm burst of light behind the cards, 1.2 s, never in calm
+    $("flash").style.opacity = F && b === F && !view.calm && view.depth === 1 && !view.fixOn ? String(+(0.55 * Math.pow(Math.max(0, 1 - rs / 1.2), 2)).toFixed(3)) : "0";
     stageEl.classList.toggle("letterbox", !!F && b === F && !view.calm && view.depth === 1); // the film frame closes in for the proof, then opens
     // the finding chip keeps the finding on screen after the stamp
     const endOn = (M.key.done ? t >= M.key.done.t : st.ended) && !view.fixOn;
