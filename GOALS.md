@@ -14,8 +14,8 @@ Charter, week 1: [#4](https://github.com/amitkarpe/gui-factory/issues/4) (it hol
 | # | Goal | Issue | State |
 |---|---|---|---|
 | 1 | Research round: R1 reuse, R2 story format, R3 wow | [#1](https://github.com/amitkarpe/gui-factory/issues/1) [#2](https://github.com/amitkarpe/gui-factory/issues/2) [#3](https://github.com/amitkarpe/gui-factory/issues/3) | done: [research files](docs/research) |
-| 2 | Story format v1 + schema + demo-1 converted | [#6](https://github.com/amitkarpe/gui-factory/issues/6) | M2 done, M3 build active (`goal2/story-format`) |
-| 3 | Move in 3 lenses (X-ray, Arena, Film) + shared blocks + gates | [#7](https://github.com/amitkarpe/gui-factory/issues/7) | M2 done, M3 build active (4 lanes: `lane0/foundation`, `lens/xray`, `lens/arena`, `lens/film`) |
+| 2 | Story format v1 + schema + demo-1 converted | [#6](https://github.com/amitkarpe/gui-factory/issues/6) | done: PR 12 merged (validator PASS, round 3) |
+| 3 | Move in 3 lenses (X-ray, Arena, Film) + shared blocks + gates | [#7](https://github.com/amitkarpe/gui-factory/issues/7) | built and merged; wow target NOT met after the one extra round ([proof](docs/proof/goal-3.md)); waits on Amit |
 
 R4, existing skill repos to reuse: done, [pick list](docs/research/R4-skills.md)
 ([#5](https://github.com/amitkarpe/gui-factory/issues/5)). Two trials are proposed, not run.
@@ -27,12 +27,15 @@ Release plan: v0.1.0 = goals 1 to 3.
 Ask each as one clear question, with a recommended answer. Remove a question
 when it is answered, and record the answer in the right file.
 
-- `<none yet>`
+- **Goal 3 wow target missed** (critic round 2: Delight and Alive 4.0, target 4.5). Main cause: the per-beat minimum hold (`max(2 s, chars/17)`) keeps the story on beat 1 for the first 5 s. Recommended: lower the hold (for example `max(1 s, chars/25)`) and run one more short visual round (Arena gold fence, Film full-screen act titles, X-ray red proof run). Or accept goal 3 as is and close it.
 
 ## Progress
 
 Newest first. Keep about 10 lines; older detail stays in Git history and
 closed PRs.
+
+- 27 Nov 2026 18:40 SGT — Goal 3: 3 lenses, gate and one wow round merged (PRs 11, 14-16, 19, 25-27). Each passed a validator and Codex at its exact head. Wow critic round 2: clearer than old, Delight up 0.5-1.0, target not met. README now guides other factories (PRs 23, 24). Rules today: one manager, workers are `delegate_task` children on Sonnet, at most 4, headless browsers only. [Proof](docs/proof/goal-3.md).
+- 27 Nov 2026 13:10 SGT — Goal 2 merged: story format 1.0, schema, checker (PR 12).
 
 - 27 Nov 2026 12:56 SGT — R4 merged: [skill repos](docs/research/R4-skills.md). No repo read fits the lenses unchanged; three picks to borrow from. Trials 1 and 2 wait for the manager.
 - 27 Nov 2026 12:36 SGT — Research R1-R3 merged: [reuse](docs/research/R1-reuse.md), [story format](docs/research/R2-story-format.md), [wow rules](docs/research/R3-wow.md) and [WOW.md](docs/research/WOW.md). R4 (skill repos) follows in its own PR.
