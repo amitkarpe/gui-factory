@@ -6,7 +6,7 @@ import type { Story } from "./contract";
 export const GROUP_KINDS = ["area", "network", "outside"];
 // The finding is a moment on the map first (beam, wave, "Stops here"); the camera dives in after it.
 // It lasts SIG seconds on the screen at 1x. The player slows story time inside a held beat, so the span in story seconds is SIG x that rate.
-const SIG = 2;
+const SIG = 1;
 export const MOVE_TYPES = ["connect", "handoff", "try", "proof", "look", "probe", "scope", "plan", "record", "review", "judge", "done", "cleanup", "stop"];
 
 export interface World {

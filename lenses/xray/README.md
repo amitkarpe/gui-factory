@@ -40,7 +40,7 @@ target, and the reach wave stops at the wall.
 - **Atmosphere.** Blueprint grid, soft depth and glow in the light theme; dark is richer (cyan glow, deep navy).
 - **The finding (2 s at 1x, then calm).** On the map first: the X-ray beam sweeps the target, a red wave grows to the
   wall and stops there with "Stops here", the stage edge glows red and the banner pops. Then the camera dives to the
-  parts, which light in order. All of it is drawn from `t` (the span is 2 s at 1x: the clock slows inside a held beat, and
+  parts, which light in order and run the red comet (1 s on the map, then 1 s inside: 2 s in all). All of it is drawn from `t` (the span is 2 s at 1x: the clock slows inside a held beat, and
   the lens scales the span by the same rate). A seek shows the same frame as natural play. In calm mode
   (`prefers-reduced-motion`, or the Calm button) the end state shows at once, with the same meaning, and nothing moves.
 

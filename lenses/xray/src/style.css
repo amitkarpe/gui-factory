@@ -126,7 +126,7 @@ button { font: inherit; color: inherit; }
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px), linear-gradient(var(--grid-big) 1px, transparent 1px), linear-gradient(90deg, var(--grid-big) 1px, transparent 1px);
   background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px; background-position: -1px -1px;
   -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 52%, #000 30%, transparent 100%); mask-image: radial-gradient(ellipse 80% 80% at 50% 52%, #000 30%, transparent 100%); }
-/* The finding glows at the stage edge for 2 s (--sig comes from t), then it is calm again. */
+/* The finding glows at the stage edge for 1 s (--sig comes from t), then it is calm again. */
 .stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 7; border-radius: inherit;
   box-shadow: inset 0 0 90px 8px color-mix(in srgb, var(--reach) calc(var(--sig, 0) * 38%), transparent); }
 .slam { position: absolute; inset: 0; pointer-events: none; z-index: 6; background: var(--reach); opacity: calc(var(--slam, 0) * .24); }

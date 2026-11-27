@@ -173,7 +173,7 @@ function start(story: any) {
     inside.update(f);
     why.update(ui.fix);
 
-    // Signature glow on the stage edge: a function of t, 2 s at the finding, then calm.
+    // Signature glow on the stage edge: a function of t, 1 s at the finding, then calm.
     const sg = world.finding && !ui.calm && !still ? clamp01((t - world.finding.t) / world.sig) : 0;
     stage.style.setProperty("--sig", (t >= (world.finding?.t ?? Infinity) && sg < 1 ? Math.sin(Math.PI * sg) : 0).toFixed(3));
     toggle(document.documentElement, "playing", clock.playing);
