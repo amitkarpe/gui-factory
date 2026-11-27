@@ -58,6 +58,16 @@ target, and the reach wave stops at the wall.
 - **Ports and addresses on the first view.** Each box shows `port` / IP / service in mono text at every depth, not only
   at depth 2.
 
+## Goal 4, iteration 2: the moment kit
+
+The proof is drawn only from `momentAt` and `pulsesAt` (see `src/moment.ts`), as a function of the story time, so a seek and a play look the same.
+
+- **Climax:** colour isolation, one continuous zoom into the focus box (depth 2 to 3), the cause token along the real path, one flash at the impact, the effect back, a title on the scene, the dashed blast radius and the wall that held.
+- **Found moments:** impact and reveal only, a short zoom, no slow-motion.
+- **Stage first:** while playing, the stage is about 81% of a 1440x900 window and 77% of 1280x720. The header and the side panel fold away; the side panel (and the code paths) only open with **Explore**.
+- **Dead zone:** only real pulses are drawn; the camera drifts toward the next speaker.
+- **Calm and reduced motion:** no shake or drift, the zoom is a cut; at 2x and above there is no flash.
+
 ## Stack and why
 
 | Part | Pick | Licence | Why |

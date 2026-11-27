@@ -1,6 +1,6 @@
 // Reads a story 1.0 object into the shapes the X-ray draws. No ids, times or texts are invented here:
 // everything below is a lookup or a rule over the story.
-import { holdSeconds } from "./contract";
+import { holdSeconds, momentAt } from "./contract";
 import type { Story } from "./contract";
 
 export const GROUP_KINDS = ["area", "network", "outside"];
@@ -21,6 +21,8 @@ export interface World {
   chain: string[];
   gate: string | null;
   finding: any | null;
+  climax: any | null; // the beat that carries the climax moment: the moment kit draws it (moment.ts)
+  climaxPath: string[]; // the moment's path as momentAt() normalises it (the target alone when the story gives no path)
   done: any | null;
   carryOut: any | null;
   links: { a: string; b: string; label: string; blocked?: boolean }[];
@@ -70,6 +72,8 @@ export function buildWorld(story: Story): World {
   const beats = story.beats as any[];
   const finding = beats.find((b) => b.finding === true) || null;
   const done = beats.find((b) => b.type === "done") || null;
+  const climax = beats.find((b) => b.moment && b.moment.type === "climax") || null;
+  const climaxPath: string[] = climax ? [...((momentAt(story, climax.t) as any)?.path || [climax.moment.target])] : [];
   const carryOut = beats.find((b) => b.carry && !b.finding && (!finding || b.t <= finding.t)) || null;
 
   // Links: an end on a part moves to its node; ends that are not nodes are dropped (R1 rules).
@@ -104,6 +108,8 @@ export function buildWorld(story: Story): World {
     sig = Math.max(0.05, Math.min(SIG * rate, gap > 0 ? gap : SIG));
   }
   beats.forEach((b, i) => {
+    // The climax beat does not cut to a depth: the moment's camera dives in and pulls out by itself (main.ts).
+    if (b === climax) return;
     const d = typeof b.depth === "number" ? b.depth : b === finding && parts.length ? 3 : null;
     if (d === null) return;
     let at = b.t;
@@ -117,7 +123,7 @@ export function buildWorld(story: Story): World {
     return Math.max(1, Math.min(4, d));
   };
 
-  return { story, places, nodes, groups, focus, focusGroup, parts, layers, chain, gate, finding, done, carryOut, links, diveAt, sig, nodeOf, actorNode, touches, autoDepth };
+  return { story, places, nodes, groups, focus, focusGroup, parts, layers, chain, gate, finding, climax, climaxPath, done, carryOut, links, diveAt, sig, nodeOf, actorNode, touches, autoDepth };
 }
 
 export const beatIndexAt = (story: Story, t: number) => { let k = 0; story.beats.forEach((b: any, i: number) => { if (t >= b.t) k = i; }); return k; };
