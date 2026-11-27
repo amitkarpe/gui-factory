@@ -1,0 +1,356 @@
+<script lang="ts">
+  import { W, H, WALL_R, RING_R, type Layout, type P } from "./layout";
+  import { strikePath, type Scene } from "./scene";
+  import { readable, ICONS, STAGE_COLORS, iconFor } from "./look";
+
+  let { S, L, sc, t, depth, calm, fix, dark, sel, dimmed = false, onselect }: {
+    S: any; L: Layout; sc: Scene; t: number; depth: number; calm: boolean; fix: boolean; dark: boolean; sel: string | null; dimmed?: boolean; onselect: (id: string) => void;
+  } = $props();
+  const ac = (actor: string | null) => readable(actor ? S.actors[actor]?.color || "#64748b" : "#64748b", dark);
+  const focusActor = $derived(L.focus.actors[0] || null);
+  const focusName = $derived(focusActor ? S.actors[focusActor].name : L.focus.name);
+  const focusPort = $derived(S.places[L.focus.id]?.port);
+  const hot = $derived(new Set<string>(strikePath(S, L)));
+  const gateId = $derived(S.lesson?.fix?.gate && L.parts[S.lesson.fix.gate] ? S.lesson.fix.gate : strikePath(S, L)[0] || null);
+  const stageIdx = $derived.by(() => { let i = 0; S.stages.forEach((s: any, n: number) => { if (s.t <= t) i = n; }); return i; });
+  const stageProg = $derived.by(() => { const s = S.stages[stageIdx], nx = S.stages[stageIdx + 1]; return Math.max(0, Math.min(1, (t - s.t) / ((nx ? nx.t : S.duration) - s.t || 1))); });
+  const nSt = $derived(S.stages.length);
+  const arc = (r: number, a0: number, a1: number) => {
+    const x0 = L.focus.x + r * Math.cos(a0), y0 = L.focus.y + r * Math.sin(a0), x1 = L.focus.x + r * Math.cos(a1), y1 = L.focus.y + r * Math.sin(a1);
+    return `M${x0},${y0} A${r},${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1},${y1}`;
+  };
+  const segs = $derived(S.stages.map((s: any, i: number) => {
+    const gap = 0.1, span = (2 * Math.PI) / nSt, a0 = -Math.PI / 2 + i * span + gap / 2, a1 = a0 + span - gap;
+    return { id: s.id, d: arc(RING_R, a0, a1), dp: arc(RING_R, a0, a0 + (a1 - a0) * (i === stageIdx ? stageProg : i < stageIdx ? 1 : 0) + 0.0001), color: s.color || STAGE_COLORS[i % STAGE_COLORS.length], lit: i <= stageIdx, cur: i === stageIdx };
+  }));
+  const lines = (name: string) => {
+    if (name.length <= 13) return [name];
+    const w = name.split(" "); let a = "", i = 0;
+    while (i < w.length && (a + " " + w[i]).trim().length <= 13) a = (a + " " + w[i++]).trim();
+    if (!a) { a = w[0]; i = 1; }
+    const b = w.slice(i).join(" ");
+    return b ? [a, b.length > 14 ? b.slice(0, 13) + "…" : b] : [a];
+  };
+  // links between places, drawn at depth 2. An end inside the focus stops at the wall; a line between two outer
+  // places bends away from the focus, so no link runs across the wall or under a part label.
+  const links = $derived((S.links || []).map((l: any, i: number) => {
+    const inF = (id: string) => L.pos(id)[0] === L.focus.x && L.pos(id)[1] === L.focus.y || !!L.parts[id];
+    let a = L.pos(l.a), b = L.pos(l.b);
+    const R = L.wall ? WALL_R : L.focus.r + 30, fx = L.focus.x, fy = L.focus.y;
+    const rim = (from: P, to: P): P => { const dx = to[0] - fx, dy = to[1] - fy, d = Math.hypot(dx, dy) || 1; return [fx + (dx / d) * R, fy + (dy / d) * R]; };
+    if (inF(l.a) && inF(l.b)) return null;
+    if (inF(l.a)) a = rim(a, b);
+    if (inF(l.b)) b = rim(b, a);
+    // a line that would cross the wall takes the ring road around it instead
+    const RR = R + 64, ang = (p: P) => Math.atan2(p[1] - fy, p[0] - fx);
+    const segHits = (p: P, q: P) => { const dx = q[0] - p[0], dy = q[1] - p[1], L2 = dx * dx + dy * dy || 1; const u = Math.max(0, Math.min(1, ((fx - p[0]) * dx + (fy - p[1]) * dy) / L2)); return Math.hypot(p[0] + u * dx - fx, p[1] + u * dy - fy) < R + 8; };
+    if (!inF(l.a) && !inF(l.b) && segHits(a, b)) {
+      const a1 = ang(a), b1 = ang(b);
+      let d = b1 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      const p1: P = [fx + RR * Math.cos(a1), fy + RR * Math.sin(a1)], p2: P = [fx + RR * Math.cos(b1), fy + RR * Math.sin(b1)], m = a1 + d / 2;
+      return { i, d: `M${a[0]},${a[1]} L${p1[0]},${p1[1]} A${RR},${RR} 0 0 ${d > 0 ? 1 : 0} ${p2[0]},${p2[1]} L${b[0]},${b[1]}`, lx: fx + RR * Math.cos(m), ly: fy + RR * Math.sin(m), label: l.label, blocked: !!l.blocked };
+    }
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    return { i, d: `M${a[0]},${a[1]} L${b[0]},${b[1]}`, lx: mx, ly: my, label: l.label, blocked: !!l.blocked };
+  }).filter(Boolean));
+  // while the result card is open the map is its backdrop: no buttons, no tab stops
+  const btn = (tab: number): Record<string, unknown> => (dimmed ? {} : { role: "button", tabindex: tab });
+  const sel2 = (e: KeyboardEvent, id: string) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onselect(id); } };
+  const enter = (i: number, n: number) => Math.max(0, Math.min(1, sc.entrance * (n + 1) - i));
+  // the busy spinner: a 60° arc on a 34 px circle, drawn at its angle (a rotated path would report a bigger box)
+  const spinArc = (deg: number) => {
+    const a0 = ((deg - 90) * Math.PI) / 180, a1 = a0 + Math.PI / 3;
+    return `M${34 * Math.cos(a0)},${34 * Math.sin(a0)} A34,34 0 0 1 ${34 * Math.cos(a1)},${34 * Math.sin(a1)}`;
+  };
+  // inside the wall a port sits on the inward side of its ripple, away from the part's label (labels point outward)
+  const portAt = (r: { x: number; y: number; r: number }) => {
+    const dx = r.x - L.focus.x, dy = r.y - L.focus.y, d = Math.hypot(dx, dy);
+    if (d > 1 && d < WALL_R) return { x: r.x - (dx / d) * 40, y: r.y - (dy / d) * 40 + 5, anchor: "middle" as const };
+    // elsewhere it sits up and right, always clear of the core's disc or the actor's box under the ripple
+    const k = Math.max(r.r, d <= 1 ? L.focus.r + 24 : 50) * 0.7;
+    return { x: r.x + k, y: r.y - k, anchor: "start" as const };
+  };
+  // a name tag: the rect before the text takes the text's measured width (no guessed widths).
+  // With `x` (the tag's place on the map) the body slides sideways to stay on the map; the tip stays on its actor.
+  function pill(el: SVGTextElement, x?: number) {
+    let at = x;
+    const fit = () => {
+      let r = el.previousElementSibling;
+      while (r && r.tagName !== "rect") r = r.previousElementSibling;
+      if (!r) return;
+      const w = el.getComputedTextLength() + 24;
+      const shift = at == null ? 0 : Math.max(8, Math.min(W - 8 - w, at - w / 2)) - (at - w / 2);
+      r.setAttribute("x", String(-w / 2 + shift)); r.setAttribute("width", String(w)); el.setAttribute("x", String(shift));
+    };
+    fit();
+    const mo = new MutationObserver(fit);
+    mo.observe(el, { childList: true, characterData: true, subtree: true });
+    return { update: (nx?: number) => { at = nx; fit(); }, destroy: () => mo.disconnect() };
+  }
+</script>
+
+<svg viewBox="0 0 {W} {H}" class="arena" class:calm class:dimmed aria-label="Arena map: who talks to what, and where" role="group" aria-hidden={dimmed}>
+  <defs>
+    <radialGradient id="floor" cx="40%" cy="52%" r="70%"><stop offset="0" stop-color="var(--floor-in)" /><stop offset="1" stop-color="var(--floor-out)" /></radialGradient>
+    <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)" /></marker>
+  </defs>
+
+  <rect x="0" y="0" width={W} height={H} fill="url(#floor)" />
+  {#if L.area}
+    <rect class="zone" x={L.area.x} y={L.area.y} width={L.area.w} height={L.area.h} rx="22" />
+    {#if depth >= 2}<text class="zone-label" x={L.area.x + 18} y={L.area.y + L.area.h - 16} data-label>{L.area.name}</text>{/if}
+  {/if}
+  {#if L.outside}
+    <rect class="zone out" x={L.outside.x} y={L.outside.y} width={L.outside.w} height={L.outside.h} rx="22" />
+    <text class="zone-label" x={L.outside.x + L.outside.w / 2} y={L.outside.y + 26} text-anchor="middle" data-label>{L.outside.name || "Outside"}</text>
+  {/if}
+
+  <!-- connections (depth 2+) -->
+  {#if depth >= 2}
+    {#each links as k (k.i)}
+      <path class="link" class:blocked={k.blocked} d={k.d} />
+    {/each}
+  {/if}
+
+  <!-- network wall -->
+  {#if L.wall}
+    <circle class="wall" class:hit={sc.proven && !fix} cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{enter(1, 4)}" />
+    {#if sc.strike && sc.strike.wave >= 1 && !fix}
+      <circle class="wall-flash" cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{Math.max(0, 1 - (sc.strike.u - 0.8) / 0.2)}" />
+    {/if}
+  {/if}
+
+  <!-- scope fence -->
+  {#if sc.fence}
+    <circle class="fence" class:closing={!sc.fence.closed} cx={L.focus.x} cy={L.focus.y} r={sc.fence.r} style="stroke-width:{2.5 + sc.fence.flash * 3}" />
+    {#if sc.fence.closed}
+      <g transform="translate({L.focus.x},{L.focus.y - sc.fence.r})">
+        <rect class="lock" x="-8" y="-5" width="16" height="12" rx="2" />
+        <path class="lock-arc" d="M-5,-5 v-3 a5,5 0 0 1 10,0 v3" />
+      </g>
+      <text class="fence-label" x={L.focus.x} y={L.focus.y - sc.fence.r - 16} text-anchor="middle" data-label>{sc.fence.label}</text>
+    {/if}
+  {/if}
+
+  <!-- stage ring -->
+  <g style="opacity:{enter(2, 4)}">
+    {#each segs as s (s.id)}
+      <path d={s.d} class="seg-bg" />
+      {#if s.lit}<path d={s.dp} class="seg" stroke={s.color} />{/if}
+    {/each}
+  </g>
+
+  <!-- parts of the focus: fog of war until a beat touches them; after the proof every part shows, untouched ones "not tested" -->
+  {#each L.partOrder as id (id)}
+    {@const p = L.parts[id]}
+    {@const seen = sc.seen.has(id)}
+    {@const onPath = sc.proven && !fix && hot.has(id)}
+    {@const show = true}
+    {@const named = seen || depth >= 3 || sc.proven}
+    {#if show}
+      {@const rv = seen ? (sc.reveal[id] ?? 1) : 1}
+      {@const sub = !seen ? (sc.proven ? S.impact?.untested || "not tested" : "") : depth >= 3 && p.hit === "entry" ? "way in" : depth >= 3 && p.hit === "path" ? "on the path" : depth >= 3 ? "touched " + (sc.touches[id] || 0) + "×" : ""}
+      <g class="part" class:fog={!seen} class:path={onPath} class:sel={sel === id} transform="translate({p.x},{p.y}) scale({0.5 + 0.5 * rv},1)"
+        {...btn(named ? 0 : -1)} aria-label={named ? p.name + (sub ? ", " + sub : seen ? "" : ", not looked at yet") : "A part not looked at yet"} onclick={() => onselect(id)} onkeydown={(e) => sel2(e, id)}>
+        <circle r="15" />
+      </g>
+      {#if !seen}<text class="q" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true">?</text>
+      {:else if depth >= 3}<text class="count" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true">{sc.touches[id] || 0}</text>{/if}
+      {@const up = p.anchor === "middle" && p.ly < p.y && !!sub}
+      {#if named}<text class="part-label" class:fog={!seen} class:hot={onPath} x={p.lx} y={up ? p.ly - 15 : p.ly} text-anchor={p.anchor} data-label>{p.name}</text>{/if}
+      {#if named && sub}<text class="part-sub" class:tag={onPath} x={p.lx} y={up ? p.ly : p.ly + 15} text-anchor={p.anchor} data-label>{sub}</text>{/if}
+    {/if}
+  {/each}
+
+  <!-- the proof strike (signature): a red chain from the way in to the core, a wave that stops at the wall, a flag -->
+  {#if sc.strike && sc.strike.chain.length > 1}
+    <polyline class="chain" class:blocked={fix} points={sc.strike.chain.map((p) => p.join(",")).join(" ")} data-wow={fix ? "fix-path" : "signature"} />
+  {/if}
+  {#if sc.strike && !fix && sc.strike.wave > 0 && sc.strike.wave < 1}
+    <circle class="wave" cx={L.focus.x} cy={L.focus.y} r={L.focus.r + sc.strike.wave * (WALL_R - L.focus.r)} style="opacity:{0.9 * (1 - sc.strike.wave * 0.5)};stroke-width:{9 - sc.strike.wave * 6}" />
+  {/if}
+  {#if sc.strike && sc.strike.entry && sc.strike.flash > 0}
+    <circle class="burst" cx={sc.strike.entry[0]} cy={sc.strike.entry[1]} r={18 + (1 - sc.strike.flash) * 34} style="opacity:{sc.strike.flash}" />
+  {/if}
+  {#if fix && gateId && L.parts[gateId]}
+    <g class="shield" transform="translate({L.parts[gateId].x - 14},{L.parts[gateId].y - 14}) scale(1.17)" data-wow="fix-shield">
+      <path d={ICONS.shield} />
+      <path d={ICONS.check} transform="translate(6,6) scale(0.5)" class="shield-check" />
+    </g>
+  {/if}
+
+  <!-- the focus node -->
+  <g class="focus" class:proven={sc.proven && !fix && sc.clean < 1} class:clean={sc.clean >= 1} class:sel={sel === L.focus.id}
+    transform="translate({L.focus.x},{L.focus.y}) scale({0.4 + 0.6 * enter(0, 4)})" {...btn(0)} aria-label={focusName}
+    onclick={() => onselect(L.focus.id)} onkeydown={(e) => sel2(e, L.focus.id)}>
+    <circle r={L.focus.r} class="focus-disc" style="stroke:{focusActor ? ac(focusActor) : 'var(--accent)'}" />
+    {#if focusActor && iconFor(S.actors[focusActor])}
+      <path d={ICONS[iconFor(S.actors[focusActor])]} transform="translate(-18,-18) scale(1.5)" class="icon" style="stroke:{ac(focusActor)}" />
+    {:else}
+      <text class="initial" y="8" text-anchor="middle" aria-hidden="true">{focusName.slice(0, 1)}</text>
+    {/if}
+  </g>
+  {#if sc.strike && !fix && sc.clean < 1}
+    {@const drop = (1 - Math.min(1, sc.strike.u / 0.35)) * -40}
+    <g class="flag" transform="translate({L.focus.x + 10},{L.focus.y - L.focus.r + 6 + drop})" style="opacity:{Math.min(1, sc.strike.u / 0.2)}">
+      <line x1="0" y1="0" x2="0" y2="-46" />
+      <path d="M0,-46 L30,-37 L0,-28 z" />
+    </g>
+  {/if}
+  <!-- the focus name is a tag pinned on the stage ring, so the ring never runs through the letters -->
+  <g transform="translate({L.focus.x},{L.focus.y + L.focus.r + 15})" style="opacity:{enter(0, 4)}">
+    <rect class="focus-tag" y="-11" height="22" rx="11" />
+    <text class="focus-label" y="5" text-anchor="middle" data-label use:pill>{focusName}</text>
+  </g>
+  {#if L.wall && depth >= 2}
+    <!-- the wall's name is a tag pinned on the bottom of the wall, above the wall and fence lines (straight text, never on an arc) -->
+    <g transform="translate({L.focus.x},{L.focus.y + WALL_R + 4})">
+      <rect class="wall-tag" y="-11" height="22" rx="11" />
+      <text class="wall-label" y="4" text-anchor="middle" data-label use:pill>{L.wall.name}{L.wall.cidr ? " · " + L.wall.cidr : ""}</text>
+    </g>
+  {/if}
+
+  <!-- groups and actors -->
+  {#each L.groups as g, gi (g.id)}
+    <g style="opacity:{enter(3 + gi * 0.3, 4 + L.groups.length * 0.3)}">
+      {#if depth >= 2 && g.name && !g.tokens.some((id) => L.tokens[id].name === g.name)}
+        {@const extra = 16 * (Math.max(...g.tokens.map((id) => lines(L.tokens[id].name).length)) - 1)}
+        <rect class="group" x={g.x - g.w / 2} y={g.y - g.h / 2 - 8} width={g.w} height={g.h + 22 + extra} rx="16" />
+        <text class="group-label" x={g.x} y={g.y + g.h / 2 + 8 + extra} text-anchor="middle" data-label>{g.name}</text>
+      {/if}
+      {#each g.tokens as tid (tid)}
+        {@const k = L.tokens[tid]}
+        {@const col = ac(k.actor)}
+        <g transform="translate({k.x},{k.y})">
+        {#if sc.speaking === tid}<circle r="46" class="halo" style="fill:{col}" />{/if}
+        <g class="tok" class:speaking={sc.speaking === tid} class:sel={sel === tid} {...btn(0)}
+          aria-label={k.name} onclick={() => onselect(k.actor || g.id)} onkeydown={(e) => sel2(e, k.actor || g.id)}>
+          <rect x="-31" y="-31" width="62" height="62" rx="18" class="tok-box" style="stroke:{col}" />
+          {#if ICONS[k.icon]}
+            <path d={ICONS[k.icon]} transform="translate(-16,-16) scale(1.33)" class="icon" style="stroke:{col}" />
+          {:else}
+            <text class="initial" y="8" text-anchor="middle" style="fill:{col}" aria-hidden="true">{k.name.slice(0, 1)}</text>
+          {/if}
+          {#if sc.spin && sc.spin.tok === tid}
+            <path d={spinArc(sc.spin.a)} class="spin" style="stroke:{col}" />
+          {/if}
+        </g>
+        {#each lines(k.name) as ln, li}
+          <text class="name" y={52 + li * 16} text-anchor="middle" data-label aria-hidden="true">{ln}</text>
+        {/each}
+        </g>
+      {/each}
+    </g>
+  {/each}
+
+  {#if depth >= 2}
+    {#each links as k (k.i)}
+      {#if k.blocked}
+        <g class="cross" transform="translate({k.lx},{k.ly})"><circle r="9" /><path d="M-4,-4 L4,4 M4,-4 L-4,4" /></g>
+        <text class="link-label blocked" x={k.lx} y={k.ly - 16} text-anchor="middle" data-label>{k.label}</text>
+      {/if}
+    {/each}
+  {/if}
+
+  <!-- the speaker's tag: the current step's title over the actor who acts -->
+  {#if sc.tag}
+    <g class="tag" transform="translate({sc.tag.x},{sc.tag.y})" style="opacity:{sc.tag.o}">
+      <rect y="-30" height="28" rx="14" style="stroke:{readable(sc.tag.color, dark)}" />
+      <path d="M-6,-2 L0,6 L6,-2 z" class="tag-tip" style="stroke:{readable(sc.tag.color, dark)}" />
+      <text y="-11" text-anchor="middle" data-label use:pill={sc.tag.x}>{sc.tag.text}</text>
+    </g>
+  {/if}
+
+  <!-- moves -->
+  {#each sc.arrows as a (a.id)}
+    <path d={a.d} class="arrow" style="stroke:{readable(a.color, dark)}" marker-end="url(#arrowhead)" />
+  {/each}
+  {#each sc.packets as p (p.id)}
+    <path d={p.d} class="lane" style="stroke:{readable(p.color, dark)}" />
+    {#each p.trail as q, i}
+      <circle cx={q[0]} cy={q[1]} r={2 + i * 1.2} style="fill:{readable(p.color, dark)};opacity:{0.2 + i * 0.2}" />
+    {/each}
+    <circle class="packet" cx={p.x} cy={p.y} r="7" style="fill:{readable(p.color, dark)}" />
+  {/each}
+  {#each sc.ripples as r (r.id)}
+    <circle class="ripple" cx={r.x} cy={r.y} r={r.r} style="stroke:{readable(r.color, dark)};opacity:{r.o}" />
+    {#if r.port}
+      <!-- inside the wall the port sits on the inward side, away from the part's own label (labels point outward) -->
+      {@const pp = portAt(r)}
+      <text class="port" x={pp.x} y={pp.y} text-anchor={pp.anchor} style="opacity:{Math.min(1, r.o * 1.6)}" data-label>{r.port}</text>
+    {/if}
+  {/each}
+</svg>
+
+<style>
+  .arena { width: 100%; height: 100%; display: block; font-family: var(--font); transition: opacity 200ms ease-out; }
+  .arena.dimmed { opacity: 0.35; }
+  .arena.calm { transition: none; }
+  .name, .q, .count, .initial { pointer-events: none; }
+  .zone { fill: var(--zone); stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 6 6; }
+  .zone.out { fill: var(--zone-out); }
+  .zone-label { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
+  .link { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
+  .link-label { font-size: 12px; font-weight: 600; fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
+  .link-label.blocked { fill: var(--proof-ink); }
+  .cross circle { fill: var(--surface); stroke: var(--proof); stroke-width: 1.5; }
+  .cross path { stroke: var(--proof); stroke-width: 2; stroke-linecap: round; }
+  .link.blocked { stroke: var(--proof); stroke-dasharray: 3 6; opacity: 0.7; }
+  .wall { fill: var(--wall-fill); stroke: var(--wall); stroke-width: 2; }
+  .wall.hit { stroke: var(--proof); }
+  .wall-flash { fill: none; stroke: var(--proof); stroke-width: 10; }
+  .wall-label { font-size: 12px; font-weight: 600; fill: var(--wall-ink); }
+  .wall-tag { fill: var(--wall-bg); stroke: var(--wall); stroke-width: 1.5; }
+  .fence { fill: none; stroke: var(--scope); stroke-dasharray: 14 8; }
+  .fence.closing { stroke-dasharray: 6 6; }
+  .lock { fill: var(--scope); }
+  .lock-arc { fill: none; stroke: var(--scope); stroke-width: 2.2; }
+  .fence-label { font-size: 13px; font-weight: 700; fill: var(--scope-ink); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
+  .seg-bg { fill: none; stroke: var(--ring); stroke-width: 9; stroke-linecap: round; }
+  .seg { fill: none; stroke-width: 9; stroke-linecap: round; }
+  .part { cursor: pointer; }
+  .part circle { fill: var(--surface); stroke: var(--part); stroke-width: 2; }
+  .part.fog circle { fill: var(--paper); stroke: var(--line-strong); stroke-dasharray: 3 3; }
+  .part.path circle { fill: var(--proof-soft); stroke: var(--proof); stroke-width: 2.5; }
+  .part.sel circle, .tok.sel .tok-box, .focus.sel .focus-disc { stroke-width: 4; }
+  .part:focus-visible circle, .tok:focus-visible .tok-box, .focus:focus-visible .focus-disc { outline: none; stroke: var(--focus-ring); stroke-width: 4; }
+  .part-label { font-size: 13px; font-weight: 650; fill: var(--ink); paint-order: stroke; stroke: var(--wall-bg); stroke-width: 4px; }
+  .part-label.fog { fill: var(--muted); font-weight: 500; }
+  .part-label.hot { fill: var(--proof-ink); }
+  .part-sub { font-size: 12px; fill: var(--muted); paint-order: stroke; stroke: var(--wall-bg); stroke-width: 4px; }
+  .part-sub.tag { fill: var(--proof-ink); font-weight: 600; }
+  .q { font-size: 14px; font-weight: 700; fill: var(--muted); }
+  .count { font-size: 13px; font-weight: 700; fill: var(--ink); }
+  .chain { fill: none; stroke: var(--proof); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+  .chain.blocked { stroke: var(--ok); stroke-dasharray: 2 9; }
+  .flag line { stroke: var(--ink); stroke-width: 2.5; }
+  .flag path { fill: var(--proof); }
+  .wave { fill: none; stroke: var(--proof); }
+  .burst { fill: none; stroke: var(--proof); stroke-width: 4; }
+  .shield path:first-child { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 2; }
+  .shield-check { fill: none; stroke: var(--ok); stroke-width: 3.5; stroke-linecap: round; }
+  .focus { cursor: pointer; }
+  .focus-disc { fill: var(--surface); stroke-width: 3; filter: drop-shadow(0 4px 10px var(--shadow)); }
+  .focus.proven .focus-disc { stroke: var(--proof) !important; fill: var(--proof-soft); }
+  .focus.clean .focus-disc { stroke: var(--ok) !important; }
+  .focus-label { font-size: 14px; font-weight: 750; fill: var(--ink); }
+  .focus-tag { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
+  .icon { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .initial { font-size: 22px; font-weight: 800; }
+  .group { fill: var(--group); stroke: var(--line); stroke-width: 1; }
+  .group-label { font-size: 12px; font-weight: 600; fill: var(--muted); }
+  .tok { cursor: pointer; }
+  .tok-box { fill: var(--surface); stroke-width: 2.5; filter: drop-shadow(0 3px 8px var(--shadow)); }
+  .halo { opacity: 0.14; }
+  .tok.speaking .tok-box { stroke-width: 3.5; }
+  .name { font-size: 13.5px; font-weight: 650; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 4px; }
+  .spin { fill: none; stroke-width: 3.5; stroke-linecap: round; }
+  .lane { fill: none; stroke-width: 2; stroke-dasharray: 2 6; opacity: 0.55; }
+  .packet { stroke: var(--surface); stroke-width: 2.5; }
+  .arrow { fill: none; stroke-width: 2.5; stroke-dasharray: 6 5; }
+  .ripple { fill: none; stroke-width: 2.5; }
+  .tag rect { fill: var(--surface); stroke-width: 2; filter: drop-shadow(0 2px 6px var(--shadow)); }
+  .tag-tip { fill: var(--surface); stroke-width: 2; stroke-linejoin: round; }
+  .tag text { font-size: 13px; font-weight: 700; fill: var(--ink); }
+  .port { font-size: 14px; font-weight: 800; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 4px; }
+</style>
