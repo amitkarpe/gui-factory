@@ -119,6 +119,19 @@ While the result card is open, the map behind it is a dimmed backdrop with no ta
 - No CDN, no web fonts, no analytics. The only request after the page is the story file.
 - Shows only the story's plain-English text. No code, payload or raw traffic exists in the story or the page.
 
+## The moment (goal 4, iteration 2)
+
+The climax and the found moments are drawn only from the moment kit (`momentAt`, `pulsesAt`, `player.freezeP`), so a seek and a play look the same.
+Anticipation: everything but the focus drains to grey, the camera pushes in and the cause travels the real path. Impact: a 300 ms freeze, one flash,
+the target turns red. Reveal: the effect travels back to the actor and the title (up to 3 words) lies on the scene over a soft scrim. Aftermath: pull-out,
+the dashed blast radius and the wall that held. The step arcs fill per real request and bloom out as rings at the impact. In quiet stretches every real
+request is a small pulse; after 3 s with none the camera drifts to the next actor to speak. Calm mode and reduced motion: no shake, tilt, rings or drift,
+a gentle zoom, colour isolation stays.
+
+The stage is the viewport minus a fixed 148 px caption block, so the picture never moves when the chrome folds to a thin bar (it returns on hover,
+pause, focus or a key press). During the moment the cause and effect sit in their own caption row; the Now line stays gate-locked to the story.
+In Explore (the X-ray panel open) the camera holds still.
+
 ## Source map
 
 | File | Job |
@@ -126,12 +139,16 @@ While the result card is open, the map behind it is a dimmed backdrop with no ta
 | `src/App.svelte` | Loads the story, owns the player, header, Now line, finding and end cards, fix switch |
 | `src/Arena.svelte` | Draws the SVG map from one scene |
 | `src/scene.ts` | Pure: (story, layout, t, options) to everything on screen at t |
-| `src/layout.ts` | Places the core, parts, wall, groups and tokens from story data |
+| `src/layout.ts` | Places the core, parts, wall, groups and tokens from story data; lab groups keep clear of outside groups |
+| `src/moment.ts` | Pure: the moment kit to the five beats, the camera and the quiet-stretch drift |
 | `src/Panel.svelte` | The X-ray panel, 4 depths |
 | `src/look.ts` | Readable colours, stage colours, icons |
 | `src/theme.css` | Light and dark tokens |
 
 ## Honest limits
+
+- **Words on stage:** at most 8 during the climax (title, effect, actor, target, core). In the rest state the standing name labels are not budgeted (about 11 to 14 words).
+- **Kit gaps:** step mode never fires the freeze frame, and the kit has no good/bad field, so the tone comes from `beat.result`.
 
 - **Desktop only**, sized for 1440 x 900. Smaller windows scale; phones are not designed for.
 - **Crowding.** Tested with up to 6 parts and 5 actor groups. A story with more than about 10 parts or 8 groups

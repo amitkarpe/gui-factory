@@ -2,10 +2,39 @@
   import { H, WALL_R, RING_R, FOCUS_R, type Layout, type P } from "./layout";
   import { strikePath, timings, type Scene } from "./scene";
   import { readable, ICONS, STAGE_COLORS, iconFor } from "./look";
+  import { pulses, type MomentDraw } from "./moment";
+  // @ts-ignore: plain JS block
+  import { REQUEST_TYPES } from "../../../blocks/story/index.mjs";
 
-  let { S, L, sc, t, pt = 0, depth, calm, fix, dark, sel, dimmed = false, onselect }: {
-    S: any; L: Layout; sc: Scene; t: number; pt?: number; depth: number; calm: boolean; fix: boolean; dark: boolean; sel: string | null; dimmed?: boolean; onselect: (id: string) => void;
+  let { S, L, sc, t, pt = 0, depth, calm, fix, dark, sel, dimmed = false, mo = null, onselect }: {
+    S: any; L: Layout; sc: Scene; t: number; pt?: number; depth: number; calm: boolean; fix: boolean; dark: boolean; sel: string | null; dimmed?: boolean; mo?: MomentDraw | null; onselect: (id: string) => void;
   } = $props();
+  // a story with a climax gets the moment kit's strike; the old strike stays for stories without one, and for the fix replay
+  const hasClimax = $derived(S.beats.some((b: any) => b.moment && b.moment.type === "climax"));
+  const oldStrike = $derived(!hasClimax || fix);
+  // during the climax every label except the moment's own is hidden: at most 8 words on the stage
+  const quiet = $derived(!!mo && mo.type === "climax" && !fix);
+  const pul = $derived(calm ? [] : pulses(S, L, t));
+  // colour isolation: everything outside the focus drains to grey (not a wash of red)
+  const grey = (inFocus: boolean, f = 1) => (mo && !inFocus && mo.iso > 0 ? `filter:grayscale(${(mo.iso * f).toFixed(3)}) opacity(${(1 - 0.48 * mo.iso * f).toFixed(3)});` : "");
+  const toneVar = $derived(mo ? (mo.tone === "ok" ? "var(--ok)" : mo.tone === "found" ? "var(--scope)" : "var(--proof)") : "var(--proof)");
+  const words = (x: string, n: number) => { const w = (x || "").split(/\s+/).filter(Boolean); return w.length > n ? w.slice(0, n).join(" ") + "…" : w.join(" "); };
+  // at most 8 words on the stage during the climax: the title takes up to 3, then the effect, the actor, the target, the core, the rest of the path
+  const wc = (x: string) => x.split(/\s+/).filter(Boolean).length;
+  const show = $derived.by(() => {
+    if (!quiet || !mo) return null;
+    let room = 8 - (mo.titleO > 0.01 && mo.title ? Math.min(3, wc(mo.title)) : 0);
+    const out = new Set<string>();
+    const add = (key: string, text: string) => { const n = wc(text); if (n && n <= room) { room -= n; out.add(key); } };
+    const parts = [...mo.parts];
+    if (mo.effect) add("effect", words(mo.effect.text, 3));
+    for (const tid of mo.tokens) add("t:" + tid, L.tokens[tid]?.name || "");
+    if (parts.length) add("p:" + parts[0], L.parts[parts[0]]?.name || "");
+    if (mo.core) add("focus", focusName);
+    for (const id of parts.slice(1)) add("p:" + id, L.parts[id]?.name || "");
+    return out;
+  });
+  const lab = (key: string) => !show || show.has(key);
   const ac = (actor: string | null) => readable(actor ? S.actors[actor]?.color || "#64748b" : "#64748b", dark);
   const focusActor = $derived(L.focus.actors[0] || null);
   const focusName = $derived(focusActor ? S.actors[focusActor].name : L.focus.name);
@@ -28,7 +57,9 @@
   const TS = $derived(timings(S));
   const steps = $derived.by(() => {
     const s = S.stages[stageIdx], end = S.stages[stageIdx + 1] ? S.stages[stageIdx + 1].t : S.duration;
-    const ids: number[] = []; S.beats.forEach((b: any, i: number) => { if (b.t >= s.t && b.t < end) ids.push(i); });
+    const ids: number[] = [], reqs: number[] = [];
+    S.beats.forEach((b: any, i: number) => { if (b.t >= s.t && b.t < end) { ids.push(i); if (REQUEST_TYPES.includes(b.type)) reqs.push(i); } });
+    if (reqs.length >= 2) ids.splice(0, ids.length, ...reqs); // a slot fills as each real request is sent
     const n = ids.length;
     if (n < 2) return [];
     const gap = n > 24 ? 0.02 : 0.08, span = (2 * Math.PI) / n;
@@ -123,12 +154,15 @@
   }
 </script>
 
-<svg viewBox="0 0 {L.W} {H}" class="arena" class:calm class:dimmed aria-label="Arena map: who talks to what, and where" role="group" aria-hidden={dimmed}>
+<svg viewBox="0 0 {L.W} {H}" class="arena" class:calm class:dimmed aria-label="Arena map: who talks to what, and where" role="group" aria-hidden={dimmed}
+  style="--stage-c:{readable(segs[stageIdx]?.color || '#2563eb', dark)};--tone:{toneVar}">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="var(--sky-a)" /><stop offset="1" stop-color="var(--sky-b)" /></linearGradient>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1={-L.W} y1={-H} x2={L.W * 1.4} y2={H * 2}><stop offset="0" stop-color="var(--sky-a)" /><stop offset="1" stop-color="var(--sky-b)" /></linearGradient>
+    <radialGradient id="stageLight"><stop offset="0" style="stop-color:var(--stage-c);stop-opacity:var(--light-o)" /><stop offset="1" style="stop-color:var(--stage-c);stop-opacity:0" /></radialGradient>
     <radialGradient id="blobA"><stop offset="0" style="stop-color:var(--blob-a);stop-opacity:var(--blob-o)" /><stop offset="1" style="stop-color:var(--blob-a);stop-opacity:0" /></radialGradient>
     <radialGradient id="blobB"><stop offset="0" style="stop-color:var(--blob-b);stop-opacity:var(--blob-o)" /><stop offset="1" style="stop-color:var(--blob-b);stop-opacity:0" /></radialGradient>
     <radialGradient id="coreGlow"><stop offset="0" style="stop-color:var(--wall);stop-opacity:var(--core-o)" /><stop offset="0.6" style="stop-color:var(--wall);stop-opacity:calc(var(--core-o) * 0.35)" /><stop offset="1" style="stop-color:var(--wall);stop-opacity:0" /></radialGradient>
+    <radialGradient id="toneGlow"><stop offset="0" style="stop-color:var(--tone);stop-opacity:0.6" /><stop offset="1" style="stop-color:var(--tone);stop-opacity:0" /></radialGradient>
     <radialGradient id="redGlow"><stop offset="0" style="stop-color:var(--proof);stop-opacity:0.55" /><stop offset="1" style="stop-color:var(--proof);stop-opacity:0" /></radialGradient>
     <radialGradient id="vignette" cx="50%" cy="50%" r="75%"><stop offset="0.55" style="stop-color:var(--proof);stop-opacity:0" /><stop offset="1" style="stop-color:var(--proof);stop-opacity:0.3" /></radialGradient>
     <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40,0 H0 V40" fill="none" stroke="var(--grid)" stroke-width="1" /></pattern>
@@ -136,38 +170,50 @@
     <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)" /></marker>
   </defs>
 
-  <rect x="0" y="0" width={L.W} height={H} fill="url(#sky)" />
+  <!-- the backdrop reaches past the map on every side, so the camera can move and tilt without showing an edge -->
+  <g class="bg" style={grey(false, 0.85)}>
+  <rect x={-L.W} y={-H} width={L.W * 3} height={H * 3} fill="url(#sky)" />
   <circle cx={L.W * 0.1 + Math.sin(pt * 0.17) * 26} cy={H * 0.12 + Math.cos(pt * 0.13) * 18} r="460" fill="url(#blobA)" />
   <circle cx={L.W * 0.92 + Math.cos(pt * 0.15) * 26} cy={H * 0.95 + Math.sin(pt * 0.12) * 18} r="460" fill="url(#blobB)" />
-  <rect x="0" y="0" width={L.W} height={H} fill="url(#grid)" style="opacity:var(--grid-o)" />
-  <rect x="0" y="0" width={L.W} height={H} fill="url(#grid5)" style="opacity:var(--grid-o)" />
+  <rect x={-L.W} y={-H} width={L.W * 3} height={H * 3} fill="url(#grid)" style="opacity:var(--grid-o)" />
+  <rect x={-L.W} y={-H} width={L.W * 3} height={H * 3} fill="url(#grid5)" style="opacity:var(--grid-o)" />
   <circle class="core-glow" cx={L.focus.x} cy={L.focus.y} r={WALL_R * 1.9} fill="url(#coreGlow)" style="opacity:{enter(0, 4)}" />
+  <!-- coloured light: the colour of the current phase pools around the ring -->
+  <circle class="core-glow" cx={L.focus.x} cy={L.focus.y} r={WALL_R * 1.5} fill="url(#stageLight)" style="opacity:{enter(2, 4)}" />
   {#each motes as m, i (i)}
     <circle class="mote c{m.c}" cx={m.x} cy={m.y} r={m.r} style="opacity:{m.o}" />
   {/each}
+  </g>
   {#if L.area}
+    <g style={grey(false)}>
     <path class="zone" d={L.area.d} />
-    {#if depth >= 2}<text class="zone-label" x={L.area.x + 18} y={L.area.y + L.area.h - 10} data-label>{L.area.name}</text>{/if}
+    {#if depth >= 2 && !quiet}<text class="zone-label" x={L.area.x + 18} y={L.area.y + L.area.h - 10} data-label>{L.area.name}</text>{/if}
+    </g>
   {/if}
   {#if L.outside}
+    <g style={grey(false)}>
     <rect class="zone out" x={L.outside.x} y={L.outside.y} width={L.outside.w} height={L.outside.h} rx="22" />
-    {#each lines(L.outside.name || "Outside") as ln, li}<text class="zone-label out-label" x={L.outside.x + L.outside.w / 2} y={L.outside.y + 26 + li * 16} text-anchor="middle" data-label>{ln}</text>{/each}
+    {#if depth >= 2 && !quiet}{#each lines(L.outside.name || "Outside") as ln, li}<text class="zone-label out-label" x={L.outside.x + L.outside.w / 2} y={L.outside.y + 26 + li * 16} text-anchor="middle" data-label>{ln}</text>{/each}{/if}
+    </g>
   {/if}
 
   <!-- connections (depth 2+) -->
   {#if depth >= 2}
+    <g style={grey(false)}>
     {#each links as k (k.i)}
       <path class="link" class:blocked={k.blocked} d={k.d} />
     {/each}
+    </g>
   {/if}
 
   <!-- network wall -->
   {#if L.wall}
-    <circle class="wall-halo" cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{enter(1, 4)}" />
-    <circle class="wall" class:hit={sc.proven && !fix} cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{enter(1, 4)};stroke-dashoffset:{-pt * 14}" />
-    <g class="scan" style="opacity:{enter(1, 4)}">{#each scan as a, j (j)}<path d={a.d} style="opacity:{a.o}" />{/each}</g>
+    <circle class="wall-halo" style={grey(false) + `opacity:${enter(1, 4)}`} cx={L.focus.x} cy={L.focus.y} r={WALL_R} />
+    <circle class="wall" class:hit={sc.proven && !fix && !hasClimax} class:held={!!mo && mo.held > 0} cx={L.focus.x} cy={L.focus.y} r={WALL_R}
+      style="opacity:{enter(1, 4)};stroke-dashoffset:{-pt * 14};stroke-width:{2.5 + (mo ? 4 * mo.held : 0)};{mo && mo.held > 0 ? `filter:drop-shadow(0 0 ${(16 * mo.held).toFixed(1)}px var(--wall));` : grey(false)}" />
+    <g class="scan" style="opacity:{enter(1, 4)};{grey(false)}">{#each scan as a, j (j)}<path d={a.d} style="opacity:{a.o}" />{/each}</g>
     {#each beats2 as b, j (j)}<circle class="beat" cx={L.focus.x} cy={L.focus.y} r={b.r} style="opacity:{b.o * enter(0, 4)}" />{/each}
-    {#if sc.strike && sc.strike.wave >= 1 && !fix}
+    {#if oldStrike && sc.strike && sc.strike.wave >= 1 && !fix}
       <circle class="wall-flash" cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{Math.max(0, 1 - (sc.strike.u - 0.8) / 0.2)}" />
     {/if}
   {/if}
@@ -180,7 +226,7 @@
         <rect class="lock" x="-8" y="-5" width="16" height="12" rx="2" />
         <path class="lock-arc" d="M-5,-5 v-3 a5,5 0 0 1 10,0 v3" transform="translate(0,{sc.fence.locked ? 0 : -4})" />
       </g>
-      <text class="fence-label" x={L.focus.x} y={L.focus.y - sc.fence.r - 16} text-anchor="middle" data-label>{sc.fence.label}</text>
+      {#if depth >= 2 && !quiet}<text class="fence-label" x={L.focus.x} y={L.focus.y - sc.fence.r - 16} text-anchor="middle" data-label>{sc.fence.label}</text>{/if}
     {/if}
     {#if sc.fence.snap > 0}
       <circle class="snap" cx={L.focus.x} cy={L.focus.y} r={sc.fence.r + (1 - sc.fence.snap) * 46} style="opacity:{sc.fence.snap * 0.9}" />
@@ -188,7 +234,8 @@
   {/if}
 
   <!-- stage ring: the arcs draw in one by one while the arena opens; a comet circles it while the story plays -->
-  <g style="opacity:{Math.min(1, enter(2, 4) * 3)}">
+  <ellipse class="ring-shadow" cx={L.focus.x} cy={L.focus.y + RING_R + 28} rx={RING_R + 44} ry="15" style="opacity:{enter(2, 4)}" />
+  <g class="ring" style="opacity:{Math.min(1, enter(2, 4) * 3)};{grey(false, 0.6)}">
     {#each segs as s, i (s.id)}
       {@const dp = calm ? 1 : Math.max(0, Math.min(1, sc.entrance * (nSt + 0.8) - i))}
       <path d={s.d} class="seg-bg" pathLength="1" style="stroke-dasharray:1;stroke-dashoffset:{1 - dp};opacity:{dp > 0 ? 1 : 0}" />
@@ -216,33 +263,34 @@
     {#if show}
       {@const rv = seen ? (sc.reveal[id] ?? 1) : 1}
       {@const sub = !seen ? (sc.proven ? S.impact?.untested || "not tested" : "") : depth >= 3 && p.hit === "entry" ? "way in" : depth >= 3 && p.hit === "path" ? "on the path" : depth >= 3 ? "touched " + (sc.touches[id] || 0) + "×" : ""}
-      <g class="part" class:fog={!seen} class:path={onPath} class:sel={sel === id} transform="translate({p.x},{p.y}) scale({0.5 + 0.5 * rv},1)"
+      <g class="part" class:fog={!seen} class:path={onPath || (!!mo && mo.parts.has(id) && mo.hot > 0.5)} class:sel={sel === id} transform="translate({p.x},{p.y}) scale({0.5 + 0.5 * rv},1)" style={grey(!!mo && mo.parts.has(id))}
         {...btn(named ? 0 : -1)} aria-label={named ? p.name + (sub ? ", " + sub : seen ? "" : ", not looked at yet") : "A part not looked at yet"} onclick={() => onselect(id)} onkeydown={(e) => sel2(e, id)}>
         <circle r="15" />
       </g>
-      {#if !seen}<text class="q" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true">?</text>
+      {#if !seen}<text class="q" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true" style={grey(false)}>?</text>
       {:else if depth >= 3}<text class="count" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true">{sc.touches[id] || 0}</text>{/if}
       {@const up = p.anchor === "middle" && p.ly < p.y && !!sub}
-      {#if named}<text class="part-label" class:fog={!seen} class:hot={onPath} x={p.lx} y={up ? p.ly - 15 : p.ly} text-anchor={p.anchor} data-label>{p.name}</text>{/if}
-      {#if named && sub}<text class="part-sub" class:tag={onPath} x={p.lx} y={up ? p.ly : p.ly + 15} text-anchor={p.anchor} data-label>{sub}</text>{/if}
+      {@const lb = lab("p:" + id)}
+      {#if named && lb}<text class="part-label" class:fog={!seen} class:hot={onPath} x={p.lx} y={up ? p.ly - 15 : p.ly} text-anchor={p.anchor} data-label>{p.name}</text>{/if}
+      {#if named && sub && lb && !mo}<text class="part-sub" class:tag={onPath} x={p.lx} y={up ? p.ly : p.ly + 15} text-anchor={p.anchor} data-label>{sub}</text>{/if}
     {/if}
   {/each}
 
   <!-- the proof strike (signature): a red chain from the way in to the core, a wave that stops at the wall, a flag -->
-  {#if sc.strike && !fix && sc.strike.glow > 0}
+  {#if oldStrike && sc.strike && !fix && sc.strike.glow > 0}
     <circle cx={L.focus.x} cy={L.focus.y} r={FOCUS_R * (2.4 + sc.strike.glow * 1.6)} fill="url(#redGlow)" style="opacity:{sc.strike.glow}" />
   {/if}
-  {#if sc.strike && sc.strike.chain.length > 1}
+  {#if oldStrike && sc.strike && sc.strike.chain.length > 1}
     <polyline class="chain" class:blocked={fix} points={sc.strike.chain.map((p) => p.join(",")).join(" ")} data-wow={fix ? "fix-path" : "signature"} />
   {/if}
-  {#if sc.strike && !fix && sc.strike.wave > 0 && sc.strike.wave < 1}
+  {#if oldStrike && sc.strike && !fix && sc.strike.wave > 0 && sc.strike.wave < 1}
     <circle class="wave" cx={L.focus.x} cy={L.focus.y} r={L.focus.r + sc.strike.wave * (WALL_R - L.focus.r)} style="opacity:{0.9 * (1 - sc.strike.wave * 0.5)};stroke-width:{9 - sc.strike.wave * 6}" />
   {/if}
-  {#if sc.strike && !fix && sc.strike.wave > 0.12 && sc.strike.wave < 1}
+  {#if oldStrike && sc.strike && !fix && sc.strike.wave > 0.12 && sc.strike.wave < 1}
     {@const w2 = (sc.strike.wave - 0.12) / 0.88}
     <circle class="wave" cx={L.focus.x} cy={L.focus.y} r={L.focus.r + w2 * (WALL_R - L.focus.r)} style="opacity:{0.5 * (1 - w2)};stroke-width:{5 - w2 * 3}" />
   {/if}
-  {#if sc.strike && sc.strike.entry && sc.strike.flash > 0}
+  {#if oldStrike && sc.strike && sc.strike.entry && sc.strike.flash > 0}
     <circle class="burst" cx={sc.strike.entry[0]} cy={sc.strike.entry[1]} r={18 + (1 - sc.strike.flash) * 34} style="opacity:{sc.strike.flash}" />
   {/if}
   {#if fix && gateId && L.parts[gateId]}
@@ -253,7 +301,7 @@
   {/if}
 
   <!-- the focus node -->
-  <g class="focus" class:proven={sc.proven && !fix && sc.clean < 1} class:clean={sc.clean >= 1} class:sel={sel === L.focus.id}
+  <g class="focus" class:proven={(sc.proven && !fix && sc.clean < 1 && !hasClimax) || (!!mo && mo.core && mo.tone === "bad" && mo.hot > 0.5)} class:clean={sc.clean >= 1 || (!!mo && mo.core && mo.tone === "ok" && mo.hot > 0.5)} class:sel={sel === L.focus.id}
     transform="translate({L.focus.x},{L.focus.y}) scale({(0.4 + 0.6 * enter(0, 4)) * (1 + 0.025 * Math.sin(pt * 2.4))})" {...btn(0)} aria-label={focusName}
     onclick={() => onselect(L.focus.id)} onkeydown={(e) => sel2(e, L.focus.id)}>
     <circle r={L.focus.r} class="focus-disc" style="stroke:{focusActor ? ac(focusActor) : 'var(--accent)'}" />
@@ -263,7 +311,7 @@
       <text class="initial" y="8" text-anchor="middle" aria-hidden="true">{focusName.slice(0, 1)}</text>
     {/if}
   </g>
-  {#if sc.strike && !fix && sc.clean < 1}
+  {#if oldStrike && sc.strike && !fix && sc.clean < 1}
     {@const drop = (1 - Math.min(1, sc.strike.u / 0.35)) * -40}
     <g class="flag" transform="translate({L.focus.x + 10},{L.focus.y - L.focus.r + 6 + drop})" style="opacity:{Math.min(1, sc.strike.u / 0.2)}">
       <line x1="0" y1="0" x2="0" y2="-46" />
@@ -271,11 +319,13 @@
     </g>
   {/if}
   <!-- the focus name is a tag pinned on the stage ring, so the ring never runs through the letters -->
+  {#if lab("focus")}
   <g transform="translate({L.focus.x},{L.focus.y + L.focus.r + 15})" style="opacity:{enter(0, 4)}">
     <rect class="focus-tag" y="-11" height="22" rx="11" />
     <text class="focus-label" y="5" text-anchor="middle" data-label use:pill>{focusName}</text>
   </g>
-  {#if L.wall && depth >= 2}
+  {/if}
+  {#if L.wall && depth >= 2 && !quiet}
     <!-- the wall's name is a tag pinned on the bottom of the wall, above the wall and fence lines (straight text, never on an arc) -->
     <g transform="translate({L.focus.x},{L.focus.y + WALL_R + 4})">
       <rect class="wall-tag" y="-11" height="22" rx="11" />
@@ -286,7 +336,7 @@
   <!-- groups and actors -->
   {#each L.groups as g, gi (g.id)}
     <g style="opacity:{enter(3 + gi * 0.3, 4 + L.groups.length * 0.3)}">
-      {#if depth >= 2 && g.name && !(g.outside && L.outside?.packed) && !g.tokens.some((id) => L.tokens[id].name === g.name)}
+      {#if depth >= 2 && !quiet && g.name && !(g.outside && L.outside?.packed) && !g.tokens.some((id) => L.tokens[id].name === g.name)}
         {@const extra = 16 * (Math.max(...g.tokens.map((id) => lines(L.tokens[id].name).length)) - 1)}
         <rect class="group" x={g.x - g.w / 2} y={g.y - g.h / 2 - 8} width={g.w} height={g.h + 22 + extra} rx="16" />
         <text class="group-label" x={g.x} y={g.y + g.h / 2 + 8 + extra} text-anchor="middle" data-label>{g.name}</text>
@@ -294,10 +344,11 @@
       {#each g.tokens as tid (tid)}
         {@const k = L.tokens[tid]}
         {@const col = ac(k.actor)}
-        <g transform="translate({k.x},{k.y})">
+        {@const inF = !!mo && mo.tokens.has(tid)}
+        <g transform="translate({k.x},{k.y})" style={grey(inF)}>
         <circle r="58" class="aura" style="fill:{col}" />
         <circle r="44" class="aura in" style="fill:{col}" />
-        {#if sc.speaking === tid}<circle r={50 + 6 * Math.sin(pt * 5)} class="halo" style="fill:{col}" />{/if}
+        {#if sc.speaking === tid && !(quiet && !inF)}<circle r={50 + 6 * Math.sin(pt * 5)} class="halo" style="fill:{col}" />{/if}
         <g class="tok" class:speaking={sc.speaking === tid} class:sel={sel === tid} {...btn(0)}
           aria-label={k.name} onclick={() => onselect(k.actor || g.id)} onkeydown={(e) => sel2(e, k.actor || g.id)}>
           <rect x="-31" y="-31" width="62" height="62" rx="18" class="tok-box" style="stroke:{col}" />
@@ -310,7 +361,7 @@
             <path d={spinArc(sc.spin.a)} class="spin" style="stroke:{col}" />
           {/if}
         </g>
-        {#each lines(k.name) as ln, li}
+        {#each (lab("t:" + tid) ? lines(k.name) : []) as ln, li}
           <text class="name" y={52 + li * 16} text-anchor="middle" data-label aria-hidden="true">{ln}</text>
         {/each}
         </g>
@@ -328,12 +379,51 @@
   {/if}
 
   <!-- the speaker's tag: the current step's title over the actor who acts -->
-  {#if sc.tag}
+  {#if sc.tag && !quiet}
     <g class="tag" transform="translate({sc.tag.x},{sc.tag.y})" style="opacity:{sc.tag.o}">
       <rect y="-30" height="28" rx="14" style="stroke:{readable(sc.tag.color, dark)}" />
       <path d="M-6,-2 L0,6 L6,-2 z" class="tag-tip" style="stroke:{readable(sc.tag.color, dark)}" />
       <text y="-11" text-anchor="middle" data-label use:pill={sc.tag.x}>{sc.tag.text}</text>
     </g>
+  {/if}
+
+  <!-- real request pulses (kit: pulsesAt): a small dot along its link, nothing invented -->
+  {#each pul as q (q.id)}
+    <line class="pulse-link" x1={q.a[0]} y1={q.a[1]} x2={q.b[0]} y2={q.b[1]} style="stroke:{readable(q.color, dark)};opacity:{Math.sin(Math.PI * q.p) * 0.55}" />
+    <circle class="glow-dot" cx={q.x} cy={q.y} r="13" style="fill:{readable(q.color, dark)}" />
+    <circle class="packet" cx={q.x} cy={q.y} r="5.5" style="fill:{readable(q.color, dark)}" />
+  {/each}
+
+  <!-- the moment (kit: momentAt): cause travels the real path, the target turns, the effect comes back, the wall that held glows -->
+  {#if mo}
+    {#if mo.blast}
+      <circle class="blast" cx={L.focus.x} cy={L.focus.y} r={mo.blast.r} style="opacity:{mo.blast.o};stroke-dashoffset:{-pt * 10}" />
+    {/if}
+    {#if mo.hot > 0}
+      <circle cx={mo.target[0]} cy={mo.target[1]} r={50 + 30 * mo.hot} fill="url(#toneGlow)" style="opacity:{mo.hot}" pointer-events="none" />
+    {/if}
+    {#each mo.rings as r (r.i)}
+      <circle class="bloom" cx={L.focus.x} cy={L.focus.y} r={r.r} style="opacity:{r.o}" />
+    {/each}
+    {#if mo.drawn.length > 1 && mo.type === "climax" && !fix}
+      <polyline class="mpath" points={mo.drawn.map((q) => q.join(",")).join(" ")} />
+      {#each mo.drawn.slice(1, mo.drawn.length === mo.line.length ? -1 : undefined) as q, i (i)}<circle class="mnode" cx={q[0]} cy={q[1]} r="6" />{/each}
+    {/if}
+    {#if mo.cause}
+      {#each mo.cause.trail as q, i (i)}<circle cx={q[0]} cy={q[1]} r={9 - i * 1.3} style="fill:var(--tone);opacity:{0.55 - i * 0.09}" />{/each}
+      <circle class="glow-dot" cx={mo.cause.x} cy={mo.cause.y} r="26" style="fill:var(--tone);opacity:0.35" />
+      <circle class="mtok" cx={mo.cause.x} cy={mo.cause.y} r="10" />
+    {/if}
+    {#if mo.effect}
+      <circle class="glow-dot" cx={mo.effect.x} cy={mo.effect.y} r="26" style="fill:var(--tone);opacity:0.35" />
+      <circle class="mtok effect" cx={mo.effect.x} cy={mo.effect.y} r="11" />
+      {#if lab("effect")}
+        {@const at = mo.actorTok ? L.tokens[mo.actorTok] : null}
+        {@const ex = Math.max(60, Math.min(L.W - 60, mo.effect.x))}
+        <!-- near the actor's token the label rides above its box, so it never sits on the token -->
+        <text class="effect-label" x={ex} y={at && Math.abs(ex - at.x) < 100 && mo.effect.y > at.y - 80 ? Math.min(mo.effect.y - 22, at.y - 66) : mo.effect.y - 22} text-anchor="middle" data-label>{words(mo.effect.text, 3)}</text>
+      {/if}
+    {/if}
   {/if}
 
   <!-- the live link: while a step is held, its lane keeps carrying comets -->
@@ -356,22 +446,22 @@
   {/each}
   {#each sc.ripples as r (r.id)}
     <circle class="ripple" cx={r.x} cy={r.y} r={r.r} style="stroke:{readable(r.color, dark)};opacity:{r.o}" />
-    {#if r.port}
+    {#if r.port && !quiet}
       <!-- inside the wall the port sits on the inward side, away from the part's own label (labels point outward) -->
       {@const pp = portAt(r)}
       <text class="port" x={pp.x} y={pp.y} text-anchor={pp.anchor} style="opacity:{Math.min(1, r.o * 1.6)}" data-label>{r.port}</text>
     {/if}
   {/each}
-  {#if sc.strike && !fix && sc.strike.sparks.length}
+  {#if oldStrike && sc.strike && !fix && sc.strike.sparks.length}
     {#each sc.strike.sparks as k, i (i)}<circle class="spark" class:gold={k.gold} cx={k.x} cy={k.y} r={k.r} style="opacity:{k.o}" />{/each}
   {/if}
-  {#if sc.strike && !fix && sc.strike.glow > 0}
+  {#if oldStrike && sc.strike && !fix && sc.strike.glow > 0}
     <rect class="vignette" x="0" y="0" width={L.W} height={H} fill="url(#vignette)" style="opacity:{sc.strike.glow}" />
   {/if}
 </svg>
 
 <style>
-  .arena { width: 100%; height: 100%; display: block; font-family: var(--font); transition: opacity 200ms ease-out; }
+  .arena { width: 100%; height: 100%; display: block; overflow: visible; font-family: var(--font); transition: opacity 200ms ease-out; }
   .arena.dimmed { opacity: 0.35; }
   .arena.calm { transition: none; }
   .name, .q, .count, .initial { pointer-events: none; }
@@ -389,6 +479,17 @@
   .aura.in { opacity: calc(var(--aura-o) * 1.1); }
   .live-lane { fill: none; stroke-width: 2.5; stroke-dasharray: 3 9; stroke-linecap: round; opacity: 0.7; }
   .glow-dot { opacity: 0.28; }
+  .ring-shadow { fill: var(--ring-shadow); filter: blur(9px); pointer-events: none; }
+  .ring { filter: drop-shadow(0 6px 10px var(--shadow)); }
+  .pulse-link { stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
+  .blast { fill: none; stroke: var(--tone); stroke-width: 2.5; stroke-dasharray: 10 9; pointer-events: none; }
+  .bloom { fill: none; stroke: var(--tone); stroke-width: 3.5; pointer-events: none; }
+  .mpath { fill: none; stroke: var(--tone); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 7px var(--tone)); pointer-events: none; }
+  .mnode { fill: var(--surface); stroke: var(--tone); stroke-width: 3; pointer-events: none; }
+  .mtok { fill: var(--tone); stroke: var(--surface); stroke-width: 3; filter: drop-shadow(0 0 8px var(--tone)); pointer-events: none; }
+  .mtok.effect { fill: var(--surface); stroke: var(--tone); }
+  .effect-label { font-size: 14px; font-weight: 750; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; pointer-events: none; }
+  .wall.held { stroke: var(--ok); }
   .zone-label { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
   .out-label { letter-spacing: 0.02em; text-transform: none; font-size: 12px; }
   .link { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }

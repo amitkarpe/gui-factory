@@ -51,20 +51,27 @@ export function layout(S: any, W: number = 1040): Layout {
   const hasOut = outIds.length > 0;
   // the outside zone is a small badge in the top-right corner of the stage; the lab and the ring keep the full width
   // Up to 3 groups sit 150 px apart; more are packed down the corner (at least 100 px apart); past 5 a second column starts.
-  const OUT_W = 112, OUT_ROWS = 5, nOut = outIds.length, outCols = Math.max(1, Math.ceil(nOut / OUT_ROWS)), outRows = Math.min(nOut, OUT_ROWS);
+  // the zone is as wide as its widest group (a group of 2 actors is 208 px), so no outside actor sticks out of it
+  const TOK_W = 96, TOK_H = 96, gw = (g: string) => Math.max(1, gActors[g].length) * TOK_W + 16;
+  const OUT_W = Math.max(112, ...outIds.map(gw)), OUT_ROWS = 5, nOut = outIds.length, outCols = Math.max(1, Math.ceil(nOut / OUT_ROWS)), outRows = Math.min(nOut, OUT_ROWS);
   const OUT_Y0 = outRows <= 3 ? 139 : 104, OUT_STEP = outRows <= 1 ? 0 : Math.min(150, (530 - OUT_Y0) / (outRows - 1));
   const OUT_H = Math.min(H - 32, OUT_Y0 + Math.max(0, outRows - 1) * OUT_STEP + 71);
   const limitX = W - 16 - (outCols - 1) * OUT_W;
   const fx = Math.round(W / 2), fy = 326;
 
-  const TOK_W = 96, TOK_H = 96;
+  const CLEAR = 14; // px kept free between an outside group and a lab group
   const groups: Group[] = [], tokens: Record<string, Token> = {}, actorAt: Record<string, string> = {};
   const mk = (g: string, cx: number, cy: number, outside: boolean) => {
     const ids = gActors[g];
     const members = ids.length ? ids : [null];
     const w = members.length * TOK_W + 16, h = TOK_H + 30;
-    const gx = Math.max(16 + w / 2, Math.min((outside ? W - 16 : limitX) - w / 2, cx));
+    let gx = Math.max(16 + w / 2, Math.min((outside ? W - 16 : limitX) - w / 2, cx));
     const gy = Math.max(16 + h / 2, Math.min(H - 16 - h / 2, cy));
+    // a lab group keeps CLEAR of every outside group it would touch (the outside groups are placed first): it moves left, not under them
+    if (!outside) for (const o of groups) {
+      if (!o.outside || Math.abs(gy - o.y) >= (h + o.h) / 2 + CLEAR) continue;
+      if (gx + w / 2 + CLEAR > o.x - o.w / 2 && gx - w / 2 < o.x + o.w / 2 + CLEAR) gx = Math.max(16 + w / 2, o.x - o.w / 2 - CLEAR - w / 2);
+    }
     const place = places[g];
     const grp: Group = { id: g, name: place ? place.name : "", caption: place ? (place.where || place.caption || "") : "", x: gx, y: gy, w, h, outside, tokens: [] };
     members.forEach((aid, i) => {
@@ -74,6 +81,8 @@ export function layout(S: any, W: number = 1040): Layout {
     });
     groups.push(grp);
   };
+  // the outside groups go first so the lab groups can keep clear of them; the list is put back in lab-first order below
+  outIds.forEach((g, i) => mk(g, W - 16 - OUT_W / 2 - Math.floor(i / OUT_ROWS) * OUT_W, OUT_Y0 + (i % OUT_ROWS) * OUT_STEP, true));
   // two columns, left and right of the focus, so the wall, the parts and the top centre stay free
   const left = ringIds.slice(0, Math.ceil(ringIds.length / 2)), right = ringIds.slice(Math.ceil(ringIds.length / 2));
   const col = (ids: string[], x: number) => {
@@ -84,7 +93,7 @@ export function layout(S: any, W: number = 1040): Layout {
   col(left, fx - span);
   // a lone group on the right sits low, so lines from the focus to the outside zone pass under it
   if (hasOut && right.length === 1) mk(right[0], fx + span, fy + 150, false); else col(right, fx + span);
-  outIds.forEach((g, i) => mk(g, W - 16 - OUT_W / 2 - Math.floor(i / OUT_ROWS) * OUT_W, OUT_Y0 + (i % OUT_ROWS) * OUT_STEP, true));
+  groups.sort((a, b) => Number(a.outside) - Number(b.outside));
   for (const a of focusActors) actorAt[a] = "focus";
 
   const partIds = Object.keys(places).filter((id) => id !== F && places[id].kind === "part" && inFocus(id));
