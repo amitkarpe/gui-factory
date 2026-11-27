@@ -12,7 +12,7 @@ It replaces the old `workshop/cinema-three` lens. Same idea (a camera that tells
 | Story and clock | `blocks/story`, `blocks/player` (this repo) | The contract: strict loader, `stateAt(t)`, the shared player clock, transport and `window.__lens`. |
 | Everything else | Plain DOM and CSS | Now line, phase, labels, cards, drawer and end card are real text. |
 
-No post-processing (no bloom, no grain). The canvas is transparent over a CSS "studio" backdrop, so text is never under a glow.
+No grain. Bloom is a quarter-size copy of each frame (`#bloom`, blurred and blended by CSS, stronger in dark, weak in light), so it sits under every card, label and line of text; text is never under a glow. The canvas is transparent over a CSS "studio" backdrop.
 
 ## Reused vs built
 
@@ -71,7 +71,9 @@ Debug parameters (for shots only): `t`, `depth`, `theme=dark`, `fix=1`, `paused=
 | `cleanup` | Fence dissolves |
 | viewer picks a depth | Camera reframes (0.6 s) |
 
-Removed from the old lens: grain, bloom, orb bobbing, camera sway, glitch, shake, the 9 chips.
+Removed from the old lens: grain, orb bobbing, camera sway, shake, the 9 chips. Round 3 brought back, on story beats only: the full-width act title band (first 1.5 s of an act), a one-time proof slam (the proof fills the stage on a solid red plate for 1.2 s with one 0.5 s glitch, then settles to the card; never in calm) and bloom.
+
+**Round 3, first 5 s:** the act title band (0 to 1.5 s) over the building set; the target lock at 2 s of film (one ring and a spray of sparks out of the target, and a solid "Target" card with the story's `subject` ref, severity and label); then the story's own beats. How many story beats show by 5 s is set by the shared hold (`max(1 s, chars/25)`): on demo-1 beat 1 holds 3.5 s and beat 2 holds about 3.9 s, so 2 beats at 5 s, the third at 7.5 s; the Ops and Nextflow stories show 1 (beat 2 starts at 6 s and 5 s). The lens does not change the hold.
 
 ## The 4 depths
 

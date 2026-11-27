@@ -30,7 +30,7 @@ async function start() {
   view.theme = q.get("theme") === "dark" ? "dark" : q.get("theme") === "light" ? "light" : store.get("film.theme") === "dark" ? "dark" : "light";
 
   const canvas = $("gl"), stageEl = $("stage");
-  const world = createWorld(M, canvas);
+  const world = createWorld(M, canvas, $("bloom"));
   const player = createPlayer(story, { speed: 1 });
   let dirty = true;
   player.on("seek", () => (dirty = true)).on("play", () => (dirty = true)).on("pause", () => (dirty = true));
@@ -138,8 +138,9 @@ async function start() {
     want.sort((x, y) => prio(x) - prio(y));
     const sr = stageEl.getBoundingClientRect();
     const rel = (r) => ({ x: r.left - sr.left - 6, y: r.top - sr.top - 6, w: r.width + 12, h: r.height + 12 });
-    const blocks = ["whatif", "actcard", "banner", "stamp", "findchip", "drawer", "endcard", "whatifbanner"].map((id) => $(id))
-      .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "banner", "stamp"].includes(n.id))).map((n) => rel(n.getBoundingClientRect()));
+    const blocks = ["whatif", "actcard", "banner", "stamp", "lock", "findchip", "drawer", "endcard", "whatifbanner"].map((id) => $(id))
+      .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "banner", "stamp", "lock"].includes(n.id)))
+      .map((n) => rel((n.id === "actcard" || (n.id === "stamp" && n.classList.contains("big")) ? n.firstElementChild || n : n).getBoundingClientRect()));
     const orbs = world.orbBoxes(); // labels never sit on an actor
     const placed = [], used = new Set(); let lines = "";
     for (const a of want) {
@@ -248,17 +249,22 @@ async function start() {
       stageBtns.forEach((x, k) => { if (k === si) x.setAttribute("aria-current", "step"); else x.removeAttribute("aria-current"); x.classList.toggle("past", k < si); });
       lastKey = key;
     }
-    // act card: the first beat of a stage shows the act for 2.6 s (never with the stamp or the end card)
+    // act title: the first beat of a stage opens with a full-width title band for 1.5 s (never with the stamp or the end card)
     const firstOfStage = M.beats.find((x) => x.t >= stage.t);
-    const actOn = firstOfStage === b && rs < 2.6 && view.depth === 1 && b !== M.key.finding && b !== M.key.done && !view.fixOn;
-    $("actno").textContent = "Act " + (ROMAN[si] || si + 1) + (stage.act ? " · " + stage.act : "");
-    $("actname").textContent = stage.name; $("actwhat").textContent = stage.what;
+    const actOn = firstOfStage === b && rs < 1.5 && view.depth === 1 && b !== M.key.finding && b !== M.key.done && !view.fixOn;
+    $("actno").textContent = "Act " + (ROMAN[si] || si + 1) + (stage.name && stage.act && stage.act !== stage.name ? " · " + stage.name : "");
+    $("actname").textContent = stage.act || stage.name; $("actwhat").textContent = stage.what;
     $("actcard").classList.toggle("on", actOn);
+    // target lock: about 2 s into the film the set powers up and the subject of the story is named (lens words only: story values)
+    const clock0 = Math.max(0, M.since(M.beats[0], t)), subj = story.subject;
+    const lockOn = !!subj && !actOn && view.depth === 1 && !view.fixOn && b !== M.key.finding && b !== M.key.done && (view.calm ? b === M.beats[0] : clock0 >= 2 && clock0 < 7);
+    if (subj) { $("lockeye").textContent = "Target"; $("lockref").textContent = subj.ref; $("locksub").textContent = [subj.severity, subj.label].filter(Boolean).join(" · "); }
+    $("lock").classList.toggle("on", lockOn);
     // banner: one short story line while its beat runs
     const bannerOn = !!b.banner && b !== M.key.finding && b !== M.key.done && !actOn && !view.fixOn;
     $("banner").textContent = bannerOn ? b.banner : ""; $("banner").classList.toggle("on", bannerOn); $("banner").classList.toggle("scope", b.type === "scope");
     // signature stamp at the finding beat (or the fix holding, in the replay)
-    const F = M.key.finding, sf = M.since(F, t), stamp = $("stamp");
+    const F = M.key.finding, sf = M.since(F, t), stamp = $("stamp"), fixedNow = () => view.fixOn && M.fix;
     const stampOn = !!F && b === F && (view.calm || rs >= 0.35);
     if (F) {
       const fixed = view.fixOn && M.fix;
@@ -270,6 +276,9 @@ async function start() {
       stamp.classList.toggle("fixed", !!fixed); stamp.classList.toggle("long", big.length > 16);
     }
     stamp.classList.toggle("on", stampOn); stamp.classList.toggle("calm", view.calm);
+    // the first 1.2 s of the proof the card fills the stage (one slam, one glitch); then it settles to the card (never in calm)
+    stamp.classList.toggle("big", stampOn && !view.calm && !fixedNow() && rs < 1.55);
+    $("stampbig").dataset.t = $("stampbig").textContent;
     // the proof flash: one warm burst of light behind the cards, 1.2 s, never in calm
     $("flash").style.opacity = F && b === F && !view.calm && view.depth === 1 && !view.fixOn ? String(+(0.55 * Math.pow(Math.max(0, 1 - rs / 1.2), 2)).toFixed(3)) : "0";
     stageEl.classList.toggle("letterbox", !!F && b === F && !view.calm && view.depth === 1); // the film frame closes in for the proof, then opens
