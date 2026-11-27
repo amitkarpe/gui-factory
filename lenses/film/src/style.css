@@ -93,6 +93,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .lbl.active { border-color: var(--amber); box-shadow: 0 0 0 2px var(--amber); }
 .lbl.sel { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal); }
 .lbl.dim { opacity: .55; }
+.lbl.mdim { opacity: .2; }
 
 /* cards on the stage: always solid, never over a bright glow */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
@@ -113,23 +114,35 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #actcard { position: absolute; inset: 0; display: flex; align-items: center; opacity: 0; pointer-events: none; --acc: var(--teal); } /* no opacity fade: a half-faded title fails the contrast check */
 #actcard[data-act="0"] { --acc: #2dd4bf; } #actcard[data-act="1"] { --acc: #60a5fa; } #actcard[data-act="2"] { --acc: #fbbf24; } #actcard[data-act="3"] { --acc: #ff6b5b; } #actcard[data-act="4"] { --acc: #4ade80; }
 #actcard.on { opacity: 1; }
-/* the act title: soft dark gradient on the scene (no solid band, no sentence); its text is fixed light, never theme ink */
-#actcard .band { position: relative; width: 100%; padding: 26px 0 30px; text-align: center; color: #f5f3ee;
-  background: linear-gradient(90deg, transparent, rgba(6, 9, 16, .66) 24%, rgba(6, 9, 16, .66) 76%, transparent);
+/* the act title: a soft glow on the scene with no solid edge and no sentence. Dark mode: a dark glow, light text. Light mode: a frosted white glow, dark text (a dark slab on a pale scene reads as a smudge). */
+#actcard .band { position: relative; width: 100%; padding: 52px 0 56px; text-align: center; color: #f5f3ee;
+  background: radial-gradient(ellipse 46% 50% at 50% 50%, rgba(6, 9, 16, .66) 0%, rgba(6, 9, 16, .5) 55%, transparent 100%);
   transform: translateX(-8%); transition: transform .45s cubic-bezier(.2, .9, .2, 1); }
 #actcard.on .band { transform: none; }
 #actcard small { color: var(--acc); }
 #actcard h2 { margin: 4px 0 0; font-size: 84px; line-height: 1; letter-spacing: .06em; font-weight: 900; text-transform: uppercase; color: #f5f3ee; }
+:root[data-theme="light"] #actcard .band { color: var(--ink); background: radial-gradient(ellipse 46% 50% at 50% 50%, rgba(255, 255, 255, .9) 0%, rgba(255, 255, 255, .72) 55%, transparent 100%); }
+:root[data-theme="light"] #actcard h2 { color: var(--ink); text-shadow: 0 0 22px rgba(255, 255, 255, .9); }
+:root[data-theme="light"] #actcard[data-act="0"] { --acc: #0f766e; } :root[data-theme="light"] #actcard[data-act="1"] { --acc: #1d4ed8; } :root[data-theme="light"] #actcard[data-act="2"] { --acc: #92400e; }
+:root[data-theme="light"] #actcard[data-act="3"] { --acc: #b91c1c; } :root[data-theme="light"] #actcard[data-act="4"] { --acc: #166534; }
 
 /* the moment (momentAt): a title of at most 3 words ON the scene over a soft scrim, the effect, the aftermath line, the request counter.
    Text is fixed light on a dark soft gradient in both themes: the scrim is a gradient that fades to nothing, never a solid band. */
 .mtxt { position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; opacity: 0; visibility: hidden; pointer-events: none; text-align: center; color: #fff; white-space: nowrap; transition: opacity .2s ease, visibility 0s .2s; }
 .mtxt.on { opacity: 1; visibility: visible; transition: opacity .2s ease, visibility 0s; }
 .mtxt::before { content: ""; position: absolute; z-index: -1; inset: -34px -150px; background: radial-gradient(closest-side, rgba(8, 10, 16, .70) 0%, rgba(8, 10, 16, .52) 55%, transparent 100%); }
+/* light mode: a frosted white glow behind dark text, with a soft glow in the moment colour (red for a bug, green for a rescue); the dark scrim is for dark mode only */
+:root[data-theme="light"] .mtxt { color: var(--ink); }
+:root[data-theme="light"] .mtxt::before { background: radial-gradient(closest-side, rgba(255, 255, 255, .94) 0%, rgba(255, 255, 255, .86) 60%, transparent 100%); }
+:root[data-theme="light"] #mtitle { text-shadow: 0 0 26px color-mix(in srgb, var(--hot) 45%, white); }
 #mtitle { top: 17%; font-size: 76px; line-height: 1.05; font-weight: 900; letter-spacing: -.01em; text-shadow: 0 2px 18px rgba(0, 0, 0, .5); }
 #mtitle::after { content: ""; display: block; height: 5px; width: 120px; margin: 10px auto 0; border-radius: 3px; background: var(--hot, var(--red)); }
 #mflow { top: calc(17% + 112px); font-size: 24px; font-weight: 700; }
-#maft { bottom: 22%; font-size: 30px; font-weight: 700; }
+#maft { bottom: 22%; font-size: 30px; line-height: 1.25; font-weight: 700; }
+#maft span { display: block; }
+#mwall { position: absolute; left: 0; top: 0; z-index: 2; padding: 5px 14px; border-radius: 999px; font-size: 15px; font-weight: 800; letter-spacing: .06em; font-variant-caps: all-small-caps; color: #fff; background: var(--green); box-shadow: var(--shadow); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s ease, visibility 0s .2s; }
+#mwall.on { opacity: 1; visibility: visible; transition: opacity .2s ease, visibility 0s; }
+:root[data-theme="dark"] #mwall { color: #052e16; }
 #mcount { position: absolute; z-index: 2; right: 24px; bottom: 190px; padding: 3px 10px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; background: rgba(8, 10, 16, .62); border-radius: 999px; opacity: 0; transition: opacity .3s ease, transform .2s ease; pointer-events: none; }
 #mcount.on { opacity: 1; } #mcount.tick { transform: scale(1.14); }
 /* target lock: a solid card that names the subject once the set has powered up */

@@ -265,6 +265,17 @@ export function createWorld(model, canvas, bloomCanvas) {
   const nodeOf = (id) => { for (let x = id; x; x = model.parentOf(x)) if (P[x] && P[x].kind === "node") return x; return null; };
   const wallId = (id) => { const n = nodeOf(id); for (let x = n && model.parentOf(n); x; x = model.parentOf(x)) if (P[x] && P[x].kind === "network") return x; return null; };
   const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false, side: THREE.BackSide })); wallMesh.visible = false; scene.add(wallMesh);
+  // the wall's frame: 12 thin green posts and rails, so the wall that held reads on a light scene too (the fill alone is faint)
+  const wallFrame = new THREE.Group(); wallFrame.visible = false; scene.add(wallFrame);
+  const wallEdgeMat = new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false });
+  const wallEdges = Array.from({ length: 12 }, () => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), wallEdgeMat); wallFrame.add(m); return m; });
+  let wallPt = null; // the front top edge of the wall while it glows: the lens words "Stops here" sit on it
+  // the blast radius: a dashed ring on the ground around the target (what the cause reached), inside the wall
+  const blast = new THREE.Group(); blast.visible = false; scene.add(blast);
+  const blastMat = new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const blastFillMat = new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const BD = 28; for (let i = 0; i < BD; i++) blast.add(new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 6, 1, i * (Math.PI * 2 / BD), Math.PI * 2 / BD * 0.6), blastMat));
+  blast.add(new THREE.Mesh(new THREE.CircleGeometry(0.9, 48), blastFillMat));
   // real events (pulsesAt) in the quiet stretches: a small bead along its link
   const PULSES = 6;
   const pulseSp = Array.from({ length: PULSES }, () => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false })); sp.scale.set(1.2, 1.2, 1); sp.visible = false; scene.add(sp); return sp; });
@@ -380,7 +391,7 @@ export function createWorld(model, canvas, bloomCanvas) {
   // to the actor (reveal), the wall that held glows (aftermath). In quiet stretches each real request is one small pulse on its link.
   const pulseTmp = new THREE.Vector3(), boxC = new THREE.Color();
   function momentVisuals(mo, r, calm, fp, hot, iso) {
-    causeTube.visible = effTube.visible = causeTok.sp.visible = causeTok.co.visible = effTok.sp.visible = effTok.co.visible = hotBox.visible = hotGlow.visible = wallMesh.visible = false;
+    causeTube.visible = effTube.visible = causeTok.sp.visible = causeTok.co.visible = effTok.sp.visible = effTok.co.visible = hotBox.visible = hotGlow.visible = wallMesh.visible = wallFrame.visible = blast.visible = false; wallPt = null;
     applyIso(mo ? r : null, mo ? iso : 0);
     pulseSp.forEach((sp) => { sp.visible = false; });
     if (mo && r) {
@@ -409,11 +420,28 @@ export function createWorld(model, canvas, bloomCanvas) {
         hotBox.material.color.copy(boxC); hotBox.material.opacity = (themeName === "light" ? 0.5 : 0.45) * a; hotBox.visible = true;
         hotGlow.position.copy(hotBox.position); hotGlow.scale.setScalar(Math.max(b.w, b.d) * 2.6); hotGlow.material.color.copy(boxC); hotGlow.material.opacity = 0.55 * a; hotGlow.visible = true;
       }
-      // the wall that held: the network around the target glows green in the aftermath
+      // the blast radius: from the impact on, a dashed ring spreads on the ground around the target and stays through the aftermath
+      if (r.tbox && (ph === "impact" || ph === "reveal" || ph === "aftermath")) {
+        const b = r.tbox, wbx = r.wall && L.get(r.wall), a = ph === "impact" ? (fp == null ? 1 : out3(fp)) * 0.5 : ph === "reveal" ? 0.5 + 0.5 * p : 1;
+        let R = Math.max(b.w, b.d) * 1.15 + 2; if (wbx) R = Math.min(R, Math.min(wbx.w, wbx.d) / 2 - 0.4); // it never crosses the wall
+        const grow = calm ? 1 : 0.55 + 0.45 * out3(ph === "aftermath" ? 1 : ph === "reveal" ? p : 0);
+        blast.position.set(b.x, b.y + 0.12, b.z); blast.scale.setScalar(Math.max(1, R * grow)); blast.rotation.set(-Math.PI / 2, 0, calm ? 0 : (ph === "reveal" ? p : 1 + p) * 0.9);
+        blastMat.color.copy(boxC); blastMat.opacity = 0.95 * a * (ph === "aftermath" ? k : 1);
+        blastFillMat.color.copy(boxC); blastFillMat.opacity = (themeName === "light" ? 0.2 : 0.16) * a * (ph === "aftermath" ? k : 1);
+        blast.visible = true;
+      }
+      // the wall that held: the network around the target glows green in the aftermath, with a bright frame
       const wb = r.wall && L.get(r.wall);
-      if (wb && ph === "aftermath") {
+      if (wb && ph === "aftermath" && story.impact && story.impact.limit) { // only a story that says where the cause stopped (impact.limit) gets the wall
+        const wk = calm ? 1 : clamp01(p / 0.25) * k;
         wallMesh.position.set(wb.x, wb.y + wb.h / 2, wb.z); wallMesh.scale.set(wb.w, wb.h, wb.d); wallMesh.material.color.set(pal.fix);
-        wallMesh.material.opacity = 0.2 * (calm ? 1 : clamp01(p / 0.3) * k); wallMesh.visible = true;
+        wallMesh.material.opacity = (themeName === "light" ? 0.34 : 0.3) * wk; wallMesh.visible = true;
+        const th = 0.2, cy = wb.y + wb.h / 2; let n = 0;
+        for (const sy of [-1, 1]) for (const sz of [-1, 1]) { const e = wallEdges[n++]; e.position.set(wb.x, cy + sy * wb.h / 2, wb.z + sz * wb.d / 2); e.scale.set(wb.w, th, th); }
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const e = wallEdges[n++]; e.position.set(wb.x + sx * wb.w / 2, cy, wb.z + sz * wb.d / 2); e.scale.set(th, wb.h, th); }
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const e = wallEdges[n++]; e.position.set(wb.x + sx * wb.w / 2, cy + sy * wb.h / 2, wb.z); e.scale.set(th, th, wb.d); }
+        wallEdgeMat.color.set(pal.fix); wallEdgeMat.opacity = 0.95 * wk; wallFrame.visible = true;
+        wallPt = V(wb.x, wb.y + wb.h, wb.z + wb.d / 2);
       }
     }
     // dead zone: one pulse per real request event, on the link it travelled
@@ -713,5 +741,5 @@ export function createWorld(model, canvas, bloomCanvas) {
     }
     return out;
   }
-  return { update, resize, setTheme, get moment() { return lastMo; }, get iso() { return lastIso; }, setExplore, anchors, pick, orbBoxes, get explore() { return explore; } };
+  return { update, resize, setTheme, wallPoint() { return wallPt ? project(wallPt) : null; }, get moment() { return lastMo; }, get iso() { return lastIso; }, setExplore, anchors, pick, orbBoxes, get explore() { return explore; } };
 }

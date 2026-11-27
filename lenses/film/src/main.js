@@ -18,6 +18,16 @@ const el = (tag, props = {}, ...kids) => {
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 const DEPTHS = ["Story", "Connections", "Parts", "Why"];
 const words = (x, n) => { const w = String(x || "").trim().split(/\s+/).filter(Boolean); return w.length <= n ? w.join(" ") : w.slice(0, n).join(" ").replace(/[,;:.\s]+$/, ""); }; // the stage carries few words; the caption carries the sentence
+// the aftermath is one sentence: it goes on the stage in short lines (n words each, cut at a comma or a stop when there is one), so the whole sentence is read
+const lines = (x, n, max = 3) => {
+  let w = String(x || "").trim().split(/\s+/).filter(Boolean); const out = [];
+  while (w.length && out.length < max) {
+    if (w.length <= n) { out.push(w.join(" ")); break; }
+    let cut = n; for (let i = n - 1; i >= 2; i--) if (/[,;:.]$/.test(w[i - 1])) { cut = i; break; }
+    out.push(w.slice(0, cut).join(" ")); w = w.slice(cut);
+  }
+  return out;
+};
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
 async function start() {
@@ -128,6 +138,7 @@ async function start() {
   const hit = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
   function placeLabels(t) {
     const b = M.at(t).beat, d = view.depth;
+    const mo = world.moment, mdim = !!mo && !player.playing && d === 1 && !view.fixOn;
     const quiet = !!world.moment && player.playing && d === 1; // the moment owns the stage while it plays: no labels
     const want = world.anchors().filter((a) => {
       if (quiet || a.hidden || a.at.z >= 1) return false;
@@ -141,8 +152,8 @@ async function start() {
     const sr = stageEl.getBoundingClientRect();
     const rel = (r) => ({ x: r.left - sr.left - 6, y: r.top - sr.top - 6, w: r.width + 12, h: r.height + 12 });
     const thin = $("app").classList.contains("thin");
-    const blocks = ["whatif", "actcard", "lock", "findchip", "drawer", "endcard", "whatifbanner", "mtitle", "mflow", "maft", "mcount"].map((id) => $(id))
-      .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "lock", "mtitle", "mflow", "maft", "mcount"].includes(n.id)) && !(thin && n.id === "whatif"))
+    const blocks = ["whatif", "actcard", "lock", "findchip", "drawer", "endcard", "whatifbanner", "mtitle", "mflow", "maft", "mwall", "mcount"].map((id) => $(id))
+      .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "lock", "mtitle", "mflow", "maft", "mwall", "mcount"].includes(n.id)) && !(thin && n.id === "whatif"))
       .map((n) => rel((n.id === "actcard" ? n.firstElementChild || n : n).getBoundingClientRect()));
     // the chrome overlays: the whole bars when they show, only the caption when they have faded to a thin bar
     for (const n of thin ? [$("now")] : [$("top"), $("dock")]) blocks.push(rel(n.getBoundingClientRect()));
@@ -169,6 +180,7 @@ async function start() {
       L.node.classList.toggle("active", a.id === b.place);
       L.node.classList.toggle("sel", a.id === view.selected && a.id !== b.place);
       L.node.classList.toggle("dim", d >= 3 && a.kind === "node" && a.id !== M.focusNode && a.id !== view.selected);
+      L.node.classList.toggle("mdim", mdim && !mo.focus.includes(a.id)); // during a moment (paused or stepped), labels that are not part of it fade to 20%
       const ex = Math.max(ok.x, Math.min(x, ok.x + w)), ey = Math.max(ok.y, Math.min(y, ok.y + h));
       if (Math.hypot(ex - x, ey - y) > 10 && a.kind !== "area" && a.kind !== "network" && a.kind !== "outside") lines += '<line x1="' + x.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '"/>';    }
     for (const [id, L] of labelEls) if (!used.has(id)) L.node.hidden = true;
@@ -255,7 +267,9 @@ async function start() {
       lastKey = key;
     }
     const mo = world.moment, mp = mo ? mo.phase : "", show = !!mo && view.depth === 1 && !view.fixOn;
-    $("beattitle").style.visibility = show ? "hidden" : ""; // during the moment the caption says cause, then effect: the title is on the scene, not repeated
+    // the title shows at the reveal, and at the impact when the film is paused or stepped to the beat (while it plays, the impact is a 0.3 s freeze with no title)
+    const titleOn = show && !!mo.title && (mp === "reveal" || (mp === "impact" && !player.playing));
+    $("beattitle").style.visibility = titleOn ? "hidden" : ""; // while the title is on the scene the eyebrow does not repeat it; until then the eyebrow keeps it
     // act title: the first beat of a stage opens with a soft title for 1.5 s (never over a moment or the end card)
     const firstOfStage = M.beats.find((x) => x.t >= stage.t);
     const actOn = firstOfStage === b && rs < 1.8 && view.depth === 1 && b !== M.key.finding && b !== M.key.done && !view.fixOn && !show;
@@ -272,9 +286,17 @@ async function start() {
     stageEl.classList.toggle("good", !!mo && !bad);
     stageEl.style.setProperty("--iso", world.iso.toFixed(3));
     const txt = (id, on, v) => { const n = $(id); if (on && n.textContent !== v) n.textContent = v; n.classList.toggle("on", on); };
-    txt("mtitle", show && mp === "reveal" && !!mo.title, show ? words(mo.title, 3) : "");
+    txt("mtitle", titleOn, titleOn ? words(mo.title, 3) : "");
     txt("mflow", show && mp === "reveal" && !!mo.effect, show && mo.effect ? words(mo.effect, 5) : "");
-    txt("maft", show && mp === "aftermath" && !!mo.aftermath, show && mo.aftermath ? words(mo.aftermath, 8) : "");
+    // the aftermath sentence: short lines (8 words at most each) and it stays 2.5 s longer, so it can be read to the end
+    const cb = M.key.moment, lingerOn = !mo && !!cb && !!cb.moment.aftermath && view.depth === 1 && !view.fixOn && t > cb.t + 2.5 && t <= cb.t + 5 && !M.at(t).beat.finding && player.playing;
+    const aft = show && mp === "aftermath" && !!mo.aftermath ? mo.aftermath : lingerOn ? cb.moment.aftermath : "", al = lines(aft, 8);
+    if (aft && $("maft").dataset.v !== aft) { $("maft").dataset.v = aft; $("maft1").textContent = al[0] || ""; $("maft2").textContent = al[1] || ""; $("maft3") && ($("maft3").textContent = al[2] || ""); }
+    $("maft").classList.toggle("on", !!aft);
+    // the wall that held: the words "Stops here" sit on its front edge while it glows green
+    const wp = show && mp === "aftermath" && bad ? world.wallPoint() : null, mw = $("mwall");
+    mw.classList.toggle("on", !!wp);
+    if (wp) { const sw = stageEl.clientWidth, sh = stageEl.clientHeight; mw.style.transform = "translate(" + Math.round(Math.max(70, Math.min(sw - 70, wp.x))) + "px," + Math.round(Math.max(90, Math.min(sh - 200, wp.y))) + "px) translate(-50%, -50%)"; }
     // one flash per moment, at the freeze frame (the player holds story time for 0.3 s: player.freezeP 0..1). Never in calm.
     const fp = player.freezeP;
     let fl = 0;

@@ -83,8 +83,8 @@ Drawn only from `momentAt(story, t)` and `pulsesAt(story, t)` (`blocks/story/mom
 |---|---|
 | Anticipation | Colour isolation: every material outside `focus` drains to its own grey (same brightness, so no flash), the sky desaturates (`--iso` on `#sky`), the path glows in the moment colour (red if the beat is a finding, a failure or has a severity; green if it is good). Slow push-in. The cause token travels the real `path`. |
 | Impact | The freeze frame: one flash (`#flash`, driven by `freezeP`), the target turns hot, a small punch-in. |
-| Reveal | The `effect` travels from the target back to the actor. The title (at most 3 words) sits ON the scene over a soft gradient scrim, with the effect (at most 5 words) under it. |
-| Aftermath | Pull-out. The wall (the network that holds the target) glows, the blast radius shows dashed, and the `aftermath` line (at most 8 words) says it in plain words. |
+| Reveal | The `effect` travels from the target back to the actor. The title (at most 3 words) sits ON the scene, with the effect (at most 5 words) under it. Light mode: dark text on a frosted white glow with a soft glow in the moment colour; dark mode: light text on a dark glow. Paused or stepped to the impact, the title shows already. |
+| Aftermath | Pull-out. The wall (the network that holds the target) glows, the blast radius shows dashed, and the `aftermath` line says it in plain words. The wall glows green with a bright frame and the words "Stops here" (a bug moment only); the blast radius is a dashed ring on the ground, inside the wall. The sentence goes on the stage in short lines (8 words at most each, cut at a comma) and stays 2.5 s after the aftermath, so it can be read to the end. |
 | Found moment | Impact and reveal only, short zoom, no slow-mo. |
 | Quiet stretch | Each `pulsesAt` event is a small pulse along its link, the request counter ticks, and after 3 s with no pulse the camera drifts to the next actor to speak. Real events only. |
 
@@ -92,7 +92,7 @@ The caption keeps the exact `stateAt(t).now` text: the cause before the climax b
 
 Flash safety (WCAG 2.3.1) at any speed, in wall time: the colour fade takes at least 0.4 s (`ISO_WALL`), flashes are at least 0.6 s apart and found-moment flashes are skipped at 4x and 8x, and at 2x-8x the camera follows the film through a low-pass (time constant 0.08 s x speed). Paused, everything lands at once.
 
-**Chrome.** The stage fills the whole window. The top bar, the "what if" panel and the dock controls fade out while the film plays; the phase and the caption stay. They come back at once on pointer move, pause, keyboard focus or any key (a Tab lands on a shown control), and stay in Explore and at depth 2 to 4. The stage text is capped: moment title 3 words, effect 5, aftermath 8; labels are hidden while a moment plays.
+**Chrome.** The stage fills the whole window. The top bar, the "what if" panel and the dock controls fade out while the film plays; the phase and the caption stay. They come back at once on pointer move, pause, keyboard focus or any key (a Tab lands on a shown control), and stay in Explore and at depth 2 to 4. The stage text is capped: moment title 3 words, effect 5, aftermath 8 per line; labels are hidden while a moment plays.
 
 **Known limit.** Colour isolation greys materials by owner (the place they belong to); sprites (glows, halos, comet beads) are dimmed, not recoloured.
 
