@@ -32,7 +32,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       chips.push({ id: a, x: cx, y: row * 24 });
       cx += w;
     }
-    const rowH = Math.max(acts.length ? (row + 1) * 24 : 0, detail.length * 17);
+    const rowH = Math.max(acts.length ? (row + 1) * 24 : 0, detail.length * 17 + 6);
     const h = PAD + name.length * 21 + (cap.length ? 4 + cap.length * 18 : 0) + (rowH ? 10 + rowH : 0) + PAD;
     content[id] = { name, cap, detail, actors: chips, h };
   }
@@ -60,14 +60,14 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     for (const id of groups.slice().sort((a, b) => depthOf(b) - depthOf(a))) {
       const kids = [...world.nodes, ...groups].filter((k) => places[k].in === id).map((k) => nodeBox[k] || groupBox[k]).filter(Boolean);
       if (!kids.length) continue;
-      const x0 = Math.min(...kids.map((b) => b.x)) - 16, y0 = Math.min(...kids.map((b) => b.y)) - 38;
-      const x1 = Math.max(...kids.map((b) => b.x + b.w)) + 16, y1 = Math.max(...kids.map((b) => b.y + b.h)) + 16;
+      const x0 = Math.min(...kids.map((b) => b.x)) - 14, y0 = Math.min(...kids.map((b) => b.y)) - 38;
+      const x1 = Math.max(...kids.map((b) => b.x + b.w)) + 14, y1 = Math.max(...kids.map((b) => b.y + b.h)) + 14;
       groupBox[id] = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
     }
     const edges = g.edges().map((e) => ({ i: +(e.name || "e0").slice(1), pts: (g.edge(e).points || []) as { x: number; y: number }[] }));
     const all = [...Object.values(nodeBox), ...Object.values(groupBox)];
-    const vx = Math.min(...all.map((b) => b.x)) - 20, vy = Math.min(...all.map((b) => b.y)) - 20;
-    const vw = Math.max(...all.map((b) => b.x + b.w)) + 20 - vx, vh = Math.max(...all.map((b) => b.y + b.h)) + 20 - vy;
+    const vx = Math.min(...all.map((b) => b.x)) - 14, vy = Math.min(...all.map((b) => b.y)) - 16;
+    const vw = Math.max(...all.map((b) => b.x + b.w)) + 14 - vx, vh = Math.max(...all.map((b) => b.y + b.h)) + 16 - vy;
     return { nodeBox, groupBox, edges, vx, vy, vw, vh, scale: Math.min(AW / vw, AH / vh) };
   }
   const tries = [layout("LR", 40, 64), layout("TB", 40, 64), layout("LR", 32, 52), layout("TB", 32, 52), layout("LR", 28, 40)];
