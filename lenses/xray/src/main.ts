@@ -247,7 +247,7 @@ function start(story: any) {
     for (let d = 1; d <= 4; d++) toggle(stage, "at-" + d, depth === d);
     toggle(stage, "diving", diving);
     if (diving) {
-      const d = mx.d, sm = smoothS((d - 0.3) / 0.2);
+      const d = mx.d, sm = smoothS((d - 0.12) / 0.66);
       sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - sm); sMap.style.visibility = sm < 0.99 ? "visible" : "hidden";
       const sIn = onX ? sX : sInside;
       sIn.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = String(sm); sIn.style.visibility = sm > 0.01 ? "visible" : "hidden";
