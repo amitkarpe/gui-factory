@@ -51,7 +51,7 @@ export function mountControls(root, p, opts = {}) {
   speeds.setAttribute("role", "group");
   speeds.setAttribute("aria-label", "Speed");
   const speedBtns = SPEEDS.map((x) => {
-    const b = button("pl-btn pl-sm", x + "x", "Speed " + x + " times");
+    const b = button("pl-btn pl-sm", x + "x"); // the visible text is the name (WCAG 2.5.3); the group says "Speed"
     b.addEventListener("click", () => { p.setMode("play"); p.setSpeed(x); });
     speeds.append(b);
     return b;
