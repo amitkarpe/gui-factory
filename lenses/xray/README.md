@@ -14,7 +14,7 @@ cd lenses/xray && npm ci && npm run build      # type check + build to dist/
 #   /lenses/xray/dist/index.html                         -> demo-1
 #   /lenses/xray/dist/index.html?story=/stories/<x>.story.js
 #   add &play=0 to open paused
-node tools/gate.mjs --lens lenses/xray/dist --story /stories/fx-demo.story.js
+node tools/gate.mjs --lens lenses/xray/dist --story /stories/demo-1.story.js
 ```
 
 Desktop 1440x900. It opens light, even when the system is dark. "Dark" is one click and is remembered on this computer.
@@ -52,6 +52,13 @@ Reused: dagre and graphlib (bundled, listed in `THIRD-PARTY-NOTICES` from build 
 Built here: the map, the depth-3 inside view, the depth-4 card, the signature, the fix switch and the trace.
 No CDN, no external font, no analytics. CSP: `default-src 'none'`, scripts and data from the same origin only.
 
+**DOM mirror:** not needed. This lens draws with DOM and SVG, so the Now line, phase, finding banner and end-card
+numbers are real text already, and Tab reaches every control at each depth (checked: 21 to 30 controls, none missed).
+
+**Not a re-skin.** Kept from the old lens (R3 "Keep"): the big Now sentence, "Bug proven" and "Stops here", plain
+words at each depth. Fixed (R3 "Fix first"): text overflow, lines through labels, empty depth 4, legend colour in
+light, 7 px text, grid and logo decoration. New: the signature below, the fix switch, the trace and the carried item.
+
 ## How it reads the story
 
 Only through `blocks/story` (`loadStory`, `stateAt`, `totals`) and the `blocks/player` clock. Nothing is hard-coded:
@@ -66,8 +73,11 @@ places, actors, links, `focus`, `impact`, `lesson`, `outcome` and beat flags (`f
 
 - The map is only as big as the layout allows. A wide left-to-right story fills the width but leaves room above and
   below. The smallest map text is about 12 px on screen.
-- Depth 3 runs at about 41 fps in headless Chrome while the signature plays; the map runs at 60.
-- The Now line fades in for 200 ms on a new step. That is the only motion that is not drawn from `t` alone, and it is
-  off in calm mode.
+- Frame rate: the gate's median over the 8x run is 60 fps headed (GPU on, this Mac only). Depth 3 alone dropped to
+  about 41 fps in headless Chrome while the signature played. Other machines: not checked.
+- Two small motions are not drawn from `t` alone: the Now line slides up 4 px for 200 ms on a new step, and a new
+  depth grows in for 380 ms. Both are off in calm mode, and neither fades text.
 - Visual review was done by the builder only (3 rounds, shots in `rounds/`). There is no cold-newcomer test yet.
-- Tested with demo-1, the shuffled story and the Ops story, and the gate's three fixtures.
+- Tested with demo-1, the shuffled story and the Ops story, and the gate's three fixtures. The full gate from lane 0
+  (tour, send-out watchers, axe, R1-R18 checks) passed on all three stories; it was run from lane 0's gate commit
+  before that gate is on main.

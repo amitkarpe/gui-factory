@@ -9,9 +9,10 @@
 | 5 | Intern clarity | 3 | Plain words, a legend and a step panel, but no cold-newcomer test was run. |
 | 6 | Delight | 4 | Beam, wave stopping at the wall and the fix switch are strong; the depth-1 map is still smallish (owner scores). |
 | 7 | Craft | 4 | Light first, dark checked, no line through a label, no clipped text at 1440x900; map text is about 12 px. |
-| 8 | Calm mode and keyboard | 4 | Calm shows the end state with the same meaning; all controls and boxes are keyboard-reachable; no axe run yet. |
-| 9 | Performance | 4 | 60 fps on the map, about 41 fps on depth 3 while the signature plays (headless); 28 kB gzip JS. |
+| 8 | Calm mode and keyboard | 5 | Calm shows the end state with the same meaning; Tab reaches every control at each depth; axe finds 0 serious or critical in every gate state. |
+| 9 | Performance | 4 | Gate median 60 fps headed with the GPU (this Mac); depth 3 alone dipped to about 41 fps headless in the signature; 28 kB gzip JS. |
 | 10 | Reuse (Lego) | 4 | Story-driven layout with no hand-placed positions; shared blocks loaded at run time; the views are not yet blocks. |
 | 11 | Learner choice | 5 | Depth, speed 1x-8x, step mode, theme, calm, fix on or off, trace any place. |
 
-Total: 47 / 55. Gate (`tools/gate.mjs`, contract skeleton): pass on fx-demo, fx-shuffled and fx-ops.
+Total: 48 / 55. Gate: the contract gate passes on demo-1, the shuffled story, the Ops story and the three fixtures;
+lane 0's full gate (not yet on main) passes on the three stories, headed and headless.
