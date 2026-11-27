@@ -146,11 +146,25 @@ test("real stories: demo-1 climax is the proof beat with the real path; wall cos
   const d = real("demo-1.story.js");
   const m = momentAt(d, 58.2);
   assert.equal(m.type, "climax"); assert.equal(m.beat.id, "b12"); assert.equal(m.title, "Bug proven");
-  assert.deepEqual(m.path, ["artex", "target", "user", "form", "render"]); assert.equal(m.effect, "marker word"); assert.equal(m.actor, "worker");
+  assert.deepEqual(m.path, ["artex", "target", "user", "form", "render"]); assert.equal(m.effect, "the server ran our command"); assert.equal(m.actor, "worker");
   assert.equal(momentAt(d, 30).type, "found");
   for (const f of ["demo-1", "ops-change", "nextflow-run", "deploy-rollback"]) {
     const s = real(f + ".story.js"), extra = wall(s) - wall(s, { moments: false });
     console.log(`${f}: the climax adds ${extra.toFixed(2)} s wall at 1x`);
     assert.ok(extra > 1.5 && extra < 6, f + " extra " + extra);
   }
+});
+
+test("momentAt: cause is the moment's own sentence, and the beat's plain text by default", () => {
+  const withCause = story([beat("c", 30, { moment: { ...CLIMAX, cause: "It went in through the form." } }), beat("f", 10, { plain: "Plain words of the beat.", moment: { type: "found", target: "tg", title: "Found it" } })].sort((a, b) => a.t - b.t));
+  assert.equal(momentAt(withCause, 29.8).cause, "It went in through the form.");
+  assert.equal(momentAt(withCause, 10.05).cause, "Plain words of the beat.", "no cause: the beat's plain");
+  assert.equal(momentAt(S, 29.8).cause, "x", "the helper beat's plain is x");
+});
+
+test("the real stories: every moment has a cause or a plain beat, and demo-1's climax has its own cause", () => {
+  const d = real("demo-1.story.js");
+  const m = momentAt(d, d.beats.find((b) => b.moment?.type === "climax").t);
+  assert.equal(m.effect, "the server ran our command");
+  assert.match(m.cause, /sign-up form/);
 });

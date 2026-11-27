@@ -24,9 +24,12 @@ export const CONSTANTS = {
   beatId: (i) => "b" + String(i).padStart(2, "0"), // b01 to b18
   // moment kit (blocks/story/moment.mjs): the version check is "found", the proof beat is the climax. The cause travels the real
   // places: the worker's computer, the drupal container, the User module (entry), Form API, Render API (impact.path).
+  // plain words for a caption: the proof beat tells cause, then effect, with no jargon. Applied only to the exact source line,
+  // so the schema-1 copy still equals pentest-gui's source and a changed source text is never silently replaced.
+  plain: { b12: { from: "The server printed the marker word and named the account it runs as. The bug is proven: remote code execution.", to: "Our request went in through the sign-up form, and the server ran our harmless command and named its account." } },
   moments: {
     b08: { type: "found", actor: "worker", target: "target", title: "Vulnerable version found", aftermath: "The site runs Drupal 8.5.0, a version with a known bug." },
-    b12: { type: "climax", actor: "worker", target: "render", path: ["artex", "target", "user", "form", "render"], effect: "marker word", title: "Bug proven", aftermath: "Someone outside made the server run their command, and the lab wall held." },
+    b12: { type: "climax", actor: "worker", target: "render", path: ["artex", "target", "user", "form", "render"], effect: "the server ran our command", title: "Bug proven", cause: "Our request went in through the sign-up form and reached the page builder.", aftermath: "Someone outside made the server run their command, and the lab wall held." },
   },
 };
 // Plus: the lens texts in demo-1-lens-texts.json (X-ray, Arena and Film strings that sat in lens code).
@@ -79,6 +82,7 @@ export function toV1(s, lensTexts = []) {
     const n = { id: C.beatId(i + 1), ...pick(b, ["t", "type", "stage", "actor", "from", "to", "port", "title", "plain", "why", "finding"]) };
     if (b.module !== undefined) n.place = byName[b.module];
     if (b.sev !== undefined) n.severity = b.sev;
+    if (C.plain[n.id]?.from === n.plain) n.plain = C.plain[n.id].to;
     if (C.moments[n.id]) n.moment = structuredClone(C.moments[n.id]);
     return n;
   });
