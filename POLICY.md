@@ -1,6 +1,6 @@
 # Policy
 
-Status: `<DRAFT | ACTIVE>`, accepted by `<owner>`, `<date>`. **The owner owns this file.**
+Status: `ACTIVE`, accepted by Amit, 27 Nov 2026 11:46 SGT ("Accept both": INTENT.md and charter #4; this file applies Amit's core, section 3). **The owner owns this file.**
 
 `POLICY.md` decides authority: what an agent may do, what needs the owner's word, and what is not allowed. `SPEC.md` decides requirements. `INTENT` (see `intent/`) decides why and what.
 
@@ -18,7 +18,7 @@ Keep this file short (about 40–80 lines). Use plain, short sentences. One fact
 - Read first, change second. Fail closed when identity, account, environment or target is not certain.
 - Proof means a real readback, not only a passing local test.
 - A rule that must always hold needs an enforcer. A rule with no enforcer still binds; mark it "Text only" so the gap is visible.
-- `<Add project principles. Delete this line if there are none.>`
+- Reuse licence-safe open source before building. A lens never sends traffic; it plays a story file.
 
 ## Allowed with no approval
 
@@ -27,7 +27,7 @@ Keep this file short (about 40–80 lines). Use plain, short sentences. One fact
 | Read anything in scope (code, Issues, logs, cloud state) | Read-only |
 | Local setup, builds, tests and checks | This repository and its local caches |
 | Branches, commits, PRs and Issues in this repository | No force push. No bypass of a platform control |
-| `<Example: create and change cloud resources>` | `<Account alias, Region, name prefix. PERSONAL LAB/DEV only>` |
+| Merge your own PR | After the M2 critique (P0/P1 fixed) and, for code, the M5 validator's PASS; required checks green |
 
 For `PERSONAL` + `LAB`/`DEV`, the owner may grant standing authority for repo-owned work: deploy, create, change, reset and clean up, with no approval for each resource. For `WORK`, and always for `PROD`, grant only the exact authority intended.
 
@@ -37,7 +37,6 @@ Repository visibility is not an authority signal. Private does not mean personal
 
 | Action | Why |
 |---|---|
-| Merge a PR | `<Delete this row if the owner grants merge in the table above>` |
 | Any `PROD` change | High risk |
 | New or wider IAM, credentials or stored secrets | Trust boundary |
 | Delete data, state, shared resources or another team's resources | Cannot be undone |
@@ -48,10 +47,10 @@ Repository visibility is not an authority signal. Private does not mean personal
 
 | Rule | Enforced by |
 |---|---|
-| No secrets, keys, tokens or auth state in Git, files, logs or chat. Never print a secret value | `<GitHub secret scanning, .gitignore, hook>` |
-| No force push. No `--admin` merge | `<Branch protection, or "Text only">` |
+| No secrets, keys, tokens or auth state in Git, files, logs or chat. Never print a secret value | `.gitignore`; text only otherwise |
+| No force push. No `--admin` merge | Text only |
 | No change to resources of other teams | Text only |
-| `<Add hard boundaries for this project>` | `<IAM / SCP / hook / code check / Text only>` |
+| No phone or tablet builds. Nothing deleted in mytestlab123/pentest-gui or the pentest lab | Text only |
 
 Name the exact scope of each enforcer. An account check at the start of a job is not a sandbox for later commands. A keyword filter is not full secret isolation.
 
@@ -65,7 +64,7 @@ Name the exact scope of each enforcer. An account check at the start of a job is
 
 ## Manager (optional)
 
-`<Delete this section if no manager is used.>` [Manager mode](https://github.com/amitkarpe/agents/blob/main/AUTONOMY.md). Manager: `<session name and id>`. Limits beyond this file: `<none, or list them>`.
+[Manager mode](https://github.com/amitkarpe/agents/blob/main/AUTONOMY.md). Manager: the chief of staff (Claude app, Mac) until a gui-factory manager is named. Limits beyond this file: Claude builders only; about 5 million tokens per round.
 
 ## Stop gates
 

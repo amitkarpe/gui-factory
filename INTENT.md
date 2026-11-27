@@ -1,7 +1,7 @@
 # Intent
 
-Status: `READY_FOR_REVIEW` (drafted by the chief of staff from Amit's words, 27 Nov 2026; Amit accepts or changes it)
-Accepted by: `<Amit>`, `<date>`, `<link>`, revision `<commit SHA>`
+Status: `ACCEPTED`
+Accepted by: Amit, 27 Nov 2026 11:46 SGT, in the chief of staff's chat: "Accept both" (this INTENT.md and charter #4), revision 626dbfe
 
 The enduring why and what of this repository, in the owner's words. Only the
 owner accepts or changes it. Intent does not grant authority; `POLICY.md` does.
