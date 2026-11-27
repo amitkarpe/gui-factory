@@ -41,6 +41,8 @@ export interface Scene {
   fence: { r: number; closed: boolean; locked: boolean; label: string; flash: number; snap: number } | null;
   strike: { u: number; chain: P[]; wave: number; flash: number; blocked: boolean; entry: P | null; sparks: { x: number; y: number; o: number; r: number; gold: boolean }[]; glow: number } | null;
   live: { d: string; color: string; dots: { x: number; y: number; o: number; r: number }[] } | null; // the link of the current step stays alive while it is held
+  // the next real step, charging while the current one is held: its lane fills from the actor to the target as story time runs out
+  ahead: { d: string; color: string; tip: P; trail: P[]; u: number; o: number } | null;
   proven: boolean; clean: number; entrance: number;
 }
 
@@ -83,6 +85,17 @@ export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: bool
       for (let j = 0; j < 5; j++) { const [x, y] = bez(ln, Math.max(0, u - j * 0.035)); dots.push({ x, y, o: (1 - j / 5) * Math.sin(Math.PI * u) , r: 6 - j }); }
     }
     live = { d: ln.d, color: col(beat.actor), dots };
+  }
+
+  // the next step charges: its lane fills from the acting actor towards the target across the real gap to that step (quiet stretches only)
+  let ahead: Scene["ahead"] = null;
+  const nb = idx >= 0 ? beats[idx + 1] : null;
+  if (!o.calm && beat && nb && t >= beat.t + T[idx].travel && nb.t - beat.t >= 3) {
+    const to = beatTarget(S, L, nb), a = L.pos(nb.from), z = L.pos(to);
+    if (Math.hypot(a[0] - z[0], a[1] - z[1]) > 40) {
+      const ln = lane(a, z, rad(nb.from), rad(to)), t0 = beat.t + T[idx].travel, u = clamp((t - t0) / Math.max(0.1, nb.t - t0)), e = 0.92 * u;
+      ahead = { d: ln.d, color: col(nb.actor), tip: bez(ln, e), trail: [0.03, 0.06, 0.1, 0.15, 0.21].map((k) => bez(ln, Math.max(0, e - k))), u: e, o: clamp((t - t0) / 0.8) };
+    }
   }
 
   // the speaking actor and the self-beat spinner
@@ -159,7 +172,7 @@ export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: bool
 
   // entrance: the first beat builds the arena
   const entrance = o.calm ? 1 : prog(t, beats[0].t, T[0].entrance);
-  return { idx, beat, packets, ripples, arrows, seen, touches, reveal, speaking, spin, tag, fence, strike, proven, clean, entrance, live };
+  return { idx, beat, packets, ripples, arrows, seen, touches, reveal, speaking, spin, tag, fence, strike, proven, clean, entrance, live, ahead };
 }
 
 /** the parts the bug runs through, in order: the way in (hit "entry"), then impact.path */

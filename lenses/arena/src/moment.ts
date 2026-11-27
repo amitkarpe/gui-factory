@@ -53,13 +53,20 @@ export interface MomentDraw {
   cap: { label: string; text: string } | null;  // the line under the stage during the moment
   blast: { r: number; o: number } | null;      // what it could reach (dashed)
   held: number;                                 // 0..1: the wall that held glows
-  rings: { r: number; o: number; i: number }[]; // the step arcs bloom out as rings
+  rings: { r: number; o: number; i: number; w: number }[]; // three rings at the impact: red ones bloom out, green ones close in
   cam: Cam;
 }
 
 export interface Opts { calm: boolean; fix: boolean; pt: number; freezeP: number | null; stepR: number; reqs: number }
 
-/** the camera at rest: a slow drift, and when nothing real happened for 3 s a slow move to the next actor to speak */
+/** keep the whole wall (and its fence) in frame: the camera centre may move only as far as the wall circle still fits the view at zoom z */
+export function keepRing(L: Layout, H: number, cam: Cam): Cam {
+  const R = (L.wall ? WALL_R + 34 : RING_R + 40), hw = L.W / (2 * cam.z), hh = H / (2 * cam.z);
+  const lim = (c: number, mid: number, half: number) => (half >= R ? Math.max(mid + R - half, Math.min(mid - R + half, c)) : mid);
+  return { ...cam, cx: lim(cam.cx, L.focus.x, hw), cy: lim(cam.cy, L.focus.y, hh) };
+}
+
+/** the camera at rest: a slow drift, and when nothing real happened for 3 s a slow move to the next actor to speak (the ring stays in frame) */
 export function restCam(S: any, L: Layout, t: number, o: { calm: boolean; pt: number }, H: number): Cam {
   const cx0 = L.W / 2, cy0 = H / 2;
   let cam: Cam = { z: 1, cx: cx0, cy: cy0, tilt: 0 };
@@ -73,9 +80,39 @@ export function restCam(S: any, L: Layout, t: number, o: { calm: boolean; pt: nu
   if (nx && quiet > 0) {
     const w = sm(quiet / 1.5);
     const to = L.pos(nx.actor);
-    cam = { z: cam.z + 0.1 * w, cx: mix(cam.cx, to[0], 0.55 * w), cy: mix(cam.cy, to[1], 0.55 * w), tilt: 0 };
+    cam = keepRing(L, H, { z: cam.z + 0.06 * w, cx: mix(cam.cx, to[0], 0.6 * w), cy: mix(cam.cy, to[1], 0.6 * w), tilt: 0 });
   }
   return cam;
+}
+
+/** The release swap of an ok climax: the part found at fault earlier (a "found" moment or a failed look at it) goes out, the climax target comes in.
+ *  s is 0..1 on the ring; it stays 1 once the climax has passed, so the ring keeps showing the part that is live now. Pure in t. */
+export function swapAt(S: any, L: Layout, t: number, calm: boolean) {
+  const ci = (S.beats as any[]).findIndex((b) => b.moment && b.moment.type === "climax");
+  if (ci < 0) return null;
+  const b = S.beats[ci], m = b.moment, into = m.target;
+  if (b.result !== "ok" || !L.parts[into]) return null;
+  let out: string | null = null;
+  for (const e of S.beats as any[]) {
+    if (e.t >= b.t) break;
+    const id = e.moment && e.moment.type === "found" ? e.moment.target : e.result === "fail" ? e.place : null;
+    if (id && id !== into && L.parts[id]) out = id;
+  }
+  if (!out) return null;
+  const s = calm ? (t >= b.t ? 1 : 0) : sm((t - b.t) / 0.45);
+  return t < b.t - 1e-6 ? null : { out, into, s };
+}
+
+export interface Swap { out: string; into: string; s: number }
+/** where a part stands: on its own slot, or part-way through the release swap (the part going out rides the outer lane, the one coming in the inner) */
+export function partPos(L: Layout, sw: Swap | null, id: string) {
+  const p = L.parts[id];
+  if (!sw || sw.s <= 0 || (id !== sw.out && id !== sw.into)) return { x: p.x, y: p.y, lx: p.lx, ly: p.ly, anchor: p.anchor, k: 0 };
+  const o = L.parts[id === sw.out ? sw.into : sw.out], f = L.focus, a0 = Math.atan2(p.y - f.y, p.x - f.x), a1 = Math.atan2(o.y - f.y, o.x - f.x);
+  let d = a1 - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d <= -Math.PI) d += 2 * Math.PI;
+  if (Math.abs(Math.abs(d) - Math.PI) < 0.01) d = Math.PI; // opposite slots: both go round the same way
+  const e = sm(sw.s), a = a0 + d * e, r = PART_R + (id === sw.out ? 1 : -1) * 22 * Math.sin(Math.PI * e), x = f.x + r * Math.cos(a), y = f.y + r * Math.sin(a);
+  return { x, y, lx: x + mix(p.lx - p.x, o.lx - o.x, e), ly: y + mix(p.ly - p.y, o.ly - o.y, e), anchor: e < 0.5 ? p.anchor : o.anchor, k: e };
 }
 
 /** the moment at story time t, or null */
@@ -99,9 +136,11 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
   // the real path, from the actor to the target (the actor's own place is where the actor stands)
   const pts: P[] = [];
   const push = (p: P) => { const q = pts[pts.length - 1]; if (!q || Math.hypot(q[0] - p[0], q[1] - p[1]) > 2) pts.push(p); };
-  push(L.pos(m.actor));
-  for (const id of m.path as string[]) push(L.pos(id));
-  push(L.pos(m.target));
+  const sw = o.fix ? null : swapAt(S, L, t, o.calm);
+  const at = (id: string): P => { if (L.parts[id]) { const q = partPos(L, sw, id); return [q.x, q.y]; } return L.pos(id); };
+  push(at(m.actor));
+  for (const id of m.path as string[]) push(at(id));
+  push(at(m.target));
   const pl = poly(pts), rev = poly([...pts].reverse());
   const target = pts[pts.length - 1];
   const tone: MomentDraw["tone"] = !climax ? "found" : m.beat.result === "ok" ? "ok" : "bad";
@@ -159,17 +198,22 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
     cap = m.aftermath ? { label: "Found", text: m.aftermath } : null;
   }
 
-  // the step arcs bloom out as rings from the step ring, one per real request so far (at most 6)
+  // three rings, each fainter and wider than the one before, timed to the impact: a bug blooms out from the core to the wall,
+  // a rescue closes in from the wall and heals the core
   const rings: MomentDraw["rings"] = [];
   if (rp >= 0 && !o.calm) {
-    const n = Math.min(6, Math.max(1, o.reqs));
-    for (let i = 0; i < n; i++) { const u = clamp((rp - i * 0.07) / 0.55); if (u > 0 && u < 1) rings.push({ r: o.stepR + 8 + sm(u) * (WALL_R - o.stepR + 40 + i * 16), o: (1 - u) * 0.8, i }); }
+    for (let i = 0; i < 3; i++) {
+      const u = clamp((rp - i * 0.1) / 0.5);
+      if (u <= 0 || u >= 1) continue;
+      const a = o.stepR + 8, b = WALL_R + 24 + i * 26, e = sm(u);
+      rings.push({ r: tone === "ok" ? b - e * (b - a) : a + e * (b - a), o: (1 - u) * (0.85 - i * 0.22), i, w: 4 + i * 2 });
+    }
   }
 
   // camera: toward the middle of the target's side of the focus; calm keeps it gentle
   const mid = mixP([L.focus.x, L.focus.y], target, 0.5);
   const zz = 1 + (z - 1) * calmK;
-  const cam: Cam = { z: zz, cx: mix(L.W / 2, mid[0], w), cy: mix(H / 2, mid[1], w), tilt: o.calm ? 0 : climax ? 6 * sm(Math.min(k * 1.2, 1)) * (ph === "aftermath" ? 1 - sm(p) : 1) : 0 };
+  const cam: Cam = { z: zz, cx: mix(L.W / 2, mid[0], w), cy: mix(H / 2, mid[1], w) - 22 * w, tilt: o.calm ? 0 : climax ? 6 * sm(Math.min(k * 1.2, 1)) * (ph === "aftermath" ? 1 - sm(p) : 1) : 0 };
   void names;
   return { type: m.type, phase: ph, k, p, tone, iso, tokens, parts, core, line: pts, drawn, cause, effect, hot, target, actorTok, flash, titleO, title: m.title, cap, blast, held, rings, cam };
 }

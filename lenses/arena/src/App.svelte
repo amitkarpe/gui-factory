@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import Arena from "./Arena.svelte";
   import Panel from "./Panel.svelte";
-  import { layout, H, RING_R } from "./layout";
+  import { layout, H, RING_R, WALL_R } from "./layout";
   import { scene, timings } from "./scene";
   import { momentDraw, restCam, sm } from "./moment";
   // The shared blocks (bundled at build): the strict story loader, stateAt, and the one player clock.
@@ -50,6 +50,14 @@
     const ms = Math.min(cw / L.W, ch / H), ox = (cw - L.W * ms) / 2, oy = (ch - H * ms) / 2;
     const sx = ox + cam.cx * ms, sy = oy + cam.cy * ms;
     return `transform:translate(${(cw / 2).toFixed(1)}px,${(ch / 2).toFixed(1)}px) perspective(1800px) rotateX(${cam.tilt.toFixed(2)}deg) scale(${cam.z.toFixed(4)}) translate(${(-sx).toFixed(1)}px,${(-sy).toFixed(1)}px)`;
+  });
+  // where the title goes: centred over the ring, above the wall, so it never lies across the cause line (screen px in the stage)
+  const titleAt = $derived.by(() => {
+    if (!L) return { x: 0, y: 0 };
+    const ms = Math.min(cw / L.W, ch / H), ox = (cw - L.W * ms) / 2, oy = (ch - H * ms) / 2, R = L.wall ? WALL_R + 14 : RING_R + 30;
+    const sx = ox + cam.cx * ms, sy = oy + cam.cy * ms;
+    const X = cw / 2 + cam.z * (ox + L.focus.x * ms - sx), Y = ch / 2 + cam.z * (oy + (L.focus.y - R) * ms - sy);
+    return { x: Math.max(160, Math.min(cw - 160, X)), y: Math.max(84, Y) };
   });
   const words = (x: string, n: number) => { const w = (x || "").split(/\s+/).filter(Boolean); return w.length > n ? w.slice(0, n).join(" ") : w.join(" "); };
   const toneCss = $derived(mo ? (mo.tone === "ok" ? "var(--ok)" : mo.tone === "found" ? "var(--scope)" : "var(--proof)") : "var(--proof)");
@@ -148,7 +156,7 @@
         </div>
         {#if flash > 0}<div class="flash" aria-hidden="true" style="opacity:{(flash * 0.6).toFixed(3)}"></div>{/if}
         {#if mo && mo.titleO > 0.01 && mo.title}
-          <div class="scrim" aria-hidden="true" style="opacity:{mo.titleO.toFixed(3)}"><h2>{words(mo.title, 3)}</h2></div>
+          <div class="scrim" class:ok={mo.tone === "ok"} class:found={mo.tone === "found"} aria-hidden="true" style="opacity:{mo.titleO.toFixed(3)};left:{titleAt.x.toFixed(0)}px;top:{titleAt.y.toFixed(0)}px"><h2>{words(mo.title, 3)}</h2></div>
         {/if}
 
         <!-- the thin top bar: the phase and the counters while the story plays; the full header when paused or on hover / focus -->
@@ -246,10 +254,15 @@
   .cam { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; }
 
   .flash { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: color-mix(in srgb, var(--tone) 30%, #ffffff); }
-  /* the title lies on the scene over a soft gradient: no band, no poster */
-  .scrim { position: absolute; left: 0; right: 0; top: 16%; z-index: 3; pointer-events: none; padding: 40px 0; text-align: center;
-    background: radial-gradient(ellipse 46% 50% at 50% 50%, rgba(15, 23, 42, 0.78) 0%, rgba(15, 23, 42, 0.62) 50%, rgba(15, 23, 42, 0) 100%); }
-  .scrim h2 { margin: 0; font-size: clamp(36px, 5vw, 68px); line-height: 1.05; font-weight: 850; letter-spacing: -0.02em; color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
+  /* the title lies on the scene, above the ring. Light: a frosted white glow behind dark text in the moment's colour (no grey smudge).
+     Dark: a soft dark scrim behind white text. */
+  .scrim { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, -100%); margin-top: -2px; padding: 12px 56px 14px; text-align: center; white-space: nowrap;
+    background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.72) 55%, rgba(255, 255, 255, 0) 100%); }
+  .scrim h2 { margin: 0; font-size: clamp(30px, 3.9vw, 56px); line-height: 1.05; font-weight: 850; letter-spacing: -0.02em; color: var(--proof-ink); text-shadow: 0 0 10px #fff, 0 0 22px #fff, 0 1px 0 #fff; }
+  .scrim.ok h2 { color: var(--ok-ink); }
+  .scrim.found h2 { color: var(--scope-ink); }
+  :global(:root[data-theme="dark"]) .scrim { background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(8, 12, 26, 0.8) 0%, rgba(8, 12, 26, 0.6) 55%, rgba(8, 12, 26, 0) 100%); }
+  :global(:root[data-theme="dark"]) .scrim h2 { color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6); }
 
   .hud { position: absolute; z-index: 4; left: 14px; top: 12px; max-width: calc(100% - 200px); display: flex; align-items: center; gap: 14px; padding: 7px 14px 7px 12px; border-radius: 999px;
     background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid color-mix(in srgb, var(--line-strong) 45%, transparent); box-shadow: 0 6px 22px var(--shadow); }
