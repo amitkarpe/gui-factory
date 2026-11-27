@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=1440">
+<meta name="color-scheme" content="light">
+<title>Film lens</title>
+<meta name="description" content="A recorded story, directed like a short film in 3D. Desktop only.">
+<link rel="icon" href="data:,">
+  <script type="module" crossorigin src="./assets/index-BzVg024C.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CMtW3a6k.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div class="brand-text"><b>Film</b><span id="title"></span></div>
+    </div>
+    <nav id="stages" aria-label="Phases"></nav>
+    <div class="right">
+      <div class="seg" role="group" aria-label="Camera">
+        <button id="m-film" type="button" aria-pressed="true" title="The camera follows the story">Film</button>
+        <button id="m-explore" type="button" aria-pressed="false" title="Take the camera: drag to turn, scroll to zoom">Explore</button>
+      </div>
+      <button id="calm" data-wow="calm" class="pill" type="button" aria-pressed="false" title="Calm mode: no camera moves, no travel, same story">Calm</button>
+      <button id="theme" data-wow="theme" class="pill" type="button" aria-pressed="false" title="Switch between light and dark">Dark</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div id="lb" aria-hidden="true"><i></i><i></i></div>
+    <canvas id="gl" role="img" aria-label="3D model of the places in this story, the people and agents in it, and what moves between them"></canvas>
+    <svg id="leaders" aria-hidden="true"></svg>
+    <div id="labels" role="group" aria-label="Places in the scene. Pick one to go deeper."></div>
+
+    <div id="whatif" hidden>
+      <small>What if</small>
+      <button id="fix" type="button" role="switch" aria-checked="false"><span class="knob" aria-hidden="true"></span><span>Replay with the fix</span></button>
+      <p id="fixline"></p>
+    </div>
+    <div id="whatifbanner" hidden><b>What if:</b> <span id="whatiftext"></span> · <em>Not the recorded run.</em></div>
+
+    <div id="actcard" aria-hidden="true"><small id="actno"></small><h2 id="actname"></h2><p id="actwhat"></p></div>
+    <div id="banner" aria-hidden="true"></div>
+    <div id="stamp" data-wow="signature" aria-hidden="true"><small id="stampeye"></small><h1 id="stampbig"></h1><p id="stampsub"></p></div>
+    <div id="findchip" data-wow="finding" hidden><span class="dot" aria-hidden="true"></span><span id="findtext"></span></div>
+
+    <aside id="drawer" hidden aria-labelledby="dtitle">
+      <div class="dhead">
+        <ol id="crumbs" aria-label="Depth"></ol>
+        <button id="dclose" type="button" aria-label="Back to the story (Esc)">Esc</button>
+      </div>
+      <h3 id="dtitle"></h3>
+      <div id="dbody"></div>
+    </aside>
+
+    <section id="endcard" data-wow="total" hidden aria-label="Result">
+      <small id="endeye"></small>
+      <h2 id="endhead"></h2>
+      <ul id="endnums"></ul>
+      <p id="endnext"></p>
+    </section>
+  </main>
+
+  <footer id="dock">
+    <div class="row1">
+      <span class="eyebrow"><span id="actlbl"></span><span id="phase" data-wow="phase"></span><span id="beattitle"></span></span>
+      <span class="meta"><span id="beatno"></span><span id="clock"></span></span>
+    </div>
+    <p id="now" data-wow="now" aria-live="polite"></p>
+    <div class="row3">
+      <div id="controls"></div>
+      <div class="depthbar" data-wow="level">
+        <span class="dl" id="dlbl">Go deeper</span>
+        <div id="depths" class="seg" role="group" aria-labelledby="dlbl"></div>
+      </div>
+    </div>
+  </footer>
+</div>
+</body>
+</html>
