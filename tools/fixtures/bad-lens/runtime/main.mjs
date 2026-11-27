@@ -35,6 +35,8 @@ switch (fault) {
   case "overflow": hook = once(() => document.body.append(Object.assign(document.createElement("div"), { style: "width: 2000px; height: 4px" }))); break;
   case "frozen": opt.noAutoplay = true; break;
   case "overlap": hook = () => document.querySelectorAll(".actor + .actor").forEach((e) => { e.style.marginLeft = "-40px"; }); break;
+  case "old-caption": hook = (s) => { if (s.beat) document.getElementById("now").textContent = s.beat.plain; }; break; // the caption never switches to the cause in the anticipation
+  case "empty-stage": hook = () => document.querySelectorAll("h1,#phases,#actors,.depth,#finding,#end").forEach((e) => { e.style.visibility = "hidden"; }); break;
   case "now-prefix": hook = (s) => { document.getElementById("now").textContent = "Old text. " + s.now; }; break;
   case "phase-all": hook = () => { document.getElementById("phase").textContent = [...document.querySelectorAll("#phases li")].map((li) => li.textContent).join(" "); }; break;
   case "now-frozen-in-play": { let first = null; hook = (s) => { if (first === null) first = s.now; if (window.__lens && window.__lens.state().playing) document.getElementById("now").textContent = first; }; break; }

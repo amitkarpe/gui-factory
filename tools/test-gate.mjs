@@ -25,6 +25,8 @@ const CASES = [
   { name: "dark-default", expect: ["R16_LIGHT"] },
   { name: "stale-scrub", expect: ["NOW"] },
   { name: "now-prefix", expect: ["NOW"] },
+  { name: "old-caption", expect: ["NOW"], state: "anticipation" },
+  { name: "empty-stage", expect: ["STAGE_EMPTY"] },
   { name: "phase-all", expect: ["PHASE"] },
   { name: "now-frozen-in-play", expect: ["NOW"] },
   { name: "ahead-in-play", stories: [DEMO, SHUF, OPS], expect: ["NOW"], everyStory: true },
