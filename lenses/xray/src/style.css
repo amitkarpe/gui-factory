@@ -93,6 +93,8 @@ button { font: inherit; color: inherit; }
 .phase-now { font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--line); flex: none; }
 .phase-now::after { content: "·"; margin-left: 12px; color: var(--muted); }
 .now-line { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 600; min-height: 33px; }
+.now-line.fresh { animation: now-in .2s ease-out; }
+@keyframes now-in { from { opacity: .25; transform: translateY(4px); } }
 
 /* Main area */
 .main { display: grid; grid-template-columns: 1fr 340px; gap: 16px; min-height: 0; }
@@ -153,11 +155,11 @@ svg.map.depth2 .d1 { display: none; }
 :root.fix-on .node.revealed .node-box { fill: var(--fix-bg); stroke: var(--fix); }
 .node:focus { outline: none; }
 .node:focus-visible .node-box { stroke: var(--line); stroke-width: 4; stroke-dasharray: 5 3; }
-.n-name { font-size: 16px; font-weight: 600; fill: var(--ink); }
-.n-cap { font-size: 13px; fill: var(--muted); }
+.n-name { font-size: 17px; font-weight: 600; fill: var(--ink); }
+.n-cap { font-size: 14px; fill: var(--muted); }
 .n-det { font-size: 13px; font-family: var(--mono); fill: var(--ink); }
 .chip-dot { fill: var(--ac, var(--line)); stroke: var(--panel); stroke-width: 1.5; }
-.chip-name { font-size: 13px; fill: var(--ink); }
+.chip-name { font-size: 14px; fill: var(--ink); }
 .chip.act .chip-dot { stroke: var(--now); stroke-width: 3; r: 7; }
 .chip.act .chip-name { font-weight: 700; }
 .trail { fill: none; stroke: var(--now); stroke-width: 4; stroke-linecap: round; opacity: .9; }
@@ -233,9 +235,15 @@ svg.map.depth2 .d1 { display: none; }
 .empty-note { padding: 24px; color: var(--muted); font-size: 16px; }
 
 /* Depth 4: why */
-.s-why { padding: 12px 24px 20px; display: grid; grid-template-columns: 1fr 340px; gap: 20px; overflow: auto; }
+.s-why { padding: 8px 24px 16px; display: grid; grid-template-columns: 1fr 390px; gap: 20px; overflow: auto; align-items: start; }
+.s-why .outcome .o-head { font-size: 22px; margin-bottom: 8px; }
+.s-why .nums { gap: 8px; margin-bottom: 8px; }
+.s-why .num { padding: 6px 10px; }
+.s-why .num b { font-size: 22px; }
+.defs { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.35; }
+.defs li { margin: 1px 0; }
 .kicker { margin: 0 0 4px; font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--line); }
-.matters { margin: 0 0 14px; font-size: 19px; line-height: 1.4; font-weight: 500; }
+.matters { margin: 0 0 12px; font-size: 18px; line-height: 1.4; font-weight: 500; }
 .card { background: var(--panel); border: 1.5px solid var(--line-soft); border-radius: var(--radius); padding: 14px 16px; }
 .s-why .card + .card { margin-top: 12px; }
 .card h2 { margin: 0 0 6px; font-size: 18px; }

@@ -9,7 +9,7 @@ export interface Frame { t: number; bi: number; beat: any; next: any; depth: num
 
 type Box = { x: number; y: number; w: number; h: number };
 const NODE_W = 184, PAD = 12;
-const F_NAME = `600 16px ${FONT}`, F_SMALL = `400 13px ${FONT}`, F_MONO = `400 13px ${MONO}`, F_LABEL = `500 13px ${FONT}`, F_GROUP = `700 14px ${FONT}`;
+const F_NAME = `600 17px ${FONT}`, F_SMALL = `400 14px ${FONT}`, F_MONO = `400 13px ${MONO}`, F_LABEL = `500 13px ${FONT}`, F_GROUP = `700 14px ${FONT}`;
 
 export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string) => void) {
   const { story, places } = world;
@@ -29,11 +29,11 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     for (const a of acts) {
       const w = 18 + Math.min(measure(story.actors[a].name, F_SMALL), inner - 18) + 12;
       if (cx > 0 && cx + w > inner) { cx = 0; row++; }
-      chips.push({ id: a, x: cx, y: row * 22 });
+      chips.push({ id: a, x: cx, y: row * 24 });
       cx += w;
     }
-    const rowH = Math.max(acts.length ? (row + 1) * 22 : 0, detail.length * 17);
-    const h = PAD + name.length * 20 + (cap.length ? 4 + cap.length * 17 : 0) + (rowH ? 10 + rowH : 0) + PAD;
+    const rowH = Math.max(acts.length ? (row + 1) * 24 : 0, detail.length * 17);
+    const h = PAD + name.length * 21 + (cap.length ? 4 + cap.length * 18 : 0) + (rowH ? 10 + rowH : 0) + PAD;
     content[id] = { name, cap, detail, actors: chips, h };
   }
   // Group with no node at any depth: left out of the layout (R1 rule 2).
@@ -70,7 +70,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     const vw = Math.max(...all.map((b) => b.x + b.w)) + 20 - vx, vh = Math.max(...all.map((b) => b.y + b.h)) + 20 - vy;
     return { nodeBox, groupBox, edges, vx, vy, vw, vh, scale: Math.min(AW / vw, AH / vh) };
   }
-  const tries = [layout("LR", 40, 64), layout("TB", 40, 64), layout("LR", 32, 52), layout("TB", 32, 52)];
+  const tries = [layout("LR", 40, 64), layout("TB", 40, 64), layout("LR", 32, 52), layout("TB", 32, 52), layout("LR", 28, 40)];
   const L0 = tries.reduce((a, b) => (b.scale > a.scale * 1.04 ? b : a));
   const { nodeBox, groupBox } = L0;
   // Never blow small maps up past 1.3x; centre them instead.
@@ -82,7 +82,8 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const liveGroups = groups.filter((id) => groupBox[id]).sort((a, b) => depthOf(b) - depthOf(a));
 
   // ---- draw ----
-  const L = { groups: s("g"), ring: s("g"), edges: s("g"), nodes: s("g"), titles: s("g"), labels: s("g"), beam: s("g"), pulse: s("g"), tags: s("g") };
+  // Labels sit above the moving packet, so no line or trail ever runs through their words.
+  const L = { groups: s("g"), ring: s("g"), edges: s("g"), nodes: s("g"), titles: s("g"), beam: s("g"), pulse: s("g"), labels: s("g"), tags: s("g") };
   const defs = s("defs");
   svg.append(defs, ...Object.values(L));
 
@@ -163,8 +164,8 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     const el = s("g", { class: "node" + (id === world.focus ? " focus" : ""), "data-id": id, "data-wow": "part", tabindex: 0, role: "button", "aria-label": `${p.name}. Show what touched it.` });
     el.append(s("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 10, class: "node-box" }));
     let y = b.y + PAD + 15;
-    for (const line of c.name) { el.append(s("text", { x: b.x + PAD, y, class: "n-name" }, line)); y += 20; }
-    if (c.cap.length) { y += 2; for (const line of c.cap) { el.append(s("text", { x: b.x + PAD, y, class: "n-cap" }, line)); y += 17; } }
+    for (const line of c.name) { el.append(s("text", { x: b.x + PAD, y, class: "n-name" }, line)); y += 21; }
+    if (c.cap.length) { y += 2; for (const line of c.cap) { el.append(s("text", { x: b.x + PAD, y, class: "n-cap" }, line)); y += 18; } }
     const rowY = y + 8;
     const chips = s("g", { class: "d1" });
     for (const ch of c.actors) {
@@ -204,18 +205,18 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       ring = s("circle", { cx: fb.x + fb.w / 2, cy: fb.y + fb.h / 2, r: 0, class: "ring", "clip-path": "url(#clip-wall)" });
       L.ring.append(ringFill, ring);
       const tag = "STOPS HERE";
-      const tw = measure(tag, `700 13px ${FONT}`) + 20;
+      const tw = measure(tag, `700 13px ${FONT}`) + tag.length * 0.8 + 22;
       stopTag = s("g", { class: "stop-tag", visibility: "hidden", "data-wow": "label" },
-        s("rect", { x: wall.x + wall.w - tw - 12, y: wall.y - 12, width: tw, height: 24, rx: 12 }),
-        s("text", { x: wall.x + wall.w - tw / 2 - 12, y: wall.y + 4.5, "text-anchor": "middle" }, tag));
+        s("rect", { x: wall.x + wall.w / 2 - tw / 2, y: wall.y + wall.h - 12, width: tw, height: 24, rx: 12 }),
+        s("text", { x: wall.x + wall.w / 2, y: wall.y + wall.h + 4.5, "text-anchor": "middle" }, tag));
       L.tags.append(stopTag);
     }
     if (world.gate) {
       const tag = "Blocked by the fix";
-      const tw = measure(tag, `700 13px ${FONT}`) + 20;
+      const tw = measure(tag, `700 13px ${FONT}`) + tag.length * 0.8 + 22;
       fixTag = s("g", { class: "fix-tag", visibility: "hidden", "data-wow": "label" },
-        s("rect", { x: fb.x + fb.w / 2 - tw / 2, y: fb.y - 14, width: tw, height: 24, rx: 12 }),
-        s("text", { x: fb.x + fb.w / 2, y: fb.y + 2.5, "text-anchor": "middle" }, tag));
+        s("rect", { x: fb.x + fb.w / 2 - tw / 2, y: fb.y + fb.h - 12, width: tw, height: 24, rx: 12 }),
+        s("text", { x: fb.x + fb.w / 2, y: fb.y + fb.h + 4.5, "text-anchor": "middle" }, tag));
       L.tags.append(fixTag);
     }
   }

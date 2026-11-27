@@ -47,6 +47,7 @@ function start(story: any) {
   const phaseEls = story.stages.map((st: any, i: number) => { const li = h("li", { "data-stage": st.id }, h("span", { class: "ph-n" }, String(i + 1)), st.name); phases.append(li); return li; });
   const phaseNow = h("span", { class: "phase-now", "data-wow": "phase" });
   const nowLine = h("p", { class: "now-line", "data-wow": "now" });
+  let lastNowId: string | null | undefined;
   const nowBand = h("section", { class: "now-band", "aria-live": "polite", "aria-label": "What happens now" }, phases, h("div", { class: "now-row" }, h("span", { class: "now-k" }, "Now"), phaseNow, nowLine));
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg") as SVGSVGElement;
@@ -128,6 +129,8 @@ function start(story: any) {
     const f: Frame = { t, bi, beat, next, depth, calm: ui.calm, fix: ui.fix, sel: ui.sel && !ui.sel.startsWith("layer:") ? ui.sel : ui.sel };
 
     // Now line and phase come straight from stateAt(t).
+    // A new step fades its sentence in (200 ms). The words are already final; only the fade is extra.
+    if (st.beatId !== lastNowId) { lastNowId = st.beatId; if (!ui.calm) { nowLine.classList.remove("fresh"); void nowLine.offsetWidth; nowLine.classList.add("fresh"); } }
     setText(nowLine, st.now);
     setText(phaseNow, stg.name);
     phaseEls.forEach((li: HTMLElement, i: number) => {

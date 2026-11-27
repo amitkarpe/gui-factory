@@ -64,7 +64,7 @@ export function buildWhy(world: World, root: HTMLElement) {
       impact.undo ? h("p", {}, h("b", {}, "Way back: "), impact.undo) : null));
   }
   const right = h("div", { class: "why-side" }, outcomeCard(world));
-  if (lesson?.defences?.length) right.append(h("section", { class: "card" }, h("h3", {}, "Layers of defence"), h("ul", { class: "steps" }, ...lesson.defences.map((x: string) => h("li", {}, x)))));
+  if (lesson?.defences?.length) right.append(h("section", { class: "card" }, h("h3", {}, "Layers of defence"), h("ul", { class: "defs" }, ...lesson.defences.map((x: string) => h("li", {}, x)))));
   root.append(left, right);
 
   function update(fixOn: boolean) {
