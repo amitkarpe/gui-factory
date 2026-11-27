@@ -17,8 +17,8 @@ Charter, week 1: [#4](https://github.com/amitkarpe/gui-factory/issues/4) (it hol
 | 2 | Story format v1 + schema + demo-1 converted | [#6](https://github.com/amitkarpe/gui-factory/issues/6) | M2 done, M3 build active (`goal2/story-format`) |
 | 3 | Move in 3 lenses (X-ray, Arena, Film) + shared blocks + gates | [#7](https://github.com/amitkarpe/gui-factory/issues/7) | M2 done, M3 build active (4 lanes: `lane0/foundation`, `lens/xray`, `lens/arena`, `lens/film`) |
 
-Open for outside scouts: R4, existing skill repos to reuse as they are
-([#5](https://github.com/amitkarpe/gui-factory/issues/5), added 27 Nov 2026).
+R4, existing skill repos to reuse: done, [pick list](docs/research/R4-skills.md)
+([#5](https://github.com/amitkarpe/gui-factory/issues/5)). Two trials are proposed, not run.
 
 Release plan: v0.1.0 = goals 1 to 3.
 
@@ -34,6 +34,7 @@ when it is answered, and record the answer in the right file.
 Newest first. Keep about 10 lines; older detail stays in Git history and
 closed PRs.
 
+- 27 Nov 2026 12:56 SGT — R4 merged: [skill repos](docs/research/R4-skills.md). No repo read fits the lenses unchanged; three picks to borrow from. Trials 1 and 2 wait for the manager.
 - 27 Nov 2026 12:36 SGT — Research R1-R3 merged: [reuse](docs/research/R1-reuse.md), [story format](docs/research/R2-story-format.md), [wow rules](docs/research/R3-wow.md) and [WOW.md](docs/research/WOW.md). R4 (skill repos) follows in its own PR.
 - 27 Nov 2026 12:37 SGT — Round 1 started: R1-R3 merged (#9); M2 critic done on goals 2 and 3 (2 rounds each); 5 Opus 5.5 builders running, details on [#4](https://github.com/amitkarpe/gui-factory/issues/4).
 - 27 Nov 2026 12:2x SGT — GUI factory manager started; Amit's choices recorded on [#4](https://github.com/amitkarpe/gui-factory/issues/4); goals 2 and 3 written as full goal Issues ([#6](https://github.com/amitkarpe/gui-factory/issues/6), [#7](https://github.com/amitkarpe/gui-factory/issues/7)). Round 1: 3 Opus 5.5 builders, one per lens, about 5M tokens, one day.
