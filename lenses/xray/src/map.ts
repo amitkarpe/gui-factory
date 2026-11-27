@@ -480,7 +480,8 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       const ex = Math.max(vx + effW / 2 + 8, Math.min(vx + vw - effW / 2 - 8, at.x)); // the pill stays inside the picture
       // It keeps clear of every box and label: the first free spot around the token (above, below, then further out).
       let px = ex, py = at.y - 26;
-      search: for (const dy of [-26, 26, -50, 50, -74, 74]) for (const dx of [0, -(effW / 2 + 24), effW / 2 + 24]) {
+      search: for (const dy of [-26, 26, -50, 50, -74, 74, 104, 140]) for (const dx of [0, -(effW / 2 + 24), effW / 2 + 24, -(effW + 40), effW + 40]) {
+        if (ex + dx < vx + effW / 2 + 8 || ex + dx > vx + vw - effW / 2 - 8) continue; // never outside the picture
         const bx = { x: ex + dx - effW / 2, y: at.y + dy - 14, w: effW, h: 28 };
         if (!taken.some((t) => hit(t, bx))) { px = ex + dx; py = at.y + dy; break search; }
       }

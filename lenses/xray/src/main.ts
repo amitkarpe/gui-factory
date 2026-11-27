@@ -36,7 +36,8 @@ function start(story: any) {
   document.documentElement.dataset.theme = ui.theme;
   document.title = "X-ray Blueprint · " + story.title;
   // Good news (a rescue) is drawn in green, a bug that was proven in red.
-  document.documentElement.dataset.tone = story.impact || world.finding ? "bad" : "good";
+  const baseTone = story.impact || world.finding ? "bad" : "good";
+  document.documentElement.dataset.tone = baseTone;
 
   // ---------- skeleton ----------
   const themeBtn = h("button", { class: "btn", type: "button", "data-wow": "theme" });
@@ -225,6 +226,9 @@ function start(story: any) {
     // From 2x up the finding moment is a steady highlight: no beam, wave or flash (WCAG 2.3.1: at most 3 flashes a second).
     const still = clock.mode === "play" && clock.speed >= 2;
     const mx = momentFrame(world, t, { calm: ui.calm, still, freezeP: (clock as any).freezeP ?? null, fix: ui.fix });
+    // A climax is a break or a proof: red, whatever the story's usual tone (a rescue story stays green outside it).
+    const tone = mx.win && mx.m?.type === "climax" ? "bad" : baseTone;
+    if (document.documentElement.dataset.tone !== tone) document.documentElement.dataset.tone = tone;
     // The proof is one continuous zoom into the focus box (depth 2, then 3): the dive follows the moment, not the beat list.
     const diving = ui.manual === null && mx.win && mx.inside;
     const onX = diving && xv.on; // the moment lands on the exploded view; without layers or parts it falls back to the parts panel
