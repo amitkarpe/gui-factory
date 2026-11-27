@@ -10,7 +10,7 @@
 <link rel="icon" href="data:,">
 </head>
 <body>
-<div id="app">
+<div id="app" class="thin">
   <header id="top">
     <div class="brand">
       <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -28,12 +28,11 @@
   </header>
 
   <main id="stage">
-    <div id="lb" aria-hidden="true"><i></i><i></i></div>
+    <div id="sky" aria-hidden="true"></div>
     <canvas id="gl" role="img" aria-label="3D model of the places in this story, the people and agents in it, and what moves between them"></canvas>
     <canvas id="bloom" aria-hidden="true"></canvas>
     <div id="vig" aria-hidden="true"></div>
     <div id="flash" aria-hidden="true"></div>
-    <div id="scrim" aria-hidden="true"></div>
     <svg id="leaders" aria-hidden="true"></svg>
     <div id="labels" role="group" aria-label="Places in the scene. Pick one to go deeper."></div>
 
@@ -44,10 +43,12 @@
     </div>
     <div id="whatifbanner" hidden><b>What if:</b> <span id="whatiftext"></span> · <em>Not the recorded run.</em></div>
 
-    <div id="actcard" aria-hidden="true"><div class="band"><small id="actno"></small><h2 id="actname"></h2><p id="actwhat"></p></div></div>
+    <div id="actcard" aria-hidden="true"><div class="band"><small id="actno"></small><h2 id="actname"></h2></div></div>
     <div id="lock" aria-hidden="true"><small id="lockeye"></small><b id="lockref"></b><span id="locksub"></span></div>
-    <div id="banner" aria-hidden="true"></div>
-    <div id="stamp" data-wow="signature" aria-hidden="true"><small id="stampeye"></small><h1 id="stampbig"></h1><p id="stampsub"></p></div>
+    <div id="mtitle" class="mtxt" aria-hidden="true"></div>
+    <div id="mflow" class="mtxt" aria-hidden="true"></div>
+    <div id="maft" class="mtxt" aria-hidden="true"></div>
+    <div id="mcount" aria-hidden="true"></div>
     <div id="findchip" data-wow="finding" hidden><span class="dot" aria-hidden="true"></span><span id="findtext"></span></div>
 
     <aside id="drawer" hidden aria-labelledby="dtitle">
