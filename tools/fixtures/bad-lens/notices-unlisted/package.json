@@ -1,0 +1,1 @@
+{ "name": "arena-like", "private": true, "devDependencies": { "listed-lib": "1.0.0", "another-bundled-lib": "2.0.0" } }

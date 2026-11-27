@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src *; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Bad lens</title>
+<link rel="stylesheet" href="/blocks/player/player.css">
+<link rel="stylesheet" href="/tools/fixtures/stub-lens/stub.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Loading</h1>
+    <div class="tools">
+      <button id="calm" type="button" class="tbtn" data-wow="calm" aria-pressed="false">Calm</button>
+      <button id="theme" type="button" class="tbtn" data-wow="theme" aria-pressed="false">Dark</button>
+    </div>
+  </header>
+  <ol id="phases" class="phases" aria-label="Phases"></ol>
+  <p class="phase-now">Phase: <strong id="phase" data-wow="phase"></strong></p>
+  <p id="now" class="now" data-wow="now" role="status" aria-live="polite"></p>
+  <ul id="actors" class="actors" aria-label="Who"></ul>
+  <section class="depth" aria-labelledby="depth-name">
+    <div id="depths" class="depths" role="group" aria-label="Depth"></div>
+    <h2 id="depth-name">Story</h2>
+    <ul id="depth-body"></ul>
+  </section>
+  <section id="finding" class="finding" data-wow="finding" hidden><h2>Finding</h2><p id="finding-title"></p></section>
+  <section id="end" class="end" hidden><h2 id="end-headline"></h2><p id="end-numbers" data-wow="total"></p></section>
+  <div id="controls" class="controls"></div>
+</main>
+<script type="module" src="/tools/fixtures/bad-lens/runtime/main.mjs"></script>
+</body>
+</html>
