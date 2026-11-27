@@ -76,6 +76,8 @@
 }
 
 :root[data-tone="good"] { --tone: var(--fix); --tone-bg: var(--fix-bg); }
+/* Before the impact the cause is amber, never red: the red is the impact. */
+:root[data-tone="warm"] { --tone: var(--now); --tone-bg: var(--now-bg); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--page-bg) no-repeat fixed, var(--bg); color: var(--ink); font: 400 15px/1.45 var(--font); overflow: hidden; }
@@ -504,13 +506,20 @@ div.m-eff { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: non
 .xv-clabel.lit .xv-lplate { stroke: var(--tone); stroke-width: 2; }
 .xv-clabel.struck .xv-lplate { fill: var(--tone-bg); stroke: var(--tone); stroke-width: 2.5; }
 .xv-tplate { fill: var(--line); }
-.xv-ttext { font-size: 12px; font-weight: 700; fill: #fff; letter-spacing: .06em; text-transform: uppercase; }
+.xv-ttext { font-size: 14.5px; font-weight: 700; fill: #fff; letter-spacing: .06em; text-transform: uppercase; }
 :root[data-theme="dark"] .xv-ttext, :root[data-theme="dark"] .xv-gtext, :root[data-theme="dark"] .xv-etext { fill: #071224; }
 .xv-gplate { fill: var(--fix); }
-.xv-gtext { font-size: 12px; font-weight: 700; fill: #fff; }
+.xv-gtext { font-size: 14.5px; font-weight: 700; fill: #fff; }
 .xv-shock { fill: none; stroke: var(--tone); stroke-width: 4; }
 .xv-trail { fill: none; stroke: var(--tone); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; opacity: .85; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tone) 55%, transparent)); }
 .xv-halo { fill: var(--tone); opacity: .28; }
 .xv-core { fill: var(--tone); stroke: #fff; stroke-width: 3; }
 .xv-eplate { fill: var(--tone); }
 .xv-etext { font-size: 15px; font-weight: 700; fill: #fff; }
+
+/* Iteration 4: in the exploded view the title is ink blue with a red underline, in the clear band above the top layer (never red on a red slab). */
+:root { --ink-title: #0b2a6f; }
+:root[data-theme="dark"] { --ink-title: #e7eef8; }
+.m-title.on-x .m-title-t { color: var(--ink-title); text-decoration: underline; text-decoration-color: var(--reach); text-decoration-thickness: 6px; text-underline-offset: 9px; }
+.stage.xfade .s-map { visibility: visible; transform: none; }
+.stage.xfade .s-why { z-index: 3; }

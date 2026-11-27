@@ -39,11 +39,12 @@ export interface MFrame {
   seq: string[]; inParts: string[]; // route on the map (node ids), path parts inside (part ids)
   inside: boolean; // the dive goes into the focus node
   win: boolean; // t is inside the climax window (the beats 1 to 5)
+  hot: boolean; // the moment has struck (from the impact on): only then may anything show red. The kit's `hot` flag, until it lands: phase !== "anticipation"
 }
 
 export const NO_MOMENT = (): MFrame => ({
   m: null, climax: false, iso: 0, d: 0, zoom: 1, mapC: -1, inC: -1, mapE: -1, inE: -1, flash: 0, shock: -1, impacted: false, struck: false, blocked: false, open: 0, orbit: 0, hit: 0, afterP: 0,
-  titleOn: 0, title: "", line: "", stage: "", nodes: new Set(), parts: new Set(), tNode: null, tPart: null, seq: [], inParts: [], inside: false, win: false,
+  titleOn: 0, title: "", line: "", stage: "", nodes: new Set(), parts: new Set(), tNode: null, tPart: null, seq: [], inParts: [], inside: false, win: false, hot: false,
 });
 
 /** [from, to] story seconds of the whole climax (anticipation to the end of the aftermath), or null. */
@@ -63,10 +64,11 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   f.blocked = blocked; f.struck = f.impacted && !blocked;
   const m = momentAt(story, t);
   // After the aftermath the blast radius stays on the map: the story keeps what it learned.
-  f.afterP = !w || !world.climax ? 0 : t > w[1] ? 1 : m && m.type === "climax" && m.phase === "aftermath" ? smooth(m.p / 0.8) : t > climaxT ? 0 : 0;
+  f.afterP = !w || !world.climax ? 0 : t > w[1] ? 1 : m && m.type === "climax" && m.phase === "aftermath" ? smooth((m.p - 0.3) / 0.65) : t > climaxT ? 0 : 0;
   if (o.fix) f.afterP = 0;
   if (!m) return f;
   f.m = m; f.climax = m.type === "climax"; f.win = f.climax;
+  f.hot = (m as any).hot ?? m.phase !== "anticipation";
   const places = world.places, actorName = story.actors?.[m.actor]?.name || m.actor, targetName = places[m.target]?.name || m.target;
 
   // Focus: the places of the moment, their map nodes and the parts inside.
@@ -100,9 +102,11 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   // The dive: one continuous zoom into the target (anticipation), a hold at the impact, a pull-out (reveal and aftermath).
   // Anticipation: the token reaches the box on the map (0 to .3), the camera dives in (.18 to .55), the box pulls apart into its layers
   // (.35 to .65), the token drops through them and runs on its parts (.5 to 1). Calm: the same steps as cuts.
-  let d = m.phase === "anticipation" ? smooth((p - 0.18) / 0.37) : m.phase === "impact" ? 1 : m.phase === "reveal" ? 1 - smooth((p - 0.32) / 0.25) : 0;
-  let open = m.phase === "anticipation" ? smooth((p - 0.35) / 0.3) : m.phase === "impact" ? 1 : m.phase === "reveal" ? 1 - smooth((p - 0.3) / 0.2) : 0;
-  if (o.calm) { d = d >= 0.5 ? 1 : 0; open = open >= 0.5 ? 1 : 0; if (m.phase === "reveal") d = open; } // one cut out, never the empty inside view between two cuts
+  // The layers stay open, with the red path through them, for the whole reveal (the title sits over them); they fold back up slowly in the
+  // aftermath, the reverse of the dive, and the wide map with the wall comes in as they leave.
+  let d = m.phase === "anticipation" ? smooth((p - 0.18) / 0.37) : m.phase === "impact" || m.phase === "reveal" ? 1 : m.phase === "aftermath" ? 1 - smooth((p - 0.12) / 0.5) : 0;
+  let open = m.phase === "anticipation" ? smooth((p - 0.28) / 0.32) : m.phase === "impact" || m.phase === "reveal" ? 1 : m.phase === "aftermath" ? 1 - smooth(p / 0.5) : 0;
+  if (o.calm) { d = d >= 0.5 ? 1 : 0; open = open >= 0.5 ? 1 : 0; if (m.phase === "aftermath") d = open; } // one cut out, never the empty inside view between two cuts
   f.d = d; f.open = open; f.orbit = motion ? open : 0;
   // The cause goes out in the anticipation; the effect comes back in the reveal.
   const c = m.phase === "anticipation" ? p : m.phase === "impact" ? 1 : -1;
@@ -112,10 +116,10 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   }
   // With the fix the token rests at the gate while the picture is still inside the box.
   if (blocked && m.phase === "reveal" && hasIn) f.inC = 1;
-  if (m.phase === "reveal" && f.m && !blocked) {
-    const e = p;
-    if (hasMap && hasIn) { f.inE = e < 0.3 ? e / 0.3 : -1; f.mapE = e >= 0.45 ? (e - 0.45) / 0.55 : -1; }
-    else if (hasMap) f.mapE = e; else if (hasIn) f.inE = e;
+  // The effect comes back the same way: up through the open layers for the whole reveal, then along the map to the actor as the layers fold away.
+  if (!blocked && (m.phase === "reveal" || m.phase === "aftermath")) {
+    if (hasMap && hasIn) { if (m.phase === "reveal") f.inE = p; else f.mapE = clamp01(p / 0.7); }
+    else if (m.phase === "reveal") { if (hasMap) f.mapE = p; else if (hasIn) f.inE = p; }
   }
   // Impact: ONE flash (a red tint, never white), a ring from the target, a small punch-in. The freeze frame is read from the player.
   const fz = o.freezeP;

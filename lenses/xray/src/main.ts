@@ -207,7 +207,7 @@ function start(story: any) {
 
   // ---------- camera: slow breathing, a drift toward the next speaker, a punch at the moment (all functions of t) ----------
   const smoothS = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
-  const CUT_FLOOR = 0.5; // both scenes are this opaque at the cut and never fainter, so the stage never goes near-blank at the hand-over
+  const CUT_FLOOR = 0.6; // both scenes are this opaque at the cut and never fainter, so the stage never goes near-blank at the hand-over
   const HANDOVER = 0.12; // where in the map-to-layers crossfade the map stops being rendered and the next view starts
   function camera(t: number, beat: any, next: any, mx: ReturnType<typeof momentFrame>) {
     if (ui.calm) return "none";
@@ -227,7 +227,14 @@ function start(story: any) {
     // The moment: a punch-in on the target (on the centre once inside), then back (zoom 1 outside the moment).
     const tp = mx.tNode ? map.nodePx(mx.tNode) : null;
     const zm = 1 + (mx.zoom - 1) * (1 - 0.6 * kd), px = (tp ? tp.x : cx) + (cx - (tp ? tp.x : cx)) * kd, py = (tp ? tp.y : cy) + (cy - (tp ? tp.y : cy)) * kd;
-    return `translate(${(px * (1 - zm)).toFixed(1)}px, ${(py * (1 - zm)).toFixed(1)}px) scale(${zm.toFixed(4)}) translate(${(cx * (1 - zb) + dx).toFixed(1)}px, ${(cy * (1 - zb) + dy).toFixed(1)}px) scale(${zb.toFixed(4)})`;
+    // The blueprint is a plane seen at a small tilt from the first frame; the camera drifts slowly round it, so something moves every second.
+    // Inside the box (the exploded view has its own projection) the tilt eases to flat; it comes back as the layers fold away.
+    const live = 1 - kd, ft = Math.min(1, t / 1.2);
+    const rx = live * ft * (9 + 1.8 * Math.sin(t * 0.31)), ry = live * ft * 3.6 * Math.sin(t * 0.23 + 0.6);
+    dx += live * ft * 16 * Math.sin(t * 0.19); dy += live * ft * 7 * Math.cos(t * 0.17);
+    zb += 0.035 * live * ft;
+    const tilt = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) perspective(1900px) rotateX(${rx.toFixed(3)}deg) rotateY(${ry.toFixed(3)}deg) translate(${(-cx).toFixed(1)}px, ${(-cy).toFixed(1)}px) `;
+    return tilt + `translate(${(px * (1 - zm)).toFixed(1)}px, ${(py * (1 - zm)).toFixed(1)}px) scale(${zm.toFixed(4)}) translate(${(cx * (1 - zb) + dx).toFixed(1)}px, ${(cy * (1 - zb) + dy).toFixed(1)}px) scale(${zb.toFixed(4)})`;
   }
 
   // ---------- render: everything from t ----------
@@ -246,7 +253,8 @@ function start(story: any) {
     // A climax is a break or a proof: red, whatever the story's usual tone (a rescue story stays green outside it).
     // Red from a climax and from a failed step until a later step that went well (the story's own `result`), then green.
     let lastRes = ""; for (const rb of resultBeats) if (rb.t <= t) lastRes = rb.result;
-    const tone = baseTone === "bad" || (mx.win && mx.m?.type === "climax") || lastRes === "fail" ? "bad" : "good";
+    // Nothing is red before the impact (the caption still tells the cause then): the cause token and the path are amber until the moment strikes.
+    const tone = mx.win && !mx.hot ? "warm" : baseTone === "bad" || (mx.win && mx.m?.type === "climax") || lastRes === "fail" ? "bad" : "good";
     if (document.documentElement.dataset.tone !== tone) document.documentElement.dataset.tone = tone;
     // The proof is one continuous zoom into the focus box (depth 2, then 3): the dive follows the moment, not the beat list.
     const diving = ui.manual === null && mx.win && mx.inside;
@@ -274,7 +282,7 @@ function start(story: any) {
       // are never on screen together at any speed (the map's boxes, scaled up, would also run over the controls). Both are faint at the cut.
       const d = mx.d, sm = smoothS((d - 0.12) / 0.66), sIn = onX ? sX : sInside, mapOut = sm < HANDOVER;
       sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - (1 - CUT_FLOOR) * smoothS(sm / HANDOVER)); sMap.style.visibility = mapOut ? "visible" : "hidden";
-      sIn.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = String(CUT_FLOOR + (1 - CUT_FLOOR) * smoothS((sm - HANDOVER) / (1 - HANDOVER))); sIn.style.visibility = mapOut ? "hidden" : "visible";
+      sIn.style.transform = `scale(${(0.74 + 0.26 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = String(CUT_FLOOR + (1 - CUT_FLOOR) * smoothS((sm - HANDOVER) / (1 - HANDOVER)));  sIn.style.visibility = mapOut ? "hidden" : "visible";
       (onX ? sInside : sX).style.visibility = "hidden"; // the other one stays out (the depth class would show the parts panel)
     } else for (const sc of [sMap, sInside, sX]) {
       // Leaving the dive is a cut, not the depth animation: the scene must not slide back from its zoomed size.
@@ -283,6 +291,10 @@ function start(story: any) {
       if (wasDiving) { void sc.offsetWidth; sc.style.transition = ""; }
     }
     wasDiving = diving;
+    // The step after the wide shot is a slow cross-fade, never a cut: the next view (the "why" page) fades in over the map that held the result.
+    const edge = world.autoEdge(t), xf = ui.manual === null && !diving && !ui.calm && !still && depth === 4 && edge.from < 4 ? clamp01((t - edge.at) / 1.1) : 1;
+    toggle(stage, "xfade", xf < 1);
+    sWhy.style.opacity = xf < 1 ? smoothS(xf).toFixed(3) : ""; sMap.style.opacity = xf < 1 ? (1 - smoothS(xf)).toFixed(3) : "";
     [sMap, sInside, sWhy, sX].forEach((sc, i) => { const on = i === 0 ? depth <= 2 : i === 1 ? depth === 3 && !onX : i === 2 ? depth === 4 : onX; sc.toggleAttribute("inert", !on); sc.setAttribute("aria-hidden", String(!on)); });
     depthBtns.forEach((b, i) => { toggle(b, "cur", depth === i + 1); b.setAttribute("aria-pressed", String(depth === i + 1)); });
     setText(depthHint, DEPTHS[depth - 1].hint);
@@ -320,7 +332,10 @@ function start(story: any) {
     setText(mTitle.firstChild as Element, mx.title || "");
     mTitle.style.opacity = ti.toFixed(3);
     mTitle.style.visibility = ti > 0.01 ? "inherit" : "hidden";
-    if (ti > 0.01) placeTitle(mx.title || ""); else titleAt = null;
+    // In the exploded view the title has its own clear band above the top layer (ink blue, red underline); elsewhere it finds the free space.
+    const topSlot = xv.on && mx.climax;
+    toggle(mTitle, "on-x", topSlot);
+    if (ti > 0.01) { if (topSlot) { const sw = stage.clientWidth; mTitle.style.setProperty("--ts", String(sw < 900 ? 0.7 : 1)); mTitle.style.left = (sw / 2).toFixed(0) + "px"; mTitle.style.top = "14px"; mTitle.style.bottom = "auto"; titleAt = null; } else placeTitle(mx.title || ""); } else titleAt = null;
     mTitle.style.transform = `translate(-50%, 0) scale(${(0.94 + 0.06 * ti).toFixed(3)})`;
     // Caption sub-line: cause, effect, aftermath in plain words; outside the moment, what comes next. The counter counts real requests.
     const reqs = story.beats.filter((b: any) => ["look", "probe", "try", "proof"].includes(b.type));

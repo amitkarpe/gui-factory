@@ -30,6 +30,7 @@ export interface World {
   actorNode(actorId: string): string | null;
   touches(id: string): number[];
   autoDepth(t: number): number;
+  autoEdge(t: number): { at: number; from: number }; // when the depth on screen last changed by itself, and the depth it came from
   diveAt: number;
   sig: number;
 }
@@ -123,7 +124,12 @@ export function buildWorld(story: Story): World {
     return Math.max(1, Math.min(4, d));
   };
 
-  return { story, places, nodes, groups, focus, focusGroup, parts, layers, chain, gate, finding, climax, climaxPath, done, carryOut, links, diveAt, sig, nodeOf, actorNode, touches, autoDepth };
+  const autoEdge = (t: number) => {
+    let at = -Infinity, prev = 1, cur = 1;
+    for (const c of changes) { if (c.at > t) break; const d = Math.max(1, Math.min(4, c.d)); if (d !== cur) { prev = cur; cur = d; at = c.at; } }
+    return { at, from: prev };
+  };
+  return { story, places, nodes, groups, focus, focusGroup, parts, layers, chain, gate, finding, climax, climaxPath, done, carryOut, links, diveAt, sig, nodeOf, actorNode, touches, autoDepth, autoEdge };
 }
 
 export const beatIndexAt = (story: Story, t: number) => { let k = 0; story.beats.forEach((b: any, i: number) => { if (t >= b.t) k = i; }); return k; };
