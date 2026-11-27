@@ -49,7 +49,10 @@
     return { x: ex, y };
   });
   const effNear = $derived(!!effLab && Math.abs(effLab.x - L.focus.x) < 150 && Math.abs(effLab.y - (L.focus.y + L.focus.r + 20)) < 52);
-  const lab = (key: string) => (!show || show.has(key)) && !(key === "focus" && effNear);
+  // a moving marker over the core's tag hides the tag for that moment, so a letter is never half covered
+  const tagHit = (q: { x: number; y: number } | null | undefined) => !!q && Math.abs(q.x - L.focus.x) < 62 && Math.abs(q.y - (L.focus.y + L.focus.r + 15)) < 22;
+  const tagCovered = $derived(!!mo && (tagHit(mo.effect) || tagHit(mo.cause)));
+  const lab = (key: string) => (!show || show.has(key)) && !(key === "focus" && (effNear || tagCovered));
   const ac = (actor: string | null) => readable(actor ? S.actors[actor]?.color || "#64748b" : "#64748b", dark);
   const focusActor = $derived(L.focus.actors[0] || null);
   const focusName = $derived(focusActor ? S.actors[focusActor].name : L.focus.name);
