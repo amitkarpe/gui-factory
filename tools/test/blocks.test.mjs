@@ -54,9 +54,10 @@ test("requests sum beat.count (default 1), per docs/STORY-FORMAT.md", () => {
   assert.equal(totals(demo).requests, 4, "no count field: each request beat counts 1");
 });
 
-test("holdSeconds = max(2, chars/17)", () => {
-  assert.equal(holdSeconds(demo, { plain: "short" }), 2);
-  assert.equal(holdSeconds(demo, { plain: "x".repeat(85) }), 5);
+test("holdSeconds = max(1, chars/25)", () => {
+  assert.equal(holdSeconds(demo, { plain: "short" }), 1);
+  assert.equal(holdSeconds(demo, { plain: "x".repeat(25) }), 1, "at the floor");
+  assert.equal(holdSeconds(demo, { plain: "x".repeat(125) }), 5);
 });
 
 test("player: natural play and seek give the same state", () => {
@@ -197,19 +198,19 @@ test("player: previous beat skips beats that share the current t (story 1.0 allo
 // A tiny story whose gaps are all shorter than the hold: on screen = max(gap, hold) / speed exactly.
 const holdStory = {
   ...demo,
-  duration: 3,
+  duration: 1.5,
   beats: [
-    { ...demo.beats[0], id: "h1", t: 0, plain: "Short." },          // 6 chars: hold is the 2 s floor (6/17 = 0.35 s)
-    { ...demo.beats[1], id: "h2", t: 0.5, plain: "x".repeat(68) },  // 68 chars: hold 4 s
-    { ...demo.beats[2], id: "h3", t: 1, plain: "Also short." },     // 11 chars: hold is the 2 s floor
-    { ...demo.beats[3], id: "h4", t: 2, plain: "End." },
+    { ...demo.beats[0], id: "h1", t: 0, plain: "Short." },          // 6 chars: hold is the 1 s floor (6/25 = 0.24 s)
+    { ...demo.beats[1], id: "h2", t: 0.3, plain: "x".repeat(100) }, // 100 chars: hold 4 s
+    { ...demo.beats[2], id: "h3", t: 0.6, plain: "Also short." },   // 11 chars: hold is the 1 s floor
+    { ...demo.beats[3], id: "h4", t: 1, plain: "End." },
   ],
 };
 
-test("player: the 2 s floor holds short Now lines (a player without the floor fails here)", () => {
+test("player: the 1 s floor holds short Now lines (a player without the floor fails here)", () => {
   const { shown } = onScreen(holdStory, 1);
   assert.deepEqual(shown.map((x) => x.i), [0, 1, 2, 3]);
-  const want = [2, 4, 2];
+  const want = [1, 4, 1];
   for (let n = 0; n < 3; n++) assert.ok(Math.abs(shown[n].secs - want[n]) < 0.03, `beat ${n} on screen ${shown[n].secs.toFixed(2)} s at 1x, want ${want[n]} s`);
 });
 

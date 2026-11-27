@@ -60,6 +60,6 @@ The JSON marks R7, R10-R13 as `CRITIC` and R2, R4, R8, R9, R12's cold-user trial
 
 - The payload scan knows known shapes only; a person still reads the text (H5).
 - `FOREIGN_TEXT` looks for demo-1 sentences and names (8+ characters with a space); a hard-coded single word or number is not caught.
-- R5 hold is measured on the beats that start and end in the first 5 s at 1x; the player's unit tests cover the rest: the 2 s floor and the hold divided by speed, exactly (`npm test`).
+- R5 hold is measured on the beats that start and end in the first 5 s at 1x; the player's unit tests cover the rest: the 1 s floor and the hold divided by speed, exactly (`npm test`).
 - Headless fps means nothing: the gate reports it as NOT CHECKED unless `--headed`; the validator's `capture.mjs` gives the real median.
 - `--headed` runs and the capture need an idle machine.

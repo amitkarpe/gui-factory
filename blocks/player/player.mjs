@@ -10,7 +10,7 @@ export function createPlayer(story, opts = {}) {
   const h = {};
   const beats = story.beats;
   // Minimum hold (R5): inside beat i, story time runs slower when the gap to the next beat
-  // is shorter than the hold, so each Now line stays max(2 s, chars/17) / speed on screen.
+  // is shorter than the hold, so each Now line stays max(1 s, chars/25) / speed on screen.
   const rate = beats.map((b, i) => {
     const end = i + 1 < beats.length ? beats[i + 1].t : story.duration;
     const gap = end - b.t;

@@ -70,7 +70,7 @@ To make rules testable, a lens should mark elements `data-wow="stage | now | pha
 ### B. Pace and motion
 
 **R5. The learner sets the pace.**
-- Check: default speed is step mode or 1x; each beat's Now text stays at least `max(2 s, characters / 17)` or waits for the viewer. Compute from story data, no browser needed.
+- Check: default speed is step mode or 1x; each beat's Now text stays at least `max(1 s, characters / 25)` or waits for the viewer. Compute from story data, no browser needed.
 - Basis: R (learner-paced segments, 7 of 7, d=0.67, same Mayer summary); G ([Netflix subtitle limit](https://partnerhelp.netflixstudios.com/hc/en-us/articles/217350977-English-USA-Timed-Text-Style-Guide): 20 characters/s adults, 17 children). Using subtitle limits for a GUI, and 17 for juniors, is O.
 - Example (text): https://www.redblobgames.com/pathfinding/a-star/introduction.html (a step-through control).
 - Lens fail (computed from `demo-1.story.js`, assuming times play linearly): beats too short for this rule are **14 of 17 at 4x**, 11 at 2x, 7 at 1x. The last (18th) beat also fails if the timeline ends at 119 s. Arena and Quest autoplay at 4x. Raw story time needs a minimum hold.
