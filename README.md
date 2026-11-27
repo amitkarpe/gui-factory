@@ -30,7 +30,7 @@ your process  ->  one story file (data, no code)  ->  any lens plays it
 
 You write **one story file**. You write no lens code.
 
-1. **Clone** this repo (read only for you): `git clone https://github.com/amitkarpe/gui-factory`.
+1. **Clone** this repo (read only for you; it is private): `gh repo clone amitkarpe/gui-factory`.
 2. **Write** `stories/<your-name>.story.js`. Copy [`stories/nextflow-run.story.js`](stories/nextflow-run.story.js)
    (a pipeline run: 4 actors, 3 steps, one retry, no security finding) and change it. The full example is
    [`stories/demo-1.story.js`](stories/demo-1.story.js). Fields and allowed values: [docs/STORY-FORMAT.md](docs/STORY-FORMAT.md).
@@ -45,10 +45,15 @@ You write **one story file**. You write no lens code.
    and open `http://127.0.0.1:8000/lenses/arena/dist/index.html?story=/stories/<your-name>.story.js`
    (swap `arena` for `xray` or `film`). The story must be served under `/stories/` on the same origin.
    **Check it with no window** (headless, about 30 s): from `tools/`, run
-   `node gate.mjs --lens lenses/arena/dist --stories /stories/<your-name>.story.js` (exit 0 = PASS: 0 console errors,
-   nothing sent out, accessibility clean).
+   `node gate.mjs --lens lenses/arena/dist --stories /stories/<your-name>.story.js` (`--lens` is a path from the repo
+   root; exit 0 = PASS: 0 console errors, nothing sent out, accessibility clean).
+   **To keep it running**, use the shared front door: register it with local-hub
+   (`register.py add <factory> <app> <port>`, port from your factory's block) and open `http://<app>.<factory>.localhost/`
+   (Agent OS `tools/LOCALHOST.md`).
 5. **Ship** it in your repo: copy `lenses/<lens>/dist/` and your story into a static site, keeping the `/stories/` path.
    Keep the lens's `THIRD-PARTY-NOTICES`. Do not change files in `dist/`. Keep your story in **your** repo.
+   Local or your tailnet only. Anything a person outside can open is **public** and needs Amit's own yes first
+   (Agent OS `services/cloudflare/CLOUDFLARE.md`).
 
 **Rules for a story:** no secrets, real hosts or customer data. IPs only from private ranges (10.x, 172.16-31.x,
 192.168.x) or documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24). One line per text. Times are
