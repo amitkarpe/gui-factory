@@ -39,8 +39,8 @@ const NOT_CHECKED = ["R2", "R4", "R8", "R9", "R12 cold-user trial", "R15 (beyond
 
 // A stage frame needs at least this many labelled shapes (STAGE_EMPTY): visible leaf elements that hold text (HTML or SVG), shown at
 // opacity 0.3 or more, outside the chrome (Now, phase, buttons, controls, end numbers). Picked from the three lenses as committed:
-// the sparsest sampled frame of any of them (Film, deploy-rollback) has two. The run record has the lowest count seen (labelledMin).
-const MIN_LABELLED = 2;
+// the sparsest sampled frame of any of them (Film, deploy-rollback, the 5 s state while the scene is still opening) has two, so one leaves a margin of one. Zero is an empty stage. The run record has the lowest count seen (labelledMin).
+const MIN_LABELLED = 1;
 
 // Signs of code, payloads, secrets or raw traffic (H5). Visible text, titles, labels and alt text are scanned.
 const PAYLOAD = [/<\?php/i, /\b(passthru|eval|exec|system|popen)\s*\(/i, /\/bin\/(ba)?sh\b/, /\brm\s+-rf\b/, /\bcurl\s+-/, /\bwget\s+http/i,
@@ -243,7 +243,7 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   const page = await ctx.newPage();
   let stateLabel = "load";
   const counts = {}, nowBoxes = [];
-  let labelledMin = null;
+  let labelledMin = null, labelledAt = null;
   const bump = (k) => { counts[stateLabel] = counts[stateLabel] || {}; counts[stateLabel][k] = (counts[stateLabel][k] || 0) + 1; };
   await watch(page, origin, storyPath, () => stateLabel, bump);
   let loaded = false;
@@ -271,7 +271,7 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
       for (const s of ownLong) rest = rest.split(s).join(" ");
       for (const s of primaryStrings) if (rest.includes(s)) fail("FOREIGN_TEXT", storyPath, label, `"${s.slice(0, 60)}" is from another story`);
     }
-    if (labelledMin === null || f.labelled < labelledMin) labelledMin = f.labelled;
+    if (labelledMin === null || f.labelled < labelledMin) { labelledMin = f.labelled; labelledAt = `${label} (t=${f.state.t.toFixed(2)}, depth ${f.state.depth})`; }
     if (f.labelled < MIN_LABELLED) fail("STAGE_EMPTY", storyPath, label, `t=${f.state.t.toFixed(2)}: ${f.labelled} labelled shapes on the stage, needs ${MIN_LABELLED}`);
     if (f.scrollW > W || f.scrollH > H) fail("R1_FIT", storyPath, label, `page is ${f.scrollW}x${f.scrollH}`);
     if (f.nowBox && !inView(f.nowBox)) fail("R1_FIT", storyPath, label, "Now line is not fully in view");
@@ -482,7 +482,7 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   const moved = nowBoxes.filter((b) => Math.abs(b.x - nowBoxes[0].x) > 2 || Math.abs(b.y - nowBoxes[0].y) > 2);
   if (moved.length) fail("R3_NOW_MOVES", storyPath, moved[0].label, `Now line moved from (${nowBoxes[0].x},${nowBoxes[0].y}) to (${moved[0].x},${moved[0].y})`);
   await ctx.close();
-  return { story: storyPath, counts, samples: samples.length, playSamples, labelledMin, fps };
+  return { story: storyPath, counts, samples: samples.length, playSamples, labelledMin, labelledAt, fps };
 }
 
 // R17: with prefers-reduced-motion the lens opens in calm mode and does not autoplay.

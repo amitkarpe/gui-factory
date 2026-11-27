@@ -256,7 +256,7 @@ async function start() {
   let lastKey = "";
   function drawDom(t) {
     const st = stateAt(story, t), c = M.at(t), b = c.beat, rs = c.rs, si = st.stageIndex, stage = story.stages[si];
-    const key = st.beatId + "|" + st.stage;
+    const key = st.beatId + "|" + st.stage + "|" + st.now; // the caption changes inside a beat: the cause in a climax anticipation
     if (key !== lastKey) {
       $("now").textContent = st.now; $("now").classList.toggle("long", st.now.length > 100);
       $("beattitle").textContent = st.beat ? st.beat.title : "";
