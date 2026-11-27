@@ -2,6 +2,7 @@
 import { lane, bez, type Layout, type P, WALL_R, RING_R } from "./layout";
 // @ts-ignore: plain JS block
 import { holdSeconds } from "../../../blocks/story/index.mjs";
+import { swapLayout } from "./moment";
 
 export const SELF = new Set(["start", "think", "plan", "prepare", "stop", "review", "judge", "record", "done"]);
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -46,7 +47,8 @@ export interface Scene {
   proven: boolean; clean: number; entrance: number;
 }
 
-export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: boolean; fix: boolean; pt?: number }): Scene {
+export function scene(S: any, L0: Layout, T: Timing[], t: number, o: { calm: boolean; fix: boolean; pt?: number }): Scene {
+  const L = swapLayout(S, L0, t, o.calm, o.fix); // requests, ripples and the live lane follow a part that traded slots
   const beats: any[] = S.beats;
   let idx = -1; beats.forEach((b, i) => { if (b.t <= t) idx = i; });
   const beat = idx >= 0 ? beats[idx] : null;

@@ -17,20 +17,20 @@
   // the release swap on the ring (an ok climax): the part found at fault goes out, the part that comes back goes in
   const swap = $derived(fix ? null : swapAt(S, L, t, calm));
   const fogQ = (seen: boolean) => (quiet && !seen ? "opacity:0.2;" : "");
-  const pul = $derived(calm ? [] : pulses(S, L, t));
+  const pul = $derived(calm ? [] : pulses(S, L, t, fix));
   // colour isolation: everything outside the focus drains to grey (not a wash of red)
   const grey = (inFocus: boolean, f = 1) => (mo && !inFocus && mo.iso > 0 ? `filter:grayscale(${(mo.iso * f).toFixed(3)}) opacity(${(1 - 0.48 * mo.iso * f).toFixed(3)});` : "");
   const toneVar = $derived(mo ? (mo.tone === "ok" ? "var(--ok)" : mo.tone === "found" ? "var(--scope)" : "var(--proof)") : "var(--proof)");
   const words = (x: string, n: number) => { const w = (x || "").split(/\s+/).filter(Boolean); return w.length > n ? w.slice(0, n).join(" ") + "…" : w.join(" "); };
-  // at most 8 words on the stage during the climax: the title takes up to 3, then the effect, the actor, the target, the core, the rest of the path
-  const wc = (x: string) => x.split(/\s+/).filter(Boolean).length;
+  // at most 8 words on the stage during the climax: the title takes up to 3, then the whole effect (up to 5), the actor, the target, the core, the rest of the path
+  const wc = (x: string) => x.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   const show = $derived.by(() => {
     if (!quiet || !mo) return null;
     let room = 8 - (mo.titleO > 0.01 && mo.title ? Math.min(3, wc(mo.title)) : 0);
     const out = new Set<string>();
     const add = (key: string, text: string) => { const n = wc(text); if (n && n <= room) { room -= n; out.add(key); } };
     const parts = [...mo.parts];
-    if (mo.effect) add("effect", words(mo.effect.text, 3));
+    if (mo.effect) add("effect", words(mo.effect.text, 5));
     for (const tid of mo.tokens) add("t:" + tid, L.tokens[tid]?.name || "");
     if (parts.length) add("p:" + parts[0], L.parts[parts[0]]?.name || "");
     if (mo.core) add("focus", focusName);
@@ -42,7 +42,7 @@
   const effLab = $derived.by(() => {
     if (!mo?.effect) return null;
     const at = mo.actorTok ? L.tokens[mo.actorTok] : null, ex = Math.max(60, Math.min(L.W - 60, mo.effect.x));
-    let y = at && Math.abs(ex - at.x) < 100 && mo.effect.y > at.y - 80 ? Math.min(mo.effect.y - 22, at.y - 66) : mo.effect.y - 22;
+    let y = at && Math.abs(ex - at.x) < 100 && mo.effect.y > at.y - 80 ? Math.min(mo.effect.y - 32, at.y - 66) : mo.effect.y - 32;
     // never on the core's own disc (it is a control): a label that would touch it rides just above it
     const R = L.focus.r + 14;
     if (Math.abs(ex - L.focus.x) < R + 80 && Math.abs(y - 5 - L.focus.y) < R + 12) y = L.focus.y - R - 18;
@@ -446,7 +446,7 @@
       <circle class="glow-dot" cx={mo.effect.x} cy={mo.effect.y} r="26" style="fill:var(--tone);opacity:0.35" />
       <circle class="mtok effect" cx={mo.effect.x} cy={mo.effect.y} r="11" />
       {#if lab("effect")}
-        <text class="effect-label" x={effLab!.x} y={effLab!.y} text-anchor="middle" data-label>{words(mo.effect.text, 3)}</text>
+        <text class="effect-label" x={effLab!.x} y={effLab!.y} text-anchor="middle" data-label>{words(mo.effect.text, 5)}</text>
       {/if}
     {/if}
   {/if}

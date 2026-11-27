@@ -113,6 +113,14 @@ export function partPos(L: Layout, sw: Swap | null, id: string) {
   return { x, y, lx: x + mix(p.lx - p.x, o.lx - o.x, e), ly: y + mix(p.ly - p.y, o.ly - o.y, e), anchor: e < 0.5 ? p.anchor : o.anchor, k: e };
 }
 
+/** the layout as it stands at t: during and after a release swap the two parts have traded slots, so every request, pulse and lane
+ *  that ends on one of them follows the part, never the empty old slot */
+export function swapLayout(S: any, L: Layout, t: number, calm: boolean, fix: boolean): Layout {
+  const sw = fix ? null : swapAt(S, L, t, calm);
+  if (!sw || sw.s <= 0) return L;
+  return { ...L, pos: (id: string): P => { if (id === sw.out || id === sw.into) { const q = partPos(L, sw, id); return [q.x, q.y]; } return L.pos(id); } };
+}
+
 /** the moment at story time t, or null */
 export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): MomentDraw | null {
   const m = momentAt(S, t);
@@ -218,7 +226,8 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
 }
 
 /** the real request pulses (kit: pulsesAt): a small dot along the link, with p 0..1 */
-export function pulses(S: any, L: Layout, t: number) {
+export function pulses(S: any, L0: Layout, t: number, fix = false) {
+  const L = swapLayout(S, L0, t, false, fix);
   return (pulsesAt(S, t) as any[]).map((e) => {
     const a = L.pos(e.from), b = L.pos(e.place && L.parts[e.place] ? e.place : e.to);
     const pos = mixP(a, b, sm(e.p));

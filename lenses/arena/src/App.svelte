@@ -60,6 +60,9 @@
     return { x: Math.max(160, Math.min(cw - 160, X)), y: Math.max(84, Y) };
   });
   const words = (x: string, n: number) => { const w = (x || "").split(/\s+/).filter(Boolean); return w.length > n ? w.slice(0, n).join(" ") : w.join(" "); };
+  // the full header folds to the thin bar while the title shows, so it never covers the title (also when paused or on hover)
+  const titleOn = $derived(!!mo && mo.titleO > 0.01 && !!mo.title);
+  const hudOpen = $derived(!folded && !titleOn);
   const toneCss = $derived(mo ? (mo.tone === "ok" ? "var(--ok)" : mo.tone === "found" ? "var(--scope)" : "var(--proof)") : "var(--proof)");
   const flash = $derived(!mo || calm ? 0 : mo.flash);
   const progress = $derived(S ? Math.max(0, Math.min(1, t / (S.duration || 1))) : 0);
@@ -160,9 +163,9 @@
         {/if}
 
         <!-- the thin top bar: the phase and the counters while the story plays; the full header when paused or on hover / focus -->
-        <header class="hud" class:open={!folded}>
+        <header class="hud" class:open={hudOpen}>
           <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /></svg>
-          {#if !folded}<span class="hname">Live Arena · {S.title}</span>{/if}
+          {#if hudOpen}<span class="hname">Live Arena · {S.title}</span>{/if}
           <ol class="phases" aria-label="Phases">
             {#each S.stages as s, i (s.id)}
               <li class:done={i < stageI} class:cur={i === stageI} aria-current={i === stageI ? "step" : undefined}>
