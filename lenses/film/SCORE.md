@@ -1,7 +1,7 @@
 # SCORE: Film lens (self-score, 27 Nov 2026 SGT)
 
 The builder's own score on the 11-line COMPARE rubric. Not truth: the validator and the blind critic decide.
-Gate: lane 0 `tools/gate.mjs` passes on `dist/` for demo-1, the renamed and time-shifted demo-1, the Ops story and the three gate fixtures (0 console errors, 0 requests leaving the origin). Axe and the cold-newcomer test were not run by me.
+Gate: the full lane 0 `tools/gate.mjs` (PR #18) passes on `dist/` in headed Chrome for demo-1, the renamed and time-shifted demo-1 and the Ops story (0 console errors, 0 requests leaving the origin, axe-core clean, median 60 fps). The cold-newcomer test was not run by me.
 
 | # | Line | Old self | Now | Why |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Gate: lane 0 `tools/gate.mjs` passes on `dist/` for demo-1, the renamed and time
 | 5 | Intern clarity | 3 | 3 | Plain Now line, act cards, a giant proof title, end card with real numbers. No cold-newcomer test, so this is a guess, the same as the old 3. |
 | 6 | Delight | 4 | 4 (owner's call) | New proof shot: letterbox, dolly-zoom, red path, stamp in 1.6 s, then still. Plus the fix replay with a shield at the gate. |
 | 7 | Craft | 3 | 4 | Light designed first, dark one click; solid cards, no glow behind text. Ghost shells around the tower are still a little busy, and dense places can drop labels. |
-| 8 | Calm mode and keyboard | 4 | 4 | Calm: no autoplay, cuts instead of moves, every card and number still shows. Tab reaches every control; Space, arrows, Home/End, 1 to 4, Esc. Axe not run here, so no rise from the old 4. |
+| 8 | Calm mode and keyboard | 4 | 4 | Calm: no autoplay, cuts instead of moves, every card and number still shows. Tab reaches every control (walk checked); Space, arrows, Home/End, 1 to 4, Esc. Axe-core in the gate is clean, but no screen-reader test, so no rise from the old 4. |
 | 9 | Performance | 1 | 4 | 60 fps in headed Chrome with the GPU at 1440x900 (old: 1 to 4 fps). Bundle is 630 kB (162 kB gzip), not small. |
 | 10 | Reuse (Lego) | 3 | 3 | Story, clock, transport and `__lens` come from the shared blocks. `world.js` takes any story's model and a canvas, but `main.js` is tied to this page. Same level as the old lens. |
 | 11 | Learner choice | 4 | 5 | Film or Explore camera, 4 depths, speed 1x to 8x and Step, light or dark, calm, and the what-if fix replay. |

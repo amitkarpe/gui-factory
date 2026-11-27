@@ -31,7 +31,7 @@ npm run build          # dist/ and THIRD-PARTY-NOTICES
 Serve the repo root with any static server and open `/lenses/film/dist/index.html`.
 Pick a story with `?story=/stories/<id>.story.js` (default `/stories/demo-1.story.js`). The story is never copied into `dist/`.
 
-Until `blocks/` is on `main` (PRs #11 and #12), build with `BLOCKS_DIR=<checkout with blocks/> npm run build`.
+This branch carries `blocks/` from lane 0's contract branch (PR #11) until that PR merges. `BLOCKS_DIR=<checkout with blocks/>` points the build at another checkout if needed.
 
 Debug parameters (for shots only): `t`, `depth`, `theme=dark`, `fix=1`, `paused=1`, `calm=1`.
 
@@ -73,9 +73,11 @@ Click a scene label or the "Go deeper" bar; Esc goes back to depth 1 at the same
 
 ## Proof (27 Nov 2026, SGT)
 
-- Lane 0 `tools/gate.mjs` on `dist/`: PASS for demo-1, the renamed and time-shifted demo-1, the Ops story, and the three gate fixtures. 0 console errors, 0 requests leaving the origin.
-- Headed Chrome with GPU, 1440x900, playing at 2x: 60 fps.
-- Opens light with the OS set to dark.
+- The full lane 0 gate (`tools/gate.mjs` from PR #18, head c610b48, with `blocks/` from contract head da4a3a3), headed Chrome, on `dist/`: **PASS**, 0 fails, for demo-1, the renamed and time-shifted demo-1 and the Ops story. That covers 0 console errors, 0 requests leaving the origin, axe-core (no serious or critical issue), label overlap, Now and phase equal to `stateAt(t)`, and light on a dark OS.
+- The contract gate on this branch (`tools/gate.mjs` skeleton at da4a3a3): PASS for the same 3 stories.
+- Frame rate in the gate's 8x tour, headed Chrome with GPU, 1440x900: median 60 fps.
+- A Tab walk reaches every visible control (27 of 27 at depth 1, 48 of 48 with the drawer open, demo-1).
+- Labels are DOM buttons marked `data-wow="label"`, so the gate measures their real boxes; `__lens.labels()` is `[]` (no text is drawn inside the canvas).
 
 ## Honest limits
 
