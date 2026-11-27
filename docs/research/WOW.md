@@ -27,7 +27,7 @@ R19 Per screen at most 2 font families and 5 text sizes; 4 or 8px spacing steps;
     headline or finding. A human judges colour, alignment and polish.
 
 PACE AND MOTION
-R5  Default is step or 1x. Hold each beat's text >= max(2 s, characters/17), or wait.
+R5  Default is step or 1x. Hold each beat's text >= max(1 s, characters/25), or wait.
 R6  Space pauses everything. A scrubber reaches every beat; replay works.
 R7  Every motion shows a story event or answers a user action (also panels, theme). No decoration. Still
     after the end until the viewer acts.
