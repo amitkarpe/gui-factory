@@ -77,7 +77,7 @@ export function totals(story) {
   };
 }
 
-// The minimum hold per beat in seconds at 1x: max(2 s, characters / 17) of the Now text (R5).
+// The minimum hold per beat in seconds at 1x: max(1 s, characters / 25) of the Now text (R5).
 export function holdSeconds(story, beat) {
-  return Math.max(2, nowText(story, beat).length / 17);
+  return Math.max(1, nowText(story, beat).length / 25);
 }
