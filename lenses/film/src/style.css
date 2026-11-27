@@ -93,6 +93,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .lbl.active { border-color: var(--amber); box-shadow: 0 0 0 2px var(--amber); }
 .lbl.sel { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal); }
 .lbl.dim { opacity: .55; }
+.lbl.mdim { opacity: .2; }
 
 /* cards on the stage: always solid, never over a bright glow */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }

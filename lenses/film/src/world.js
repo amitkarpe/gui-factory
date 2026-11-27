@@ -432,7 +432,7 @@ export function createWorld(model, canvas, bloomCanvas) {
       }
       // the wall that held: the network around the target glows green in the aftermath, with a bright frame
       const wb = r.wall && L.get(r.wall);
-      if (wb && ph === "aftermath") {
+      if (wb && ph === "aftermath" && story.impact && story.impact.limit) { // only a story that says where the cause stopped (impact.limit) gets the wall
         const wk = calm ? 1 : clamp01(p / 0.25) * k;
         wallMesh.position.set(wb.x, wb.y + wb.h / 2, wb.z); wallMesh.scale.set(wb.w, wb.h, wb.d); wallMesh.material.color.set(pal.fix);
         wallMesh.material.opacity = (themeName === "light" ? 0.34 : 0.3) * wk; wallMesh.visible = true;

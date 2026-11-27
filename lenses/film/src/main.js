@@ -138,6 +138,7 @@ async function start() {
   const hit = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
   function placeLabels(t) {
     const b = M.at(t).beat, d = view.depth;
+    const mo = world.moment, mdim = !!mo && !player.playing && d === 1 && !view.fixOn;
     const quiet = !!world.moment && player.playing && d === 1; // the moment owns the stage while it plays: no labels
     const want = world.anchors().filter((a) => {
       if (quiet || a.hidden || a.at.z >= 1) return false;
@@ -179,6 +180,7 @@ async function start() {
       L.node.classList.toggle("active", a.id === b.place);
       L.node.classList.toggle("sel", a.id === view.selected && a.id !== b.place);
       L.node.classList.toggle("dim", d >= 3 && a.kind === "node" && a.id !== M.focusNode && a.id !== view.selected);
+      L.node.classList.toggle("mdim", mdim && !mo.focus.includes(a.id)); // during a moment (paused or stepped), labels that are not part of it fade to 20%
       const ex = Math.max(ok.x, Math.min(x, ok.x + w)), ey = Math.max(ok.y, Math.min(y, ok.y + h));
       if (Math.hypot(ex - x, ey - y) > 10 && a.kind !== "area" && a.kind !== "network" && a.kind !== "outside") lines += '<line x1="' + x.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '"/>';    }
     for (const [id, L] of labelEls) if (!used.has(id)) L.node.hidden = true;
