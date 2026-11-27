@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import Arena from "./Arena.svelte";
   import Panel from "./Panel.svelte";
-  import { layout } from "./layout";
+  import { layout, H } from "./layout";
   import { scene, timings } from "./scene";
   // The shared blocks (bundled at build): the strict story loader, stateAt, and the one player clock.
   // @ts-ignore
@@ -17,24 +17,34 @@
   let S: any = $state(null), err = $state(""), t = $state(0), playing = $state(false), speed = $state(1);
   let depth = $state(1), sel: string | null = $state(null), fix = $state(false), endClosed = $state(false);
   let calm = $state(prefersCalm()), dark = $state(false), ctrlEl: HTMLElement | undefined = $state();
+  // the X-ray panel starts folded so the ring gets the whole stage; it opens on a click, or when a depth or a part is chosen
+  let panelOpen = $state(false), cw = $state(1440), ch = $state(612);
+  // presentation clock: real seconds, running only while the story plays and calm is off (so a paused screen is still).
+  // All ambient motion and the result counters' count-up read it, never the story clock.
+  let pt = $state(0), cu = $state(0);
   let P: any = null, lens: any = null;
 
-  const L = $derived(S ? layout(S) : null);
+  const mapW = $derived(ch > 0 && cw > 0 ? Math.max(1040, Math.min(1500, Math.round((H * cw) / ch))) : 1040);
+  const L = $derived(S ? layout(S, mapW) : null);
   const T = $derived(S ? timings(S) : []);
   const st = $derived(S ? stateAt(S, t) : null);
-  const sc = $derived(S && L ? scene(S, L, T, t, { calm, fix }) : null);
+  const sc = $derived(S && L ? scene(S, L, T, t, { calm, fix, pt: calm ? 0 : pt }) : null);
   const stage = $derived(S && st ? S.stages.find((s: any) => s.id === st.stage) : null);
   const stageI = $derived(S && stage ? S.stages.indexOf(stage) : 0);
   const beat = $derived(S && st && st.index >= 0 ? S.beats[st.index] : null);
   const fBeat = $derived(S ? S.beats.find((b: any) => b.finding === true) || null : null);
   const dBeat = $derived(S ? S.beats.find((b: any) => b.type === "done") || null : null);
   const fGap = $derived.by(() => { if (!S || !fBeat) return 0; const i = S.beats.indexOf(fBeat); return (i + 1 < S.beats.length ? S.beats[i + 1].t : S.duration) - fBeat.t; });
+  // the finding card springs in with the strike (a function of story time, so it is still when paused)
+  const fu = $derived(fBeat && sc?.strike ? sc.strike.u : 1);
+  const pop = $derived(calm ? 1 : fu >= 1 ? 1 : 0.72 + 0.4 * (1 - Math.pow(1 - Math.min(1, fu / 0.35), 3)) - 0.12 * Math.min(1, Math.max(0, (fu - 0.35) / 0.3)));
   const fState = $derived(!fBeat || t < fBeat.t ? "none" : t < fBeat.t + fGap ? "big" : "dock");
   const tot = $derived(S ? totals(S) : null);
-  const endAt = $derived(dBeat ? dBeat.t : S && S.outcome ? S.duration : Infinity);
+  const endAt = $derived(dBeat ? dBeat.t : S && S.outcome ? S.duration : Infinity); // no done beat: the result opens at the duration
   const ended = $derived(!!S && t >= endAt && !endClosed);
   const totalFindings = $derived(tot ? tot.findings : 0);
-  const count = (n: number) => (calm || !isFinite(endAt) ? n : Math.round(n * Math.min(1, Math.max(0, (t - endAt) / 1))));
+  // the result's numbers count up on the presentation clock, so a paused seek to the end still shows the real counts
+  const count = (n: number) => (calm ? n : Math.round(n * cu));
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const actorName = (id: string) => S?.actors[id]?.name || id;
   const sev = $derived(fBeat?.severity || S?.subject?.severity || "");
@@ -56,11 +66,27 @@
     try { localStorage.setItem("arena-theme", d ? "dark" : "light"); } catch {}
   }
   function seek(x: number) { P?.seek(x); endClosed = false; }
+  $effect(() => {
+    if (!playing || calm) return;
+    let raf = 0, last = 0;
+    const f = (ts: number) => { if (last) pt += Math.min(0.1, (ts - last) / 1000); last = ts; raf = requestAnimationFrame(f); };
+    raf = requestAnimationFrame(f);
+    return () => cancelAnimationFrame(raf);
+  });
+  $effect(() => {
+    if (!ended) { cu = 0; return; }
+    if (calm) { cu = 1; return; }
+    cu = 0;
+    let raf = 0, t0 = 0;
+    const f = (ts: number) => { if (!t0) t0 = ts; cu = Math.min(1, (ts - t0) / 700); if (cu < 1) raf = requestAnimationFrame(f); };
+    raf = requestAnimationFrame(f);
+    return () => cancelAnimationFrame(raf);
+  });
   let mounted = false;
   $effect(() => { if (ctrlEl && S && P && !mounted) { mounted = true; mountControls(ctrlEl, P); } });
   function toggle() { P?.toggle(); }
   function setSpeed(x: number) { speed = x; P?.setSpeed(x); }
-  function setDepth(n: number) { if (lens) lens.setDepth(n); else depth = n; }
+  function setDepth(n: number) { if (lens) lens.setDepth(n); else depth = n; if (n > 1) panelOpen = true; }
   function setCalm(on: boolean) { if (lens) lens.setCalm(on); else calm = on; }
 
   onMount(() => {
@@ -71,12 +97,12 @@
       S = story;
       P = createPlayer(story, { speed: 1 });
       P.on("tick", (x: number) => (t = x)).on("play", () => (playing = true)).on("pause", () => (playing = false)).on("speed", (x: number) => (speed = x));
-      lens = (exposeLens as any)(P, { onDepth: (n: number) => (depth = n), onCalm: (on: boolean) => (calm = on), calm, labels: labelBoxes });
+      lens = (exposeLens as any)(P, { onDepth: (n: number) => { depth = n; if (n > 1) panelOpen = true; }, onCalm: (on: boolean) => (calm = on), calm, labels: labelBoxes });
       t = P.t;
       if (!calm) P.play();
     }).catch((e: any) => (err = String(e.message || e)));
     // the shared controls own Space, arrows, Home and End; Esc goes back to depth 1 at the same moment
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setDepth(1); sel = null; } };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setDepth(1); sel = null; panelOpen = false; } };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   });
@@ -116,16 +142,17 @@
       </div>
     </section>
 
-    <section class="stage">
-      <div class="arena-wrap" data-wow="stage">
+    <section class="stage" class:open={panelOpen}>
+      <div class="arena-wrap" data-wow="stage" bind:clientWidth={cw} bind:clientHeight={ch}>
         {#if S.lesson?.fix}
           <button class="fix" class:on={fix} aria-pressed={fix} onclick={() => (fix = !fix)} data-wow="fix">
             <span class="sw" aria-hidden="true"><span></span></span>What if it was fixed?
           </button>
         {/if}
-        <Arena {S} {L} {sc} {t} {depth} {calm} {fix} {dark} {sel} dimmed={ended && !!dBeat} onselect={(id) => { sel = id; if (depth === 1) depth = 2; }} />
+        <Arena {S} {L} {sc} {t} pt={calm ? 0 : pt} {depth} {calm} {fix} {dark} {sel} dimmed={ended} onselect={(id) => { sel = id; panelOpen = true; if (depth === 1) depth = 2; }} />
         {#if fState !== "none" && fBeat}
-          <div class="finding" class:big={fState === "big"} class:fixed={fix} data-wow={fState === "big" ? "signature" : "finding"} role="status">
+          <div class="finding" class:big={fState === "big"} class:fixed={fix} data-wow={fState === "big" ? "signature" : "finding"} role="status"
+            style={fState === "big" ? `left:${((L.focus.x / L.W) * 100).toFixed(2)}%;--pop:${pop}` : ""}>
             {#if fix}
               <div class="f-kick ok">What if it was fixed{S.lesson.fix.after ? " · " + S.lesson.fix.after : ""}</div>
               <div class="f-title">Stopped at {gateName}</div>
@@ -137,11 +164,11 @@
             {/if}
           </div>
         {/if}
-        {#if ended && dBeat}
+        {#if ended}
           <div class="endcard" role="dialog" aria-label="Result" data-wow="end">
             <button class="x" aria-label="Close the result" onclick={() => (endClosed = true)}>×</button>
             <div class="e-kick">Result</div>
-            <h2>{S.outcome?.headline || dBeat.title}</h2>
+            <h2>{S.outcome?.headline || dBeat?.title || "Run finished"}</h2>
             <div class="nums">
               <div><b>{count(st.requests)}</b><span>requests</span></div>
               {#if totalFindings}<div class="hot"><b>{count(st.findings)}</b><span>{st.findings === 1 ? "finding" : "findings"}</span></div>{/if}
@@ -156,8 +183,12 @@
           </div>
         {/if}
       </div>
-      <Panel {S} {L} {t} idx={st.index} {depth} {sel} seen={sc.seen} touches={sc.touches} proven={sc.proven && !fix}
-        onseek={seek} ondepth={setDepth} onfollow={() => (sel = null)} />
+      {#if panelOpen}
+        <Panel {S} {L} {t} idx={st.index} {depth} {sel} seen={sc.seen} touches={sc.touches} proven={sc.proven && !fix}
+          onseek={seek} ondepth={setDepth} onfollow={() => (sel = null)} onclose={() => (panelOpen = false)} />
+      {:else}
+        <button class="rail" onclick={() => (panelOpen = true)} aria-expanded="false" aria-label="Open the X-ray panel" data-wow="xray-open"><span>X-ray</span><b aria-hidden="true">‹</b></button>
+      {/if}
     </section>
 
     <footer class="controls" bind:this={ctrlEl}></footer>
@@ -168,9 +199,9 @@
 
 <style>
   .app { height: 100vh; display: grid; grid-template-rows: 64px auto 1fr 76px; background: var(--paper); color: var(--ink); overflow: hidden; }
-  .top { display: flex; align-items: center; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .top { display: flex; align-items: center; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface); box-shadow: 0 2px 14px var(--shadow); position: relative; z-index: 3; }
   .brand { display: flex; gap: 12px; align-items: center; min-width: 0; flex: 1; }
-  .logo { width: 30px; height: 30px; fill: none; stroke: var(--accent); stroke-width: 2.5; flex: none; }
+  .logo { width: 30px; height: 30px; fill: none; stroke: var(--accent); stroke-width: 2.5; flex: none; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent)); }
   .name { font-weight: 800; font-size: 17px; letter-spacing: -0.01em; }
   .title { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .counters { display: flex; gap: 22px; }
@@ -186,18 +217,23 @@
   .chip { font: 600 13px var(--font); padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; min-height: 32px; }
   .chip[aria-pressed="true"] { background: var(--chip); }
 
-  .nowbar { padding: 14px 24px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .nowbar { padding: 14px 24px 16px; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: 0 6px 18px var(--shadow); position: relative; z-index: 2; }
   .phases { display: flex; gap: 6px; list-style: none; margin: 0 0 10px; padding: 0; flex-wrap: wrap; }
   .phases li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); padding: 5px 12px 5px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); }
   .phases .pn { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--chip); font-size: 12px; font-weight: 800; color: var(--ink); }
   .phases li.done { color: var(--ink); }
-  .phases li.cur { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .phases li.cur { background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 45%, transparent); }
   .phases li.cur .pn { background: rgba(255, 255, 255, 0.25); color: var(--on-accent); }
   .nowline { display: flex; align-items: baseline; gap: 14px; min-height: 76px; }
   .who { flex: none; width: 168px; box-sizing: border-box; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--c) 18%, var(--surface)); color: var(--ink); border: 1.5px solid color-mix(in srgb, var(--c) 70%, var(--ink)); transform: translateY(-4px); }
   .now { margin: 0; font-size: 28px; line-height: 1.3; font-weight: 650; letter-spacing: -0.012em; max-width: 1220px; }
 
-  .stage { display: grid; grid-template-columns: 1fr 380px; min-height: 0; }
+  .stage { display: grid; grid-template-columns: 1fr 52px; min-height: 0; }
+  .stage.open { grid-template-columns: 1fr 380px; }
+  .rail { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 12px; padding: 18px 0; border: 0; border-left: 1px solid var(--line); background: var(--surface); color: var(--accent-ink); cursor: pointer; font: 800 12px var(--font); letter-spacing: 0.14em; text-transform: uppercase; min-width: 44px; }
+  .rail span { writing-mode: vertical-rl; }
+  .rail b { font-size: 20px; line-height: 1; }
+  .rail:hover { background: var(--accent-soft); }
   .arena-wrap { position: relative; min-height: 0; overflow: hidden; }
   .fix { position: absolute; right: 16px; bottom: 16px; z-index: 3; display: flex; align-items: center; gap: 10px; font: 700 14px var(--font); padding: 8px 14px 8px 10px; border-radius: 999px; border: 1.5px solid var(--ok); background: var(--surface); color: var(--ok-ink); cursor: pointer; box-shadow: 0 2px 10px var(--shadow); min-height: 36px; }
   .fix .sw { width: 34px; height: 20px; border-radius: 999px; background: var(--chip); position: relative; transition: background 160ms ease-out; }
@@ -206,7 +242,7 @@
   .fix.on .sw span { transform: translateX(14px); }
 
   .finding { position: absolute; z-index: 2; left: 16px; top: 14px; background: var(--surface); border: 2px solid var(--proof); border-radius: 14px; padding: 8px 14px; box-shadow: 0 6px 20px var(--shadow); transition: left 220ms ease-out, top 220ms ease-out, transform 220ms ease-out; max-width: 300px; }
-  .finding.big { left: 39%; transform: translateX(-50%); top: 18px; padding: 12px 24px 14px; width: max-content; max-width: 470px; text-align: center; border-width: 3px; }
+  .finding.big { transition: none; left: 39%; transform: translateX(-50%) scale(var(--pop, 1)); transform-origin: 50% 0; top: 8px; box-shadow: 0 10px 40px color-mix(in srgb, var(--proof) 40%, transparent), 0 6px 20px var(--shadow); padding: 12px 24px 14px; width: max-content; max-width: 470px; text-align: center; border-width: 3px; }
   .finding.fixed { border-color: var(--ok); }
   .f-kick { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--proof-ink); }
   .f-kick.ok { color: var(--ok-ink); }
@@ -216,7 +252,7 @@
   .f-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
   .big .f-sub { font-size: 16px; margin-top: 4px; }
 
-  .endcard { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; background: var(--surface); border-radius: 20px; padding: 24px 28px; box-shadow: 0 20px 60px var(--shadow-strong); border: 1px solid var(--line); }
+  .endcard { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; background: var(--surface); border-radius: 20px; padding: 24px 28px; box-shadow: 0 20px 60px var(--shadow-strong), 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 60px color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--line); }
   .endcard .x { position: absolute; right: 12px; top: 10px; width: 36px; height: 36px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; border-radius: 8px; }
   .e-kick { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-ink); }
   .endcard h2 { font-size: 26px; margin: 4px 0 16px; line-height: 1.2; }
