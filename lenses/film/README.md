@@ -52,7 +52,7 @@ Debug parameters (for shots only): `t`, `depth`, `theme=dark`, `fix=1`, `paused=
 | What | How |
 |---|---|
 | No frozen start | The crane move, the set build, the target "power-up" and the wires draw-in run for the whole first beat; every beat has a slow push-in and the acting actor sends a slow pulse. All are functions of the film clock, so a pause or a scrub freezes them exactly. |
-| Atmosphere (light default) | Warm and cool light on the backdrop, a vignette, coloured haze under each place, a halo and beam on the target tower; dark is richer (additive glow). |
+| Atmosphere (light default) | Warm and cool light on the backdrop, a vignette, a halo and beam on the target tower. Light mode has real shadows (a sun that casts, a floor that catches them) and far fog, so boxes stand out and the first 10 s is not pale; every label is 12 to 14 px on a solid chip, 5:1 contrast or better (dimmed ones too). Dark is richer (additive glow). |
 | Own shapes | Each place has its own silhouette (box, drum, hex, tapered tower) and the colour of its actor. |
 | Readable trails | Thicker ribbon plus a comet of beads behind each packet. |
 | The proof | See "The moment (goal 4)" below. |
@@ -81,12 +81,16 @@ Drawn only from `momentAt(story, t)` and `pulsesAt(story, t)` (`blocks/story/mom
 
 | Beat | What you see |
 |---|---|
-| Anticipation | Colour isolation: every material outside `focus` drains to its own grey (same brightness, so no flash), the sky desaturates (`--iso` on `#sky`), the path glows in the moment colour (red if the beat is a finding, a failure or has a severity; green if it is good). Slow push-in. The cause token travels the real `path`. |
+| Anticipation | Colour isolation: every material outside `focus` drains to its own grey (same brightness, so no flash), the sky desaturates (`--iso` on `#sky`), the path stays neutral (no red and no green before the impact; `phase !== "anticipation"` until the kit's `hot` flag lands). Slow push-in. The cause token travels the real `path`. |
 | Impact | The freeze frame: one flash (`#flash`, driven by `freezeP`), the target turns hot, a small punch-in. |
 | Reveal | The `effect` travels from the target back to the actor. The title (at most 3 words) sits ON the scene, with the effect (at most 5 words) under it. Light mode: dark text on a frosted white glow with a soft glow in the moment colour; dark mode: light text on a dark glow. Paused or stepped to the impact, the title shows already. |
-| Aftermath | Pull-out. The wall (the network that holds the target) glows, the blast radius shows dashed, and the `aftermath` line says it in plain words. The wall glows green with a bright frame and the words "Stops here" (a bug moment only); the blast radius is a dashed ring on the ground, inside the wall. The sentence goes on the stage in short lines (8 words at most each, cut at a comma) and stays 2.5 s after the aftermath, so it can be read to the end. |
+| Aftermath | Pull-out. The wall (the network that holds the target) glows, the blast radius shows dashed, and the `aftermath` line says it in plain words. The wall glows green with a bright frame and the words "Stops here" (a bug moment only); the blast radius is a dashed ring on the ground, inside the wall. The camera reaches the whole set (the wall in view) about 0.9 s in and holds it through the aftermath and 1.6 s more (the "tail"), then eases away over 3 s to the next beat's shot; there is no cut back to the first view (calm: a cut after the hold). The full sentence sits in the caption strip above the dock for the whole tail, not on the stage. Colour changes (path, hot box, wall) are the moment's colour from the impact on. |
 | Found moment | Impact and reveal only, short zoom, no slow-mo. |
 | Quiet stretch | Each `pulsesAt` event is a small pulse along its link, the request counter ticks, and after 3 s with no pulse the camera drifts to the next actor to speak. Real events only. |
+
+**Fleet** (a story whose climax says "four of ten"): the ten servers stand as a row of small towers in front of the target tower; the four turn red at the impact, the camera pushes in on one red tower, and they turn green one by one at the rescue (the last good `found` moment after the climax). The numbers come only from the story's own words (`model.fleet`).
+
+The TARGET card names the story's focus actor and its role (not an id like a CVE number).
 
 The caption keeps the exact `stateAt(t).now` text: the cause before the climax beat, then the effect. The beat title is hidden from the eyebrow during the moment, so the title is not said twice. Calm and reduced motion: no flash, no zoom, no drift (a cut); colour isolation stays.
 
