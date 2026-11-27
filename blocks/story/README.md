@@ -23,5 +23,5 @@ endEl.textContent = totals(story).requests + " requests";   // one rule for ever
 - Draw from `stateAt(t)` only, never from event history, so a seek and natural play look the same.
 - The current stage comes from `stage.t`. Before the first beat, `now` is the story `goal`.
 - `finding` is `null` and `totals().hasDone` is `false` when the story has none: hide that panel.
-- `holdSeconds(story, beat)` = `max(2, characters / 17)` of the Now text (R3 R5). The player uses it.
+- `holdSeconds(story, beat)` = `max(1, characters / 25)` of the Now text (R3 R5). The player uses it.
 - **Beats that share a `t`:** the later beat wins. The earlier one is never on screen, gets no `beat` event and is skipped by previous/next. Give every beat its own `t` (the format allows a shared `t`; no current story has one).
