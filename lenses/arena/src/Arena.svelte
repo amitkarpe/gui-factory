@@ -417,7 +417,12 @@
     {#if mo.effect}
       <circle class="glow-dot" cx={mo.effect.x} cy={mo.effect.y} r="26" style="fill:var(--tone);opacity:0.35" />
       <circle class="mtok effect" cx={mo.effect.x} cy={mo.effect.y} r="11" />
-      {#if lab("effect")}<text class="effect-label" x={Math.max(60, Math.min(L.W - 60, mo.effect.x))} y={mo.effect.y - 22} text-anchor="middle" data-label>{words(mo.effect.text, 3)}</text>{/if}
+      {#if lab("effect")}
+        {@const at = mo.actorTok ? L.tokens[mo.actorTok] : null}
+        {@const ex = Math.max(60, Math.min(L.W - 60, mo.effect.x))}
+        <!-- near the actor's token the label rides above its box, so it never sits on the token -->
+        <text class="effect-label" x={ex} y={at && Math.abs(ex - at.x) < 100 && mo.effect.y > at.y - 80 ? Math.min(mo.effect.y - 22, at.y - 66) : mo.effect.y - 22} text-anchor="middle" data-label>{words(mo.effect.text, 3)}</text>
+      {/if}
     {/if}
   {/if}
 
