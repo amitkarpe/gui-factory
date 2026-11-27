@@ -102,7 +102,7 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   // (.35 to .65), the token drops through them and runs on its parts (.5 to 1). Calm: the same steps as cuts.
   let d = m.phase === "anticipation" ? smooth((p - 0.18) / 0.37) : m.phase === "impact" ? 1 : m.phase === "reveal" ? 1 - smooth((p - 0.32) / 0.25) : 0;
   let open = m.phase === "anticipation" ? smooth((p - 0.35) / 0.3) : m.phase === "impact" ? 1 : m.phase === "reveal" ? 1 - smooth((p - 0.3) / 0.2) : 0;
-  if (o.calm) { d = d >= 0.5 ? 1 : 0; open = open >= 0.5 ? 1 : 0; }
+  if (o.calm) { d = d >= 0.5 ? 1 : 0; open = open >= 0.5 ? 1 : 0; if (m.phase === "reveal") d = open; } // one cut out, never the empty inside view between two cuts
   f.d = d; f.open = open; f.orbit = motion ? open : 0;
   // The cause goes out in the anticipation; the effect comes back in the reveal.
   const c = m.phase === "anticipation" ? p : m.phase === "impact" ? 1 : -1;
