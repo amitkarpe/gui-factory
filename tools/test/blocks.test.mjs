@@ -54,10 +54,14 @@ test("requests sum beat.count (default 1), per docs/STORY-FORMAT.md", () => {
   assert.equal(totals(demo).requests, 4, "no count field: each request beat counts 1");
 });
 
-test("holdSeconds = max(1, chars/25)", () => {
-  assert.equal(holdSeconds(demo, { plain: "short" }), 1);
-  assert.equal(holdSeconds(demo, { plain: "x".repeat(25) }), 1, "at the floor");
-  assert.equal(holdSeconds(demo, { plain: "x".repeat(125) }), 5);
+test("holdSeconds: first stage max(0.5, chars/50), later stages max(1, chars/25)", () => {
+  const later = demo.stages[1].t, first = { t: 0 }, other = { t: later };
+  assert.equal(holdSeconds(demo, { ...first, plain: "short" }), 0.5);
+  assert.equal(holdSeconds(demo, { ...first, plain: "x".repeat(25) }), 0.5, "at the first-stage floor");
+  assert.equal(holdSeconds(demo, { ...first, plain: "x".repeat(100) }), 2);
+  assert.equal(holdSeconds(demo, { ...other, plain: "short" }), 1);
+  assert.equal(holdSeconds(demo, { ...other, plain: "x".repeat(25) }), 1, "at the floor");
+  assert.equal(holdSeconds(demo, { ...other, plain: "x".repeat(125) }), 5);
 });
 
 test("player: natural play and seek give the same state", () => {
@@ -199,6 +203,7 @@ test("player: previous beat skips beats that share the current t (story 1.0 allo
 const holdStory = {
   ...demo,
   duration: 1.5,
+  stages: demo.stages.map((s) => ({ ...s, t: 0 })), // every beat in a later stage: the 1 s floor, not the first-stage 0.5 s
   beats: [
     { ...demo.beats[0], id: "h1", t: 0, plain: "Short." },          // 6 chars: hold is the 1 s floor (6/25 = 0.24 s)
     { ...demo.beats[1], id: "h2", t: 0.3, plain: "x".repeat(100) }, // 100 chars: hold 4 s

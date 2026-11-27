@@ -77,7 +77,9 @@ export function totals(story) {
   };
 }
 
-// The minimum hold per beat in seconds at 1x: max(1 s, characters / 25) of the Now text (R5).
+// The minimum hold per beat in seconds at 1x (R5). Beats in the first stage play at 2x so the story
+// moves in the first 5 s: max(0.5 s, characters / 50). Every later beat: max(1 s, characters / 25).
 export function holdSeconds(story, beat) {
-  return Math.max(1, nowText(story, beat).length / 25);
+  const n = nowText(story, beat).length;
+  return stageIndexAt(story, beat && beat.t) === 0 ? Math.max(0.5, n / 50) : Math.max(1, n / 25);
 }
