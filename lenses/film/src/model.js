@@ -43,7 +43,10 @@ export function buildModel(story) {
     const end = i + 1 < beats.length ? beats[i + 1].t : D, gap = Math.max(0, end - b.t);
     return { b, i, gap, real: Math.max(gap, holdSeconds(story, b)) };
   });
+  // before the first beat there is no beat (stateAt says beat: null): a quiet "pre" beat, never a future event
+  const pre = { id: "", type: "pre", pre: true, t: -1, title: story.title, why: story.goal || "", plain: story.goal || "" };
   function at(t) {
+    if (seg.length && t < seg[0].b.t) return { beat: pre, i: -1, p: 0, rs: 0, real: 0, pre: true };
     let s = seg[0];
     for (const g of seg) if (g.b.t <= t) s = g; else break;
     const p = s.gap > 0 ? Math.min(1, Math.max(0, (t - s.b.t) / s.gap)) : 1;
