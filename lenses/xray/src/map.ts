@@ -3,9 +3,10 @@
 import dagre from "@dagrejs/dagre";
 import type { World } from "./model";
 import { clamp01, ease } from "./model";
+import type { MFrame } from "./moment";
 import { s, setText, toggle, wrap, measure, FONT, MONO } from "./dom";
 
-export interface Frame { t: number; bi: number; beat: any; next: any; depth: number; calm: boolean; still: boolean; fix: boolean; sel: string | null; sigAt: number }
+export interface Frame { t: number; bi: number; beat: any; next: any; depth: number; calm: boolean; still: boolean; fix: boolean; sel: string | null; sigAt: number; mx: MFrame; pulses: { from: string; to: string; p: number }[] }
 
 type Box = { x: number; y: number; w: number; h: number };
 const NODE_W = 184, PAD = 12;
@@ -92,7 +93,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
 
   // ---- draw ----
   // Group titles and labels sit above the moving packet, so no line or trail ever runs through their words.
-  const L = { groups: s("g"), ring: s("g"), edges: s("g"), flow: s("g"), nodes: s("g"), beam: s("g"), pulse: s("g"), titles: s("g"), labels: s("g"), tags: s("g") };
+  const L = { groups: s("g"), ring: s("g"), edges: s("g"), flow: s("g"), nodes: s("g"), beam: s("g"), pulse: s("g"), mk: s("g"), titles: s("g"), labels: s("g"), tags: s("g") };
   const defs = s("defs");
   svg.append(defs, ...Object.values(L));
 
@@ -222,7 +223,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     if (wall) {
       defs.append(s("clipPath", { id: "clip-wall" }, s("rect", { x: wall.x, y: wall.y, width: wall.w, height: wall.h, rx: 14 })));
       ringFill = s("circle", { cx: fb.x + fb.w / 2, cy: fb.y + fb.h / 2, r: 0, class: "ring-fill", "clip-path": "url(#clip-wall)" });
-      ring = s("circle", { cx: fb.x + fb.w / 2, cy: fb.y + fb.h / 2, r: 0, class: "ring", "clip-path": "url(#clip-wall)" });
+      ring = s("circle", { cx: fb.x + fb.w / 2, cy: fb.y + fb.h / 2, r: 0, class: "ring" + (world.climax ? " blast" : ""), "clip-path": "url(#clip-wall)" });
       L.ring.append(ringFill, ring);
       const tag = "STOPS HERE";
       const tw = measure(tag, `700 13px ${FONT}`) + tag.length * 0.8 + 22;
@@ -250,6 +251,15 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const ping = s("rect", { class: "ping", rx: 14, visibility: "hidden" });
   const nextLine = s("path", { class: "next-line", d: "", visibility: "hidden" });
   L.pulse.append(nextLine, trail, selfRing, ping, dot);
+  // Moment kit: the cause token, its trail, the effect pill, the ring at the impact and the pulses of the real requests.
+  const mTrail = s("path", { class: "m-trail", d: "", visibility: "hidden" });
+  const mTok = s("g", { class: "m-tok", visibility: "hidden" }, s("circle", { r: 20, class: "m-halo" }), s("circle", { r: 8.5, class: "m-core" }));
+  const effText = world.climax?.moment?.effect ? String(world.climax.moment.effect) : "";
+  const effW = effText ? measure(effText, `700 14px ${FONT}`) + 22 : 0;
+  const mEff = s("g", { class: "m-eff", visibility: "hidden" }, s("rect", { x: -effW / 2, y: -13, width: effW, height: 26, rx: 13 }), s("text", { x: 0, y: 5, "text-anchor": "middle" }, effText));
+  const mShock = s("rect", { class: "m-shock", rx: 14, visibility: "hidden" });
+  const pulseEls = Array.from({ length: 6 }, () => s("circle", { class: "m-pulse", r: 5, visibility: "hidden" }));
+  L.mk.append(mShock, mTrail, ...pulseEls, mTok, mEff);
   const routeCache = new Map<string, { pts: { x: number; y: number }[]; len: number[]; total: number }>();
   const centre = (id: string) => ({ x: nodeBox[id].x + nodeBox[id].w / 2, y: nodeBox[id].y + nodeBox[id].h / 2 });
   const route = (a: string, b: string) => {
@@ -271,6 +281,26 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     }
     return { ...pts[0], i: 0 };
   };
+
+  // The moment's way on the map: the routes of consecutive nodes, joined into one line.
+  const seqCache = new Map<string, ReturnType<typeof route>>();
+  const routeOfSeq = (seq: string[]) => {
+    const key = seq.join(">");
+    if (!seqCache.has(key)) {
+      const pts: { x: number; y: number }[] = [];
+      for (let i = 0; i + 1 < seq.length; i++) { const r = route(seq[i], seq[i + 1]); pts.push(...(pts.length ? r.pts.slice(1) : r.pts)); }
+      const len = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
+      seqCache.set(key, { pts, len, total: len.reduce((x, y) => x + y, 0) });
+    }
+    return seqCache.get(key)!;
+  };
+  // A map point in pixels inside the svg box (layout, no zoom), for the camera.
+  function nodePx(id: string) {
+    const b = nodeBox[id]; if (!b) return null;
+    const vb = svg.viewBox.baseVal, W = svg.clientWidth, H = svg.clientHeight;
+    const sc = Math.min(W / vb.width, H / vb.height), ox = (W - vb.width * sc) / 2, oy = (H - vb.height * sc) / 2;
+    return { x: ox + (b.x + b.w / 2 - vb.x) * sc, y: oy + (b.y + b.h / 2 - vb.y) * sc, w: b.w * sc, h: b.h * sc };
+  }
 
   // Intro: the blueprint draws itself in the first second of wall time, so the page is alive at once
   // (story time runs slow while the first sentence is held). Only on load and on Replay, never on a seek.
@@ -373,7 +403,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     } else nextLine.setAttribute("visibility", "hidden");
 
     // Signature: X-ray beam through the focus, reach ring grows to the wall and stops there.
-    if (fb && beam) {
+    if (fb && beam && !world.climax) {
       const F = world.finding;
       const sp = F && f.t >= F.t ? (f.calm || f.still ? 1 : clamp01((f.t - F.t) / world.sig)) : -1;
       const beamP = sp < 0 ? -1 : clamp01(sp / 0.4);
@@ -397,9 +427,65 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       }
       fixTag?.setAttribute("visibility", blocked && sp >= 0.4 ? "inherit" : "hidden");
     }
+    drawMoment(f);
   }
 
-  return { update, replayIntro, nodeBox, focusBox: fb, svg };
+  // ---- the moment kit on the map (all functions of t) ----
+  function drawMoment(f: Frame) {
+    const mx = f.mx, on = mx.m !== null, blocked = f.fix && !!world.gate;
+    svg.classList.toggle("iso", mx.iso > 0.01);
+    svg.style.setProperty("--iso", mx.iso.toFixed(3));
+    const pathPairs = new Set<string>();
+    for (let i = 0; i + 1 < mx.seq.length; i++) { pathPairs.add(mx.seq[i] + ">" + mx.seq[i + 1]); pathPairs.add(mx.seq[i + 1] + ">" + mx.seq[i]); }
+    for (const id of world.nodes) toggle(nodeEls[id], "mfocus", mx.nodes.has(id));
+    for (const e of edgeEls) toggle(e.el, "mpath", on && pathPairs.has(e.a + ">" + e.b));
+    for (const e of edgeEls) if (e.label) toggle(e.label, "mpath", on && pathPairs.has(e.a + ">" + e.b));
+    // The target turns red at the impact and stays red: the story keeps what it learned. The wall that held glows in the aftermath.
+    if (world.climax) {
+      const tn = world.nodeOf(world.climax.moment.target);
+      if (tn && nodeEls[tn]) toggle(nodeEls[tn], "revealed", mx.impacted);
+      const hit = !blocked && mx.afterP > 0 && !!story.impact && !!world.focusGroup && !!groupEls[world.focusGroup];
+      if (world.focusGroup && groupEls[world.focusGroup]) toggle(groupEls[world.focusGroup], "held", hit);
+      stopTag?.setAttribute("visibility", hit ? "inherit" : "hidden");
+      if (ring && ringFill) {
+        const r = story.impact && !blocked ? ringMax * ease(mx.afterP) : 0;
+        ring.setAttribute("r", r.toFixed(1)); ringFill.setAttribute("r", r.toFixed(1));
+      }
+      fixTag?.setAttribute("visibility", blocked && mx.impacted ? "inherit" : "hidden");
+    }
+    if (mx.win) { for (const el of [dot, selfRing, ping, nextLine]) el.setAttribute("visibility", "hidden"); trail.setAttribute("d", ""); }
+    // The cause token travels the real path; the effect comes back along the same line.
+    const rt = mx.seq.length >= 2 ? routeOfSeq(mx.seq) : null;
+    const sm = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+    if (rt && mx.mapC >= 0) {
+      const at = along(rt, sm(mx.mapC));
+      mTok.setAttribute("transform", `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})`); mTok.setAttribute("visibility", "inherit");
+      mTrail.setAttribute("d", [...rt.pts.slice(0, at.i + 1), at].map((q, i) => (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1)).join(" "));
+      mTrail.setAttribute("visibility", "inherit");
+    } else { mTok.setAttribute("visibility", "hidden"); mTrail.setAttribute("visibility", "hidden"); }
+    if (rt && mx.mapE >= 0 && effText) {
+      const at = along(rt, 1 - sm(mx.mapE));
+      mEff.setAttribute("transform", `translate(${at.x.toFixed(1)} ${(at.y - 26).toFixed(1)})`); mEff.setAttribute("visibility", "inherit");
+    } else mEff.setAttribute("visibility", "hidden");
+    const tn = mx.tNode && nodeBox[mx.tNode];
+    if (tn && mx.shock >= 0) {
+      const g = 6 + 70 * ease(mx.shock);
+      mShock.setAttribute("x", String(tn.x - g)); mShock.setAttribute("y", String(tn.y - g));
+      mShock.setAttribute("width", String(tn.w + g * 2)); mShock.setAttribute("height", String(tn.h + g * 2));
+      mShock.setAttribute("opacity", (0.85 * (1 - mx.shock)).toFixed(2)); mShock.setAttribute("visibility", "inherit");
+    } else mShock.setAttribute("visibility", "hidden");
+    // The dead zone: every real request is a small pulse along its link. Nothing is invented.
+    pulseEls.forEach((el, i) => {
+      const pl = on && mx.win ? undefined : f.pulses[i];
+      const a = pl && world.actorNode(pl.from), b = pl && world.actorNode(pl.to);
+      if (!pl || !b) { el.setAttribute("visibility", "hidden"); return; }
+      if (a && a !== b) { const at = along(route(a, b), ease(pl.p)); el.setAttribute("cx", at.x.toFixed(1)); el.setAttribute("cy", at.y.toFixed(1)); }
+      else { const c = centre(b); el.setAttribute("cx", c.x.toFixed(1)); el.setAttribute("cy", (nodeBox[b].y - 6).toFixed(1)); }
+      el.setAttribute("opacity", (1 - Math.pow(pl.p, 3)).toFixed(2)); el.setAttribute("visibility", "inherit");
+    });
+  }
+
+  return { update, replayIntro, nodeBox, focusBox: fb, svg, nodePx };
 }
 
 export function textWidth(text: string) { return measure(text, F_SMALL); }

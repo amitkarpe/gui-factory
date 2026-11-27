@@ -22,6 +22,8 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     focus.caption ? h("span", { class: "in-cap" }, focus.caption) : null,
     grp ? h("span", { class: "in-where" }, "inside ", h("b", {}, grp.name)) : null);
 
+  const CL = world.climax;
+  if (CL) root.classList.add("m");
   const wall = h("div", { class: "wall", "data-wow": "wall" });
   const beam = h("div", { class: "in-beam", "data-wow": "signature", "aria-hidden": "true" });
   const ring = h("div", { class: "in-ring", "aria-hidden": "true" });
@@ -74,7 +76,11 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
   const limit = impact?.limit ? h("aside", { class: "limit", "data-wow": "label" }, h("h3", { class: "limit-title" }, "Stops here"), h("p", {}, impact.limit)) : null;
   const svg = s("svg", { class: "in-arrows", "aria-hidden": "true" }) as SVGSVGElement;
   const marker = h("div", { class: "carry", "aria-hidden": "true" }, h("span", { class: "carry-text" }, ""));
-  root.append(head, h("div", { class: "in-body" }, wall, limit), svg, marker);
+  // The moment's token (the cause going in) and the effect pill (coming back): both are functions of t.
+  const mTok = h("div", { class: "m-tok", "aria-hidden": "true" }, h("span", { class: "m-tok-dot" }));
+  const effText = CL?.moment?.effect ? String(CL.moment.effect) : "";
+  const mEff = h("div", { class: "m-eff", "aria-hidden": "true" }, effText);
+  root.append(head, h("div", { class: "in-body" }, wall, limit), svg, marker, mTok, mEff);
 
   // Geometry (after layout): chain arrows and the carry route.
   let route: { x: number; y: number }[] = [];
@@ -84,6 +90,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
   let segEnd: number[] = [];
   let segTotal = 0;
   let ringC = { x: 0, y: 0, r: 0 };
+  let tokPts: { x: number; y: number }[] = [], tokIds: string[] = [], tokCum: number[] = [];
   // Layout boxes relative to the scene, without its zoom transform (offsets, not client rects).
   const rel = (el: HTMLElement) => {
     let x = 0, y = 0, cur: HTMLElement | null = el;
@@ -122,6 +129,13 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     for (const b of boxes) pts.push({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
     route = pts;
     gateIdx = world.gate ? layerBoxes.length + world.chain.indexOf(world.gate) : -1;
+    // The moment's way inside: from outside the wall into the entry, then along the parts of the path.
+    const tp = CL ? (CL.moment.path as string[]).filter((id) => partEls[id]) : [];
+    const tb = (tp.length ? tp : world.chain).filter((id) => partEls[id]).map((id) => rel(partEls[id]));
+    tokPts = tb.length ? [{ x: w.x - 30, y: tb[0].y + tb[0].h / 2 }, ...tb.map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 }))] : [];
+    tokIds = (tp.length ? tp : world.chain).filter((id) => partEls[id]);
+    tokCum = tokPts.map((_, i) => tokPts.slice(1, i + 1).reduce((a, q, j) => a + Math.hypot(q.x - tokPts[j].x, q.y - tokPts[j].y), 0));
+    if (CL && tokPts.length > 1) svg.append(s("path", { class: "m-trail", d: "", visibility: "hidden" }));
     const last = boxes[boxes.length - 1];
     if (last) {
       const c = { x: last.x + last.w / 2 - w.x, y: last.y + last.h / 2 - w.y };
@@ -140,6 +154,20 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     return pts[0];
   };
 
+  // The polyline up to the fraction f of its length, with the end point.
+  const upTo = (pts: { x: number; y: number }[], f: number) => {
+    const L = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y)), total = L.reduce((a, b) => a + b, 0);
+    let d = clamp01(f) * total;
+    const out = [pts[0]];
+    for (let i = 0; i < L.length; i++) {
+      if (d >= L[i]) { out.push(pts[i + 1]); d -= L[i]; continue; }
+      const k = L[i] ? d / L[i] : 1;
+      out.push({ x: pts[i].x + (pts[i + 1].x - pts[i].x) * k, y: pts[i].y + (pts[i + 1].y - pts[i].y) * k });
+      break;
+    }
+    return out;
+  };
+
   // A point d along the beam's gap segments, and the path drawn up to it.
   const beamAt = (d: number) => {
     let path = "", x = 0, y = 0, left = d;
@@ -153,12 +181,12 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     return { x, y, path };
   };
   const smooth = (x: number) => x * x * (3 - 2 * x);
-  const F = world.finding, C = world.carryOut;
+  const F = world.finding, C = CL ? null : world.carryOut;
   let lastKey = "";
   function update(f: Frame) {
     const blocked = f.fix && !!world.gate;
     const FT = f.sigAt;
-    const sp = F && f.t >= FT ? (f.calm || f.still ? 1 : clamp01((f.t - FT) / world.sig)) : -1;
+    const sp = !CL && F && f.t >= FT ? (f.calm || f.still ? 1 : clamp01((f.t - FT) / world.sig)) : -1;
     // The proof is one moment: the red beam runs ENTRY -> PATH (sp .22-.72), then the wall is hit and STOPS HERE slams in (sp .72).
     // Every value below is a function of t, so a seek shows the same frame. Calm mode and 2x and up show the end state only.
     const gk = world.gate ? world.chain.indexOf(world.gate) : -1;
@@ -169,7 +197,15 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     let litN = 0;
     if (dist >= 0) for (let k = 0; k < world.chain.length; k++) if (dist >= segEnd[k] - 0.5) litN = k + 1;
     const SLAM = 0.72;
-    const key = [f.bi, f.sel, blocked, litN, Math.round(sp * 40)].join("|");
+    const mx = f.mx;
+    // The moment: the token reaches the parts one by one; from the impact on the whole path stays lit (the story keeps what it learned).
+    const tokF = mx.inC >= 0 ? smooth(clamp01(mx.inC)) : -1;
+    let mLit = 0;
+    if (CL) {
+      if (mx.impacted && !blocked) mLit = tokIds.length;
+      else if (tokF >= 0) for (let k = 0; k < tokIds.length; k++) if (tokF * (tokCum[tokCum.length - 1] || 1) >= tokCum[k + 1] - 0.5) mLit = k + 1;
+    }
+    const key = [f.bi, f.sel, blocked, litN, Math.round(sp * 40), mLit, mx.impacted, mx.afterP > 0, Math.round(mx.iso * 20), mx.nodes.size, mx.tPart].join("|");
     if (key !== lastKey) {
       lastKey = key;
       const place = f.beat.place;
@@ -188,6 +224,18 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
         toggle(a, "cut", blocked && i > gk);
         toggle(a, "lit", litN > i && !(blocked && i > gk));
       });
+      if (CL) {
+        const held = !blocked && mx.afterP > 0 && !!story.impact;
+        for (const id of order) {
+          const el = partEls[id], ti = tokIds.indexOf(id);
+          toggle(el, "mfocus", ti >= 0 && mx.m !== null);
+          toggle(el, "lit", ti >= 0 && ti < mLit);
+          toggle(el, "struck", mx.impacted && id === mx.tPart && !blocked);
+        }
+        toggle(wall, "held", held);
+        toggle(root, "iso", mx.iso > 0.01);
+        reachEls.forEach((el) => toggle(el, "blast", mx.afterP > 0 && !blocked));
+      }
       const hit = sp >= SLAM && !blocked;
       reachEls.forEach((el, i) => { toggle(el, "lit", !blocked && sp >= SLAM + 0.02 + (i / reachEls.length) * 0.2); toggle(el, "cut", blocked); });
       toggle(wall, "hit", hit);
@@ -195,6 +243,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
       if (limit) toggle(limit, "on", hit);
       toggle(root, "blocked", blocked);
     }
+    root.style.setProperty("--iso", mx.iso.toFixed(3));
     // The wash that sweeps the wall first (while the camera dives in), then the beam itself.
     const beamP = sp < 0 || f.calm || f.still ? -1 : clamp01((sp - 0.04) / 0.3);
     beam.style.visibility = beamP >= 0 && beamP < 1 ? "inherit" : "hidden";
@@ -213,8 +262,20 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     ring.style.transform = `scale(${rp.toFixed(3)})`;
     toggle(ring, "settled", sp >= 1);
 
+    // The moment's token ENTRY -> PATH -> PATH, the trail behind it and the effect pill coming back.
+    const trailEl = svg.querySelector(".m-trail");
+    if (CL && tokPts.length > 1 && tokF >= 0) {
+      const pts = upTo(tokPts, tokF), at = pts[pts.length - 1];
+      mTok.style.visibility = "inherit"; mTok.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+      trailEl?.setAttribute("d", pts.map((q, i) => (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1)).join(" ")); trailEl?.setAttribute("visibility", "inherit");
+    } else { mTok.style.visibility = "hidden"; trailEl?.setAttribute("visibility", "hidden"); }
+    if (CL && tokPts.length > 1 && mx.inE >= 0 && effText) {
+      const at = along(tokPts, 1 - smooth(clamp01(mx.inE)));
+      mEff.style.visibility = "inherit"; mEff.style.transform = `translate(${at.x.toFixed(1)}px, ${(at.y - 30).toFixed(1)}px)`;
+    } else mEff.style.visibility = "hidden";
+
     // The carried word (for example a marker): out on the try, back on the proof.
-    if (C && route.length > 1) {
+    if (C && route.length > 1 && !CL) {
       const outEnd = C.t + Math.min(6, Math.max(1, ((F ? F.t : C.t + 8) - C.t) * 0.7));
       const stop = blocked && gateIdx >= 0 ? gateIdx / (route.length - 1) : 1;
       let pos = -1, back = false;

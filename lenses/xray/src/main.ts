@@ -1,11 +1,12 @@
 import "./style.css";
-import { loadStory, storyPathFrom, stateAt, createPlayer, mountControls, exposeLens, prefersCalm } from "./contract";
+import { loadStory, storyPathFrom, stateAt, createPlayer, mountControls, exposeLens, prefersCalm, pulsesAt } from "./contract";
 import { buildWorld, fmt, clamp01 } from "./model";
 import type { World } from "./model";
 import { buildMap } from "./map";
 import type { Frame } from "./map";
 import { buildInside } from "./inside";
 import { buildWhy, outcomeCard } from "./why";
+import { momentFrame } from "./moment";
 import { h, setText, toggle } from "./dom";
 
 const DEPTHS = [
@@ -30,25 +31,32 @@ function start(story: any) {
   const world = buildWorld(story);
   const clock = createPlayer(story, { speed: 1, mode: "play" });
   const D = story.duration as number;
-  const ui = { manual: null as number | null, sel: null as string | null, fix: false, calm: prefersCalm(), theme: readTheme(), endClosed: false };
+  const ui = { manual: null as number | null, sel: null as string | null, fix: false, calm: prefersCalm(), theme: readTheme(), endClosed: false, explore: false, hover: false, focusIn: false, keyUntil: 0 };
   document.documentElement.dataset.theme = ui.theme;
   document.title = "X-ray Blueprint · " + story.title;
+  // Good news (a rescue) is drawn in green, a bug that was proven in red.
+  document.documentElement.dataset.tone = story.impact || world.finding ? "bad" : "good";
 
   // ---------- skeleton ----------
   const themeBtn = h("button", { class: "btn", type: "button", "data-wow": "theme" });
   const calmBtn = h("button", { class: "btn", type: "button", "data-wow": "calm" });
+  const exploreBtn = h("button", { class: "btn", type: "button", "data-wow": "explore", "aria-pressed": "false" }, "Explore");
   const crumbs = h("nav", { class: "crumbs", "aria-label": "Depth you are at" });
   const top = h("header", { class: "top" },
     h("div", { class: "brand" }, h("span", { class: "logo", "aria-hidden": "true" }), h("div", {}, h("p", { class: "brand-name" }, "X-ray Blueprint"), h("h1", { class: "story-title" }, story.title))),
     crumbs,
-    h("div", { class: "tools" }, calmBtn, themeBtn));
+    h("div", { class: "tools" }, exploreBtn, calmBtn, themeBtn));
 
   const phases = h("ol", { class: "phases", "aria-label": "Phases" });
   const phaseEls = story.stages.map((st: any, i: number) => { const li = h("li", { "data-stage": st.id }, h("span", { class: "ph-n" }, String(i + 1)), st.name); phases.append(li); return li; });
   const phaseNow = h("span", { class: "phase-now", "data-wow": "phase" });
   const nowLine = h("p", { class: "now-line", "data-wow": "now" });
   let lastNowId: string | null | undefined;
-  const nowBand = h("section", { class: "now-band", "aria-live": "polite", "aria-label": "What happens now" }, phases, h("div", { class: "now-row" }, h("div", { class: "now-meta" }, h("span", { class: "now-k" }, "Now"), phaseNow), nowLine));
+  // The caption bar under the stage: the full sentence (Now), what the moment is doing (cause, effect, aftermath) and a counter.
+  const capSub = h("p", { class: "cap-sub" });
+  const capCount = h("span", { class: "cap-count" });
+  const nowBand = h("section", { class: "caption", "aria-live": "polite", "aria-label": "What happens now" },
+    h("div", { class: "now-row" }, h("div", { class: "now-meta" }, h("span", { class: "now-k" }, "Now"), phaseNow), h("div", { class: "now-col" }, nowLine, h("div", { class: "cap-row" }, capSub, capCount))));
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg") as SVGSVGElement;
   svg.setAttribute("class", "map"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", "Blueprint map of the places and links");
@@ -64,7 +72,11 @@ function start(story: any) {
   const slam = h("div", { class: "slam", "aria-hidden": "true" });
   const endWrap = h("div", { class: "end-wrap" });
   const scan = h("div", { class: "scan", "aria-hidden": "true" });
-  const stage = h("main", { class: "stage", "data-wow": "stage" }, scan, slam, h("div", { class: "stage-head" }, depthTag, nextChip, banner), sMap, sInside, sWhy, endWrap);
+  // One camera wraps the three scenes: a slow drift, a push-in at the moment, a pull-out after (all from t).
+  const cam = h("div", { class: "cam" }, sMap, sInside, sWhy);
+  const stageLine = h("p", { class: "stage-line", "aria-hidden": "true" });
+  const mTitle = h("div", { class: "m-title" }, h("span", { class: "m-title-t" }));
+  const stage = h("main", { class: "stage", "data-wow": "stage" }, scan, cam, slam, h("div", { class: "stage-head" }, depthTag, nextChip, banner), stageLine, mTitle, endWrap);
 
   // Side panel
   const depthBtns = DEPTHS.map((d, i) => {
@@ -88,6 +100,7 @@ function start(story: any) {
       h("li", {}, h("i", { class: "k k-reach" }), "Red dashes: where it could reach"),
       fixSwitch ? h("li", {}, h("i", { class: "k k-fix" }), "Green: stopped by the fix") : null));
   const side = h("aside", { class: "side" },
+    phases,
     h("section", { class: "card depths", "aria-label": "Go deeper" }, h("h2", {}, "Go deeper"), h("div", { class: "depth-list" }, ...depthBtns), depthHint, followBtn),
     fixSwitch ? h("section", { class: "card fix-card-side" }, fixSwitch) : null,
     explain);
@@ -97,7 +110,7 @@ function start(story: any) {
   sMap.append(legend);
   // Boxes and parts are named by their own visible words; this shared hint says what a click does.
   const hint = h("p", { id: "hint-trace", hidden: true }, "Show what touched it.");
-  app.replaceChildren(top, nowBand, h("div", { class: "main" }, stage, side), bar, hint);
+  app.replaceChildren(top, h("div", { class: "main" }, stage, side), nowBand, bar, hint);
   mountControls(bar, clock);
   const markEls = [...bar.querySelectorAll<HTMLElement>(".pl-mark")];
 
@@ -105,15 +118,14 @@ function start(story: any) {
   const map = buildMap(world, svg, select);
   const inside = buildInside(world, sInside, select);
   const why = buildWhy(world, sWhy);
+  // The dive aims at the focus box: its centre in scene pixels (layout, not zoomed).
   function setOrigins() {
-    const fb = world.focus ? svg.querySelector(`[data-id="${CSS.escape(world.focus)}"] rect`) : null;
-    const st = stage.getBoundingClientRect();
-    const r = fb ? fb.getBoundingClientRect() : st;
-    const ox = r.left + r.width / 2 - st.left, oy = r.top + r.height / 2 - st.top;
-    stage.style.setProperty("--ox", ox + "px"); stage.style.setProperty("--oy", oy + "px");
+    const p = world.focus ? map.nodePx(world.focus) : null;
+    if (p) { stage.style.setProperty("--ox", p.x + "px"); stage.style.setProperty("--oy", p.y + "px"); }
   }
-  requestAnimationFrame(() => { inside.relayout(); setOrigins(); render(); });
-  addEventListener("resize", () => { inside.relayout(); setOrigins(); });
+  const relayoutAll = () => { inside.relayout(); setOrigins(); render(); };
+  requestAnimationFrame(relayoutAll);
+  new ResizeObserver(() => relayoutAll()).observe(stage);
 
   function select(id: string) { ui.sel = ui.sel === id ? null : id; render(); }
 
@@ -123,6 +135,43 @@ function start(story: any) {
     depth: 1, calm: ui.calm,
   });
   function setDepth(n: number) { lens.setDepth(n); }
+
+  // ---------- chrome: the panels fold away while it plays; hover, pause, focus or a key press bring them back ----------
+  const rootEl = document.documentElement;
+  function applyChrome() {
+    const chrome = !clock.playing || ui.explore || ui.hover || ui.focusIn || performance.now() < ui.keyUntil;
+    toggle(rootEl, "chrome", chrome);
+    toggle(rootEl, "drawer", !clock.playing || ui.explore);
+    toggle(rootEl, "explore", ui.explore);
+  }
+  app.addEventListener("pointermove", (e) => {
+    const r = app.getBoundingClientRect(), near = e.clientY < r.top + 58 || e.clientY > r.bottom - 64;
+    if (near !== ui.hover) { ui.hover = near; applyChrome(); }
+  });
+  app.addEventListener("pointerleave", () => { if (ui.hover) { ui.hover = false; applyChrome(); } });
+  app.addEventListener("focusin", (e) => { const on = (e.target as HTMLElement).matches(":focus-visible"); if (on !== ui.focusIn) { ui.focusIn = on; applyChrome(); } });
+  app.addEventListener("focusout", () => { if (ui.focusIn) { ui.focusIn = false; applyChrome(); } });
+  exploreBtn.addEventListener("click", () => { ui.explore = !ui.explore; setText(exploreBtn, ui.explore ? "Explore: on" : "Explore"); exploreBtn.setAttribute("aria-pressed", String(ui.explore)); applyChrome(); });
+
+  // ---------- camera: slow breathing, a drift toward the next speaker, a punch at the moment (all functions of t) ----------
+  const smoothS = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+  function camera(t: number, beat: any, next: any, mx: ReturnType<typeof momentFrame>) {
+    if (ui.calm) return "none";
+    const W = sMap.clientWidth, H = sMap.clientHeight, cx = W / 2, cy = H / 2;
+    let zb = 1.012 + 0.012 * Math.sin(t * 0.55), dx = 0, dy = 0;
+    // Drift: between two steps the camera glides from the speaker of this step to the speaker of the next one.
+    const here = world.actorNode(beat.actor), there = next ? world.actorNode(next.actor) : null;
+    const pa = here ? map.nodePx(here) : null, pb = there ? map.nodePx(there) : pa;
+    if (pa && pb) {
+      const k = next ? smoothS((t - beat.t) / Math.max(0.01, next.t - beat.t)) : 0;
+      dx = -((pa.x + (pb.x - pa.x) * k) - cx) * 0.05; dy = -((pa.y + (pb.y - pa.y) * k) - cy) * 0.05;
+      zb += 0.012 * k;
+    }
+    // The moment: a punch-in on the target, then back (zoom 1 outside the moment).
+    const tp = mx.tNode ? map.nodePx(mx.tNode) : null;
+    const zm = mx.zoom, px = tp ? tp.x : cx, py = tp ? tp.y : cy;
+    return `translate(${(px * (1 - zm)).toFixed(1)}px, ${(py * (1 - zm)).toFixed(1)}px) scale(${zm.toFixed(4)}) translate(${(cx * (1 - zb) + dx).toFixed(1)}px, ${(cy * (1 - zb) + dy).toFixed(1)}px) scale(${zb.toFixed(4)})`;
+  }
 
   // ---------- render: everything from t ----------
   let lastExplainKey = "", lastEnd = false;
@@ -134,11 +183,14 @@ function start(story: any) {
     const beat = st.beat || { id: null, t: 0, title: story.title, why: story.goal, from: null, to: null };
     const next = story.beats.slice(bi + 1).find((b: any) => b.t > beat.t) || null;
     const stg = story.stages.find((x: any) => x.id === st.stage) || story.stages[0];
-    const depth = ui.manual ?? world.autoDepth(t);
-    lens.depth = depth; // __lens.state().depth always tells the depth on screen, also when the camera moved by itself
     // From 2x up the finding moment is a steady highlight: no beam, wave or flash (WCAG 2.3.1: at most 3 flashes a second).
     const still = clock.mode === "play" && clock.speed >= 2;
-    const f: Frame = { t, bi, beat, next, depth, calm: ui.calm, still, fix: ui.fix, sel: ui.sel, sigAt: world.finding ? (ui.manual === null ? world.diveAt : world.finding.t) : 0 };
+    const mx = momentFrame(world, t, { calm: ui.calm, still, freezeP: (clock as any).freezeP ?? null, fix: ui.fix });
+    // The proof is one continuous zoom into the focus box (depth 2, then 3): the dive follows the moment, not the beat list.
+    const diving = ui.manual === null && mx.win && mx.inside;
+    const depth = ui.manual ?? (diving ? (mx.d >= 0.5 ? 3 : Math.min(2, Math.max(1, world.autoDepth(t)))) : world.autoDepth(t));
+    lens.depth = depth; // __lens.state().depth always tells the depth on screen, also when the camera moved by itself
+    const f: Frame = { t, bi, beat, next, depth, calm: ui.calm, still, fix: ui.fix, sel: ui.sel, sigAt: world.finding ? (ui.manual === null ? world.diveAt : world.finding.t) : 0, mx, pulses: pulsesAt(story, t) };
 
     // Now line and phase come straight from stateAt(t).
     // A new step fades its sentence in (200 ms). The words are already final; only the fade is extra.
@@ -153,6 +205,12 @@ function start(story: any) {
 
     // Depth: stage class, breadcrumb, buttons.
     for (let d = 1; d <= 4; d++) toggle(stage, "at-" + d, depth === d);
+    toggle(stage, "diving", diving);
+    if (diving) {
+      const d = mx.d, sm = smoothS((d - 0.3) / 0.2);
+      sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - sm); sMap.style.visibility = sm < 0.99 ? "visible" : "hidden";
+      sInside.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sInside.style.opacity = String(sm); sInside.style.visibility = sm > 0.01 ? "visible" : "hidden";
+    } else for (const sc of [sMap, sInside]) { sc.style.transform = ""; sc.style.opacity = ""; sc.style.visibility = ""; }
     [sMap, sInside, sWhy].forEach((sc, i) => { const on = i === 0 ? depth <= 2 : i === 1 ? depth === 3 : depth === 4; sc.toggleAttribute("inert", !on); sc.setAttribute("aria-hidden", String(!on)); });
     depthBtns.forEach((b, i) => { toggle(b, "cur", depth === i + 1); b.setAttribute("aria-pressed", String(depth === i + 1)); });
     setText(depthHint, DEPTHS[depth - 1].hint);
@@ -175,12 +233,27 @@ function start(story: any) {
     why.update(ui.fix);
 
     // Signature glow on the stage edge: a function of t, 1 s at the finding, then calm.
-    const sg = world.finding && !ui.calm && !still ? clamp01((t - world.finding.t) / world.sig) : 0;
+    const sg = world.finding && !world.climax && !ui.calm && !still ? clamp01((t - world.finding.t) / world.sig) : 0;
     stage.style.setProperty("--sig", (t >= (world.finding?.t ?? Infinity) && sg < 1 ? Math.sin(Math.PI * sg) : 0).toFixed(3));
     toggle(document.documentElement, "playing", clock.playing);
     // The proof lands as one red flash (a single pulse, under 0.5 s), at the finding only. Not at 2x and up, not in calm mode.
-    const slamV = world.finding && !ui.calm && !still && t >= world.finding.t ? Math.pow(1 - clamp01((t - world.finding.t) / (world.sig * 0.25)), 2) : 0;
-    stage.style.setProperty("--slam", slamV.toFixed(3));
+    const slamV = world.finding && !world.climax && !ui.calm && !still && t >= world.finding.t ? Math.pow(1 - clamp01((t - world.finding.t) / (world.sig * 0.25)), 2) : 0;
+    stage.style.setProperty("--slam", Math.max(slamV, mx.flash).toFixed(3)); // ONE flash at the moment (inside the limit)
+    stage.style.transform = ""; cam.style.transform = camera(t, beat, next, mx);
+    // Stage words: at most 8 on the stage; the title (3 words at most) sits on the scene over a soft scrim.
+    const stageWords = mx.m ? mx.stage : beat.title ? String(beat.title).split(/\s+/).slice(0, 8).join(" ") : "";
+    setText(stageLine, stageWords);
+    const ti = mx.titleOn;
+    setText(mTitle.firstChild as Element, mx.title || "");
+    mTitle.style.opacity = ti.toFixed(3);
+    mTitle.style.visibility = ti > 0.01 ? "inherit" : "hidden";
+    mTitle.style.transform = `translate(-50%, 0) scale(${(0.94 + 0.06 * ti).toFixed(3)})`;
+    // Caption sub-line: cause, effect, aftermath in plain words; outside the moment, what comes next. The counter counts real requests.
+    const reqs = story.beats.filter((b: any) => ["look", "probe", "try", "proof"].includes(b.type));
+    const sent = reqs.filter((b: any) => b.t <= t).length;
+    setText(capSub, mx.line || (next ? `Next: ${next.title}` : ""));
+    setText(capCount, reqs.length ? `Requests ${sent} of ${reqs.length} · step ${bi + 1} of ${story.beats.length}` : `Step ${bi + 1} of ${story.beats.length}`);
+    applyChrome();
 
     // Step counter and the bar toward the next step.
     const nb = next;
@@ -283,6 +356,8 @@ function start(story: any) {
   // ---------- keys (the shared controls own Space, arrows, Home and End) ----------
   addEventListener("keydown", (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // Any key (Tab above all) brings the panels back for a few seconds.
+    ui.keyUntil = performance.now() + 3000; applyChrome(); setTimeout(applyChrome, 3100);
     const el = e.target as HTMLElement;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
     if (/^[1-4]$/.test(e.key)) setDepth(+e.key);

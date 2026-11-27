@@ -1,0 +1,127 @@
+// The moment kit, drawn by the X-ray. Everything here is a function of the story time t (and the player's freeze progress),
+// so a seek and a play look the same. The numbers come from momentAt (blocks/story/moment.mjs); this file only turns them into
+// what the blueprint shows: colour isolation, the camera dive, the token, the flash, the title and the plain-words lines.
+//
+// Climax, five beats:  anticipation (grey, push-in, the cause token travels the path)  ->  impact (freeze, ONE flash, target red)
+// ->  reveal (the effect comes back, the title on the scene)  ->  aftermath (pull-out, blast radius and the wall that held).
+// Found moment: impact and reveal only, a short zoom, no slow-mo.
+import { momentAt, MOMENT } from "./contract";
+import type { World } from "./model";
+import { clamp01 } from "./model";
+
+const smooth = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+const words = (s: string, n: number) => { const w = s.trim().split(/\s+/); return w.length > n ? w.slice(0, n).join(" ") + "…" : w.join(" "); };
+
+export interface MFrame {
+  m: ReturnType<typeof momentAt>;
+  climax: boolean;
+  iso: number; // colour isolation, 0..1: everything except the focus drains to grey
+  d: number; // dive, 0..1: 0 the whole map, 1 inside the target (one continuous zoom)
+  zoom: number; // extra camera punch-in on the target (1 = none)
+  mapC: number; inC: number; // the cause token along the map route and along the parts inside (-1 = not there)
+  mapE: number; inE: number; // the effect coming back
+  flash: number; // the one flash, 0..1
+  shock: number; // ring spreading from the target at the impact, 0..1 (-1 = none)
+  impacted: boolean; // from the impact on the target stays red
+  afterP: number; // blast radius grows, then stays (0..1)
+  titleOn: number; // 0..1
+  title: string;
+  line: string; // plain words for the caption: the cause, then the effect, then the aftermath
+  stage: string; // at most 8 words on the stage
+  nodes: Set<string>; parts: Set<string>; // the focus: these keep their colour
+  tNode: string | null; // the map node the camera aims at
+  tPart: string | null;
+  seq: string[]; inParts: string[]; // route on the map (node ids), path parts inside (part ids)
+  inside: boolean; // the dive goes into the focus node
+  win: boolean; // t is inside the climax window (the beats 1 to 5)
+}
+
+export const NO_MOMENT = (): MFrame => ({
+  m: null, climax: false, iso: 0, d: 0, zoom: 1, mapC: -1, inC: -1, mapE: -1, inE: -1, flash: 0, shock: -1, impacted: false, afterP: 0,
+  titleOn: 0, title: "", line: "", stage: "", nodes: new Set(), parts: new Set(), tNode: null, tPart: null, seq: [], inParts: [], inside: false, win: false,
+});
+
+/** [from, to] story seconds of the whole climax (anticipation to the end of the aftermath), or null. */
+export function climaxWindow(world: World): [number, number] | null {
+  if (!world.climax) return null;
+  const c = world.climax.t;
+  return [c - MOMENT.before * MOMENT.slow, c + MOMENT.after * MOMENT.slow + MOMENT.aftermath];
+}
+
+export function momentFrame(world: World, t: number, o: { calm: boolean; still: boolean; freezeP: number | null; fix: boolean }): MFrame {
+  const f = NO_MOMENT();
+  const story = world.story, w = climaxWindow(world);
+  const climaxT = world.climax ? world.climax.t : Infinity;
+  f.impacted = t >= climaxT && !!world.climax;
+  const m = momentAt(story, t);
+  // After the aftermath the blast radius stays on the map: the story keeps what it learned.
+  f.afterP = !w || !world.climax ? 0 : t > w[1] ? 1 : m && m.type === "climax" && m.phase === "aftermath" ? smooth(m.p / 0.8) : t > climaxT ? 0 : 0;
+  if (o.fix) f.afterP = 0;
+  if (!m) return f;
+  f.m = m; f.climax = m.type === "climax"; f.win = f.climax;
+  const places = world.places, actorName = story.actors?.[m.actor]?.name || m.actor, targetName = places[m.target]?.name || m.target;
+
+  // Focus: the places of the moment, their map nodes and the parts inside.
+  for (const id of m.focus) { const n = world.nodeOf(id); if (n) f.nodes.add(n); if (places[id]?.kind === "part" && world.parts.includes(id)) f.parts.add(id); }
+  f.tNode = world.nodeOf(m.target);
+  f.tPart = places[m.target]?.kind === "part" && world.parts.includes(m.target) ? m.target : null;
+  for (const id of m.path) { const n = world.nodeOf(id); if (n && f.seq[f.seq.length - 1] !== n) f.seq.push(n); }
+  const an = world.actorNode(m.actor); if (an && f.seq[0] !== an) f.seq.unshift(an);
+  f.inParts = m.path.filter((id) => places[id]?.kind === "part" && world.parts.includes(id));
+  // The dive goes inside when the path runs through parts of the focus box (the target is that box or one of its parts).
+  f.inside = f.inParts.length > 0 && !!world.focus && f.tNode === world.focus;
+  if (f.inside && !f.tPart) f.tPart = f.inParts[f.inParts.length - 1];
+  f.title = m.title;
+  const hasMap = f.seq.length >= 2, hasIn = f.inside;
+  const split = hasMap && hasIn ? 0.5 : 1;
+  const motion = !o.calm; // calm: no shake, no glitch, no drift; the zoom is a cut
+
+  if (!f.climax) {
+    // Found: impact (0.15 s) then reveal (1 s) in story time. A short zoom on the target, a light grey, the title on the scene.
+    f.iso = 0.55 * m.k;
+    f.zoom = 1 + (motion ? 0.16 : 0.07) * m.k;
+    f.titleOn = m.k;
+    f.line = m.aftermath || "";
+    f.stage = words(m.title, 3);
+    f.flash = 0;
+    return f;
+  }
+
+  const p = m.p;
+  // Colour isolation: drains in over the first part of the anticipation, holds, comes back in the aftermath.
+  f.iso = m.phase === "anticipation" ? smooth(p / 0.3) : m.phase === "aftermath" ? 1 - smooth(p / 0.4) : 1;
+  // The dive: one continuous zoom into the target (anticipation), a hold at the impact, a pull-out (reveal and aftermath).
+  let d = m.phase === "anticipation" ? smooth((p - 0.1) / 0.4) : m.phase === "impact" ? 1 : m.phase === "reveal" ? 1 - smooth((p - 0.3) / 0.5) : 0;
+  if (o.calm) d = d >= 0.5 ? 1 : 0;
+  f.d = d;
+  // The cause goes out in the anticipation; the effect comes back in the reveal.
+  const c = m.phase === "anticipation" ? p : m.phase === "impact" ? 1 : -1;
+  if (c >= 0) {
+    if (hasMap && hasIn) { f.mapC = Math.min(1, c / split); f.inC = c >= split ? (c - split) / (1 - split) : -1; }
+    else if (hasMap) f.mapC = c; else if (hasIn) f.inC = c;
+  }
+  if (m.phase === "reveal" && f.m) {
+    const e = p;
+    if (hasMap && hasIn) { const cut = 0.4; f.inE = e < cut ? e / cut : -1; f.mapE = e >= cut ? (e - cut) / (1 - cut) : -1; }
+    else if (hasMap) f.mapE = e; else if (hasIn) f.inE = e;
+  }
+  // Impact: ONE flash (a red tint, never white), a ring from the target, a small punch-in. The freeze frame is read from the player.
+  const fz = o.freezeP;
+  if (!o.calm && !o.still) {
+    if (m.phase === "impact") { f.flash = 0.3 * (1 - 0.5 * (fz ?? 0.4)); f.shock = fz ?? 0.4; }
+    else if (m.phase === "reveal") { f.flash = 0.15 * Math.pow(1 - clamp01(p / 0.2), 2); f.shock = 0.4 + 0.6 * clamp01(p / 0.35); if (p > 0.35) f.shock = -1; }
+  }
+  f.zoom = m.phase === "impact" ? 1 + (motion ? 0.05 : 0) : m.phase === "reveal" ? 1 + (motion ? 0.05 * (1 - smooth(p / 0.4)) : 0) : 1;
+  // The title is on the scene from the reveal; it fades during the aftermath.
+  f.titleOn = m.phase === "reveal" ? smooth(p / 0.25) : m.phase === "aftermath" ? 1 - smooth((p - 0.45) / 0.45) : 0;
+  // Words: at most 8 on the stage; the caption line holds the plain sentence (cause, effect, aftermath).
+  const names = m.path.map((id: string) => places[id]?.name || id);
+  if (m.phase === "anticipation" || m.phase === "impact") {
+    f.stage = words(`${actorName} → ${targetName}`, 8);
+    f.line = `Cause: ${[actorName, ...names.filter((n: string, i: number) => i > 0 || n !== actorName)].join(" → ")}`;
+  } else if (m.phase === "reveal") {
+    f.stage = "";
+    f.line = m.effect ? `Effect: ${m.effect} comes back to ${actorName}` : `Effect: ${targetName} reacts`;
+  } else { f.stage = ""; f.line = m.aftermath || ""; }
+  return f;
+}

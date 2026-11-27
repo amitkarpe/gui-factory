@@ -28,7 +28,11 @@
   --hard: rgba(29, 78, 216, .38);
   --glow: rgba(180, 83, 9, .55);
   --target-glow: rgba(185, 28, 28, .38);
-  --stage-bg: linear-gradient(180deg, #e9f1fd 0%, #d4e3f8 100%);
+  --stage-bg: radial-gradient(800px 380px at 86% -4%, rgba(255, 205, 150, .5), transparent 70%), radial-gradient(700px 380px at 6% 100%, rgba(150, 190, 255, .45), transparent 70%), linear-gradient(180deg, #e3eeff 0%, #eaf1fd 50%, #f1ecfd 100%);
+  --soft: 0 10px 20px rgba(37, 99, 235, .16), 0 2px 4px rgba(14, 34, 56, .10);
+  --glass: color-mix(in srgb, var(--panel) 80%, transparent);
+  --tone: var(--reach);
+  --tone-bg: var(--reach-bg);
   --page-bg: radial-gradient(1100px 520px at 12% -8%, #d9e7ff 0, transparent 62%), radial-gradient(900px 480px at 100% 0, #eadfff 0, transparent 58%), radial-gradient(900px 500px at 60% 110%, #d8f3ee 0, transparent 60%);
   --radius: 12px;
   color-scheme: light;
@@ -61,10 +65,12 @@
   --glow: rgba(251, 191, 36, .75);
   --target-glow: rgba(251, 123, 123, .6);
   --stage-bg: radial-gradient(900px 520px at 50% 40%, #12284a 0%, #0a1527 70%);
+  --soft: 0 0 18px rgba(106, 168, 255, .3);
   --page-bg: radial-gradient(1000px 500px at 10% -10%, #123058 0, transparent 60%), radial-gradient(800px 460px at 100% 0, #2a1650 0, transparent 58%);
   color-scheme: dark;
 }
 
+:root[data-tone="good"] { --tone: var(--fix); --tone-bg: var(--fix-bg); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--page-bg) no-repeat fixed, var(--bg); color: var(--ink); font: 400 15px/1.45 var(--font); overflow: hidden; }
@@ -73,10 +79,12 @@ button { font: inherit; color: inherit; }
 .boot, .fail { padding: 48px; }
 .fail h1 { font-size: 28px; }
 
-#app { display: grid; grid-template-rows: 60px auto 1fr 72px; height: 100vh; gap: 12px; padding: 12px 16px; }
+/* Stage first: the stage takes the screen; the header, the drawer and the legend fold away while it plays. */
+#app { display: grid; grid-template-rows: minmax(0, 1fr) 92px 48px; height: 100vh; gap: 4px; padding: 6px 8px; position: relative; }
 
 /* Top bar */
-.top { display: flex; align-items: center; gap: 24px; }
+.top { position: absolute; top: 6px; left: 8px; right: 8px; height: 44px; z-index: 20; display: flex; align-items: center; gap: 24px; padding: 0 14px; border-radius: var(--radius) var(--radius) 0 0; background: var(--glass); backdrop-filter: blur(10px); transition: opacity .25s, visibility 0s; }
+:root:not(.chrome) .top { opacity: 0; visibility: hidden; transition: opacity .25s, visibility 0s .25s; }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 0 1 520px; }
 .logo { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, var(--beam), var(--line)); box-shadow: 0 0 14px color-mix(in srgb, var(--line) 55%, transparent); flex: none; position: relative; }
 .logo::after { content: ""; position: absolute; inset: 8px; border: 2px solid var(--panel); border-radius: 4px; }
@@ -96,8 +104,8 @@ button { font: inherit; color: inherit; }
 :root[data-theme="dark"] .btn[aria-pressed="true"] { color: #071224; }
 .btn.small { min-height: 32px; padding: 4px 12px; font-size: 14px; }
 
-/* Now band */
-.now-band { background: var(--panel); border-radius: var(--radius); box-shadow: 3px 3px 0 var(--hard), 0 0 0 1.5px var(--group-stroke); padding: 12px 20px 14px; }
+/* Caption bar under the stage: the full sentence, what the moment does, a counter. Fixed height, so the Now sentence never moves. */
+.caption { background: var(--glass); backdrop-filter: blur(10px); border-radius: var(--radius); box-shadow: var(--soft), 0 0 0 1.5px var(--group-stroke); padding: 6px 16px; height: 92px; overflow: hidden; }
 .phases { list-style: none; display: flex; gap: 8px; margin: 0 0 10px; padding: 0; flex-wrap: wrap; }
 .phases li { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); background: var(--panel-2); }
 .ph-n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; background: var(--panel); color: var(--muted); }
@@ -107,18 +115,30 @@ button { font: inherit; color: inherit; }
 :root[data-theme="dark"] .phases li.cur { color: #071224; }
 .phases li.cur .ph-n { background: #fff; color: var(--line); }
 /* The sentence always starts at the same spot: "Now" and the phase sit in a fixed column on its left. */
-.now-row { display: grid; grid-template-columns: 168px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; }
-.now-meta { display: flex; flex-direction: column; border-right: 2px solid var(--line-soft); padding-right: 12px; min-width: 0; }
+.now-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; }
+.now-meta { display: flex; flex-direction: column; border-right: 2px solid var(--line-soft); padding-right: 12px; min-width: 0; height: 56px; justify-content: center; }
 .now-k { font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--now); }
 .phase-now { font-size: 15px; font-weight: 800; color: var(--line); line-height: 1.2; overflow-wrap: anywhere; }
-.now-line { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 600; min-height: 33px; }
+.now-col { min-width: 0; }
+.now-line { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; min-height: 29px; max-height: 58px; overflow: hidden; }
 .now-line.fresh { animation: now-in .2s ease-out; }
 @keyframes now-in { from { transform: translateY(4px); } }
+.cap-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-top: 3px; }
+.cap-sub { margin: 0; font-size: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cap-count { font-size: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* Main area */
-.main { display: grid; grid-template-columns: 1fr 340px; gap: 16px; min-height: 0; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-height: 0; }
+:root.drawer .main { grid-template-columns: minmax(0, 1fr) 340px; }
+.side { display: none; }
+:root.drawer .side { display: flex; }
 .stage { position: relative; background: var(--stage-bg); border-radius: var(--radius); box-shadow: var(--shadow), 0 0 0 2px var(--frame); overflow: hidden; min-height: 0; }
-.stage-head { position: absolute; inset: 0 0 auto 0; height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; z-index: 5; pointer-events: none; }
+.stage-head { position: absolute; inset: auto 0 0 0; height: 38px; display: none; align-items: center; justify-content: space-between; padding: 0 18px; z-index: 5; pointer-events: none; }
+:root.chrome .stage-head { display: flex; }
+.stage-line { position: absolute; top: 7px; left: 50%; translate: -50% 0; z-index: 4; margin: 0; max-width: 84%; padding: 4px 18px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(8px); box-shadow: var(--soft); font-size: 22px; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .25s; }
+.stage-line:empty { display: none; }
+:root.chrome .stage-line { opacity: 0; }
+.cam { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; }
 .depth-tag { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .finding-banner { visibility: hidden; transform: translateY(-6px); transition: transform .25s; background: var(--reach); color: #fff; font-weight: 800; font-size: 15px; letter-spacing: .04em; padding: 8px 18px; border-radius: 999px; max-width: 70%; text-align: center; }
 :root[data-theme="dark"] .finding-banner { color: #1a0507; }
@@ -133,7 +153,7 @@ button { font: inherit; color: inherit; }
 /* The finding glows at the stage edge for 1 s (--sig comes from t), then it is calm again. */
 .stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 7; border-radius: inherit;
   box-shadow: inset 0 0 90px 8px color-mix(in srgb, var(--reach) calc(var(--sig, 0) * 38%), transparent); }
-.slam { position: absolute; inset: 0; pointer-events: none; z-index: 6; background: var(--reach); opacity: calc(var(--slam, 0) * .24); }
+.slam { position: absolute; inset: 0; pointer-events: none; z-index: 6; background: var(--tone); opacity: calc(var(--slam, 0) * .9); }
 .next-chip { display: none; align-items: center; gap: 10px; margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--line-soft); border-radius: 999px; padding: 4px 12px; max-width: 46%; min-width: 0; }
 .next-chip.on { display: flex; }
 .nx-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -146,7 +166,7 @@ button { font: inherit; color: inherit; }
 
 /* A scene that is not shown is hidden at once (nothing half-faded to read or to click).
    The scene that comes in grows out of the target: the camera dives in. Only transform moves, so text keeps full contrast. */
-.scene { position: absolute; inset: 48px 0 0 0; visibility: hidden; pointer-events: none; transform-origin: var(--ox, 50%) var(--oy, 50%); }
+.scene { position: absolute; inset: 44px 0 0 0; visibility: hidden; pointer-events: none; transform-origin: var(--ox, 50%) var(--oy, 50%); }
 .stage .s-map { transform: scale(.85); }
 .stage .s-inside { transform: scale(.35); }
 .stage .s-why { transform: scale(.94); }
@@ -188,7 +208,7 @@ svg.map:not(.depth2) .elabel:not(.live):not(.traced), svg.map:not(.depth2) .d2 {
 .p-carry.back { color: var(--reach); }
 .p-carry.stopped { color: var(--fix); }
 .node { cursor: pointer; transform-box: fill-box; transform-origin: center; }
-.node-box { fill: var(--panel); stroke: var(--ink); stroke-width: 2; transition: stroke .15s, fill .15s; filter: drop-shadow(4px 4px 0 var(--hard)); }
+.node-box { fill: var(--panel); stroke: var(--ink); stroke-width: 2; transition: stroke .15s, fill .15s; filter: drop-shadow(0 8px 12px rgba(37, 99, 235, .2)); }
 :root[data-theme="dark"] .node-box { stroke: var(--line); filter: drop-shadow(0 0 8px color-mix(in srgb, var(--line) 40%, transparent)); }
 .node.focus .node-box { stroke: var(--reach); stroke-width: 2.5; filter: drop-shadow(0 0 10px var(--target-glow)); }
 .node:hover .node-box { stroke-width: 2.5; }
@@ -200,7 +220,7 @@ svg.map:not(.depth2) .elabel:not(.live):not(.traced), svg.map:not(.depth2) .d2 {
 .ping { fill: none; stroke: var(--now); stroke-width: 4; pointer-events: none; }
 .next-line { fill: none; stroke: var(--now); stroke-width: 3; stroke-dasharray: 2 9; stroke-linecap: round; opacity: .9; pointer-events: none; }
 .node.sel .node-box { stroke: var(--line); stroke-width: 4; }
-.node.revealed .node-box { fill: var(--reach-bg); stroke: var(--reach); stroke-width: 3; filter: drop-shadow(0 0 18px var(--target-glow)); }
+.node.revealed .node-box { fill: var(--tone-bg); stroke: var(--tone); stroke-width: 3; filter: drop-shadow(0 0 18px color-mix(in srgb, var(--tone) 55%, transparent)); }
 :root.fix-on .node.revealed .node-box { fill: var(--fix-bg); stroke: var(--fix); }
 .node:focus { outline: none; }
 .node:focus-visible .node-box { stroke: var(--line); stroke-width: 4; stroke-dasharray: 5 3; }
@@ -240,28 +260,28 @@ svg.map:not(.depth2) .elabel:not(.live):not(.traced), svg.map:not(.depth2) .d2 {
 .wall.flash { background: var(--reach-bg); }
 .col-title { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); display: flex; gap: 8px; align-items: center; }
 .layers { flex: 0 0 190px; display: flex; flex-direction: column; gap: 8px; position: relative; z-index: 1; }
-.layer { box-shadow: 3px 3px 0 var(--hard); text-align: left; background: var(--panel-2); border: 1.5px solid var(--line-soft); border-radius: 10px; padding: 8px 12px; cursor: pointer; display: flex; flex-direction: column; }
+.layer { box-shadow: var(--soft); text-align: left; background: var(--panel-2); border: 1.5px solid var(--line-soft); border-radius: 10px; padding: 8px 12px; cursor: pointer; display: flex; flex-direction: column; }
 .layer.sel { border-color: var(--line); border-width: 3px; }
 .l-name { font-weight: 700; font-size: 15px; }
 .l-note { font-size: 13px; color: var(--muted); line-height: 1.3; }
 .parts-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; position: relative; z-index: 1; }
 .entry-line { margin: 0 0 8px; font-size: 14px; color: var(--ink); }
 .parts-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 36px; }
-.part { box-shadow: 3px 3px 0 var(--hard); position: relative; text-align: left; background: var(--panel); border: 1.5px solid var(--line-soft); border-radius: 10px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 84px; transition: border-color .15s, background-color .15s; }
+.part { box-shadow: var(--soft); position: relative; text-align: left; background: var(--panel); border: 1.5px solid var(--line-soft); border-radius: 10px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-height: 84px; transition: border-color .15s, background-color .15s; }
 .part.on-chain { border-color: var(--ink); }
 .part.now { border-color: var(--now); border-width: 3px; background: var(--now-bg); }
 .part.sel { outline: 3px solid var(--line); outline-offset: 2px; }
-.part.lit { border-color: var(--reach); border-width: 3px; background: var(--reach-bg); }
+.part.lit { border-color: var(--tone); border-width: 3px; background: var(--tone-bg); }
 /* Cut by the fix: dashed and grey, but the words keep full contrast. */
 .part.cut { border-style: dashed; border-color: var(--muted); background: var(--panel-2); }
 .part.cut .p-name { color: var(--muted); text-decoration: line-through; }
 .part.gate { border-color: var(--fix); border-width: 3px; background: var(--fix-bg); }
 .p-tag { position: absolute; top: -10px; left: 10px; background: var(--line); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 0 8px; border-radius: 6px; line-height: 20px; }
 :root[data-theme="dark"] .p-tag { color: #071224; }
-.part.lit .p-tag { background: var(--reach); }
+.part.lit .p-tag { background: var(--tone); }
 .p-name { font-weight: 700; font-size: 15px; margin-top: 4px; }
 .p-note { font-size: 13px; color: var(--muted); line-height: 1.3; }
-.p-folder { font-size: 13px; font-family: var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-folder { display: none; font-size: 13px; font-family: var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-shield { display: none; font-size: 13px; font-weight: 700; color: var(--fix); }
 .part.gate .p-shield { display: block; }
 .reach { padding-top: 12px; }
@@ -333,7 +353,7 @@ svg.map:not(.depth2) .elabel:not(.live):not(.traced), svg.map:not(.depth2) .d2 {
 .o-actions { display: flex; gap: 8px; margin-top: 12px; }
 
 /* End card overlay */
-.end-wrap { position: absolute; inset: 48px 0 0 0; display: none; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); z-index: 6; }
+.end-wrap { position: absolute; inset: 44px 0 0 0; display: none; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); z-index: 6; }
 .end-wrap.on { display: grid; }
 .end-wrap .outcome { width: 520px; box-shadow: var(--shadow), 0 0 40px color-mix(in srgb, var(--line) 30%, transparent); border-color: var(--line); animation: card-in .45s cubic-bezier(.2, .9, .3, 1.1); }
 @keyframes card-in { from { transform: translateY(14px) scale(.96); opacity: 0; } }
@@ -371,7 +391,7 @@ svg.map:not(.depth2) .elabel:not(.live):not(.traced), svg.map:not(.depth2) .d2 {
 .trace-step { display: flex; gap: 8px; width: 100%; text-align: left; background: var(--panel-2); border: 0; border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 14px; }
 .trace-step:hover { background: var(--now-bg); }
 .ts-t { font-family: var(--mono); color: var(--muted); }
-.legend { position: absolute; left: 16px; bottom: 12px; background: color-mix(in srgb, var(--panel) 88%, transparent); border-radius: 10px; padding: 6px 12px; }
+.legend { display: none; position: absolute; left: 16px; bottom: 44px; background: color-mix(in srgb, var(--panel) 88%, transparent); border-radius: 10px; padding: 6px 12px; }
 .legend ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 18px; font-size: 13px; color: var(--muted); }
 .legend li { display: flex; align-items: center; gap: 8px; }
 .k { width: 22px; height: 0; flex: none; border-top: 3px solid var(--edge); }
@@ -398,3 +418,36 @@ svg.map:not(.depth2) .elabel:not(.live):not(.traced), svg.map:not(.depth2) .d2 {
 :root.calm * { transition: none !important; animation: none !important; }
 :root.calm .stage::after { box-shadow: none; }
 :root.calm .slam { opacity: 0; }
+
+/* ---- Moment kit: colour isolation, the token, the one flash, the title on the scene, the blast radius and the wall that held ---- */
+svg.map.iso .node:not(.mfocus), svg.map.iso .grp, svg.map.iso .edge:not(.mpath), svg.map.iso .elabel:not(.mpath), svg.map.iso .flow { filter: grayscale(var(--iso)); opacity: calc(1 - .28 * var(--iso)); }
+.s-inside.iso .part:not(.mfocus), .s-inside.iso .layer, .s-inside.iso .reach-card { filter: grayscale(var(--iso)); opacity: calc(1 - .28 * var(--iso)); }
+.node.mfocus .node-box { stroke: var(--tone); stroke-width: 3; filter: drop-shadow(0 0 14px color-mix(in srgb, var(--tone) 50%, transparent)); }
+.edge.mpath { stroke: var(--tone); stroke-width: 4.5; }
+.elabel.mpath rect { stroke: var(--tone); stroke-width: 2.5; }
+.m-trail { fill: none; stroke: var(--tone); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; opacity: .85; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tone) 60%, transparent)); }
+.m-halo { fill: var(--tone); opacity: .28; }
+.m-core { fill: var(--tone); stroke: #fff; stroke-width: 3; }
+.m-eff rect { fill: var(--tone); }
+.m-eff text { font-size: 14px; font-weight: 700; fill: #fff; }
+:root[data-theme="dark"] .m-eff text { fill: #12060a; }
+.m-shock { fill: none; stroke: var(--tone); stroke-width: 5; pointer-events: none; }
+.m-pulse { fill: var(--now); stroke: var(--panel); stroke-width: 2; }
+.grp.held .grp-box { stroke: var(--fix); stroke-width: 3.5; stroke-dasharray: none; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--fix) 60%, transparent)); }
+.ring.blast { stroke-dasharray: 10 8; stroke-opacity: .8; stroke-width: 4; filter: none; }
+.part.mfocus { border-color: var(--tone); }
+.part.struck { background: var(--tone-bg); border-color: var(--tone); border-width: 3px; box-shadow: 0 0 24px color-mix(in srgb, var(--tone) 55%, transparent); }
+.m-tok { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; visibility: hidden; translate: -50% -50%; }
+.m-tok-dot { display: block; width: 22px; height: 22px; border-radius: 50%; background: var(--tone); border: 3px solid #fff; box-shadow: 0 0 0 6px color-mix(in srgb, var(--tone) 28%, transparent), 0 0 18px var(--tone); }
+.m-eff { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; visibility: hidden; translate: -50% -50%; background: var(--tone); color: #fff; font-size: 14px; font-weight: 700; padding: 3px 12px; border-radius: 999px; white-space: nowrap; }
+:root[data-theme="dark"] .m-eff:not(svg *) { color: #12060a; }
+.wall.held { border-color: var(--fix); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fix) 18%, transparent), 0 0 30px color-mix(in srgb, var(--fix) 55%, transparent); }
+.s-inside.m .limit { display: none; }
+.s-inside.m .in-body { grid-template-columns: minmax(0, 1fr); }
+.reach-card.blast { border-style: dashed; background: color-mix(in srgb, var(--reach-bg) 60%, var(--panel)); }
+.m-title { position: absolute; left: 50%; bottom: 15%; z-index: 8; padding: 30px 84px; text-align: center; pointer-events: none; opacity: 0; visibility: hidden; transform: translate(-50%, 0); }
+.m-title::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--bg) 90%, transparent) 0%, color-mix(in srgb, var(--bg) 80%, transparent) 55%, transparent 100%); }
+.m-title-t { font-size: clamp(34px, 5.4vw, 66px); font-weight: 800; letter-spacing: -.01em; line-height: 1.1; color: var(--tone); white-space: nowrap; }
+.stage.diving .scene { transition: none !important; }
+.stage.diving.at-1 .s-map, .stage.diving.at-2 .s-map, .stage.diving.at-3 .s-inside { pointer-events: auto; }
+:root.calm .cam, :root.calm .m-title { transition: none; }
