@@ -34,6 +34,6 @@ The page also marks: `data-wow="now"` (shows `now`), `data-wow="phase"` (shows t
 
 Keys: Space play/pause, Left/Right previous/next beat, Up/Down speed, Home/End. A focused slider keeps its own arrows; Space on it plays and pauses. `onPlayerKey(p, event)` is the handler.
 
-**Minimum hold:** inside a beat, story time slows when the gap to the next beat is shorter than `max(2 s, chars/17)`; at speed `x` the hold is divided by `x`. Step mode stops at each beat. The default is 1x play mode.
+**Minimum hold:** inside a beat, story time slows when the gap to the next beat is shorter than `max(1 s, chars/25)`; at speed `x` the hold is divided by `x`. Step mode stops at each beat. The default is 1x play mode.
 
 A full working example: `tools/fixtures/stub-lens/`.
