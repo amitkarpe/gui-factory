@@ -73,9 +73,8 @@ Click a scene label or the "Go deeper" bar; Esc goes back to depth 1 at the same
 
 ## Proof (27 Nov 2026, SGT)
 
-- The full lane 0 gate (`tools/gate.mjs` from PR #18, head c610b48, with `blocks/` from contract head da4a3a3), headed Chrome, on `dist/`: **PASS**, 0 fails, for demo-1, the renamed and time-shifted demo-1 and the Ops story. That covers 0 console errors, 0 requests leaving the origin, axe-core (no serious or critical issue), label overlap, Now and phase equal to `stateAt(t)`, and light on a dark OS.
-- The contract gate on this branch (`tools/gate.mjs` skeleton at da4a3a3): PASS for the same 3 stories.
-- Frame rate in the gate's 8x tour, headed Chrome with GPU, 1440x900: median 60 fps.
+- The full gate (`tools/gate.mjs` on main at 5bc6d71, with the shared `blocks/` from main), **headless Chrome** (headed: not run), on the rebuilt `dist/` (second clean build byte-identical): **PASS** for `demo-1`, the shuffled `demo-1` and the Ops story. That covers 0 console errors, 0 requests leaving the origin, axe-core (no serious or critical issue), label overlap, Now and phase equal to `stateAt(t)`, light on a dark OS, and the third-party notices check.
+- Frame rate in the gate's tour, headless (software GL), 1440x900: median 61 fps. Not a headed GPU number.
 - A Tab walk reaches every visible control (27 of 27 at depth 1, 48 of 48 with the drawer open, demo-1).
 - Labels are DOM buttons marked `data-wow="label"`, so the gate measures their real boxes; `__lens.labels()` is `[]` (no text is drawn inside the canvas).
 
