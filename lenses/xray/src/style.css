@@ -90,7 +90,7 @@ button { font: inherit; color: inherit; }
 .phases li.cur .ph-n { background: #fff; color: var(--line); }
 .now-row { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .now-k { font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--now); flex: none; }
-.phase-now { font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--line); flex: none; }
+.phase-now { font-size: 15px; font-weight: 800; color: var(--line); flex: none; }
 .phase-now::after { content: "·"; margin-left: 12px; color: var(--muted); }
 .now-line { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 600; min-height: 33px; }
 .now-line.fresh { animation: now-in .2s ease-out; }
