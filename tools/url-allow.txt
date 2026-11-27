@@ -1,0 +1,13 @@
+# Exact URLs a lens dist/ may contain in a place that makes a request (src=, href=, url(, fetch(, import(,
+# WebSocket(, EventSource(, sendBeacon(). One URL per line, exact match. The validator reviews this file.
+# The runtime abort in tools/gate.mjs stays the real control: a listed URL that the page requests still fails.
+# XML namespaces (not fetched; libraries put them next to href/src names)
+http://www.w3.org/1999/xhtml
+http://www.w3.org/1999/xlink
+http://www.w3.org/2000/svg
+http://www.w3.org/2000/xmlns/
+http://www.w3.org/XML/1998/namespace
+http://www.w3.org/1998/Math/MathML
+# Framework error-message links (text only, never fetched)
+https://react.dev/errors/
+https://svelte.dev/e/

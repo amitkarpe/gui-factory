@@ -38,7 +38,6 @@ export async function start(opt = {}) {
 
   function render() {
     const s = stateAt(story, p.t);
-    if (opt.renderHook) opt.renderHook(s);
     $("now").textContent = s.now;
     $("phase").textContent = s.stageName;
     phases.forEach((li, i) => li.classList.toggle("on", i === s.stageIndex));
@@ -56,6 +55,7 @@ export async function start(opt = {}) {
       $("end-headline").textContent = story.outcome ? story.outcome.headline : story.title;
       $("end-numbers").textContent = n.requests + " requests, " + n.findings + " findings, " + n.beats + " moments";
     }
+    if (opt.renderHook) opt.renderHook(s, lens);
   }
 
   const lens = exposeLens(p, {
@@ -78,6 +78,6 @@ export async function start(opt = {}) {
     if (!lens.calmOn) { n.classList.remove("enter"); void n.offsetWidth; n.classList.add("enter"); }
   });
   render();
-  if (!lens.calmOn) p.play();
+  if (!lens.calmOn && !opt.noAutoplay) p.play();
   return { story, player: p, lens, render };
 }
