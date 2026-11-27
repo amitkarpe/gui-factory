@@ -205,7 +205,9 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     const SLAM = 0.72;
     const mx = f.mx;
     // The moment: the token reaches the parts one by one; from the impact on the whole path stays lit (the story keeps what it learned).
-    const tokF = mx.inC >= 0 ? smooth(clamp01(mx.inC)) : -1;
+    // With the fix on, the cause token stops at the gate part and no effect comes back (the moment kit sends none).
+    const gi = blocked && world.gate ? tokIds.indexOf(world.gate) : -1, tokTot = tokCum[tokCum.length - 1] || 1;
+    const tokF = mx.inC >= 0 ? smooth(clamp01(mx.inC)) * (gi >= 0 ? tokCum[gi + 1] / tokTot : 1) : -1;
     let mLit = 0;
     if (CL) {
       if (mx.impacted && !blocked) mLit = tokIds.length;

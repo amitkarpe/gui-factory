@@ -92,8 +92,8 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const liveGroups = groups.filter((id) => groupBox[id]).sort((a, b) => depthOf(b) - depthOf(a));
 
   // ---- draw ----
-  // Group titles and labels sit above the moving packet, so no line or trail ever runs through their words.
-  const L = { groups: s("g"), ring: s("g"), edges: s("g"), flow: s("g"), nodes: s("g"), beam: s("g"), pulse: s("g"), mk: s("g"), titles: s("g"), labels: s("g"), tags: s("g") };
+  // The moving packet, its trail and the next-step line run UNDER the boxes (no line over a box's words); group titles and labels sit above all.
+  const L = { groups: s("g"), ring: s("g"), edges: s("g"), flow: s("g"), pulse: s("g"), nodes: s("g"), beam: s("g"), mk: s("g"), titles: s("g"), labels: s("g"), tags: s("g") };
   const defs = s("defs");
   svg.append(defs, ...Object.values(L));
 
@@ -253,7 +253,8 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   // Arrival ping (a ring that spreads from the receiving box) and the "next" line that draws toward the next step.
   const ping = s("rect", { class: "ping", rx: 14, visibility: "hidden" });
   const nextLine = s("path", { class: "next-line", d: "", visibility: "hidden" });
-  L.pulse.append(nextLine, trail, selfRing, ping, dot);
+  const nextHead = s("circle", { class: "next-head", r: 5, visibility: "hidden" });
+  L.pulse.append(nextLine, nextHead, trail, selfRing, ping, dot);
   // Moment kit: the cause token, its trail, the effect pill, the ring at the impact and the pulses of the real requests.
   const mTrail = s("path", { class: "m-trail", d: "", visibility: "hidden" });
   const mTok = s("g", { class: "m-tok", visibility: "hidden" }, s("circle", { r: 20, class: "m-halo" }), s("circle", { r: 8.5, class: "m-core" }));
@@ -270,7 +271,13 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     if (!routeCache.has(key)) {
       const e = edgeEls.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
       let pts = e ? (e.a === a ? e.pts : e.pts.slice().reverse()) : [];
-      if (!pts.length) { const p = centre(a), q = centre(b); const mx = (p.x + q.x) / 2, my = Math.min(p.y, q.y) - 60; pts = [p, { x: mx, y: my }, q]; }
+      if (!pts.length) {
+        // No link drawn between the two: the way is the first of a few simple lines that crosses no other box (never a line over a box's words).
+        const p = centre(a), q = centre(b), mx = (p.x + q.x) / 2, others = Object.keys(nodeBox).filter((id) => id !== a && id !== b).map((id) => nodeBox[id]);
+        const crossings = (c: { x: number; y: number }[]) => { let n = 0; for (let i = 0; i + 1 < c.length; i++) for (let k = 0; k <= 24; k++) { const x = c[i].x + (c[i + 1].x - c[i].x) * k / 24, y = c[i].y + (c[i + 1].y - c[i].y) * k / 24; if (others.some((o) => x > o.x - 6 && x < o.x + o.w + 6 && y > o.y - 6 && y < o.y + o.h + 6)) n++; } return n; };
+        const cands = [[p, q], [p, { x: mx, y: Math.min(p.y, q.y) - 60 }, q], [p, { x: p.x, y: q.y }, q], [p, { x: q.x, y: p.y }, q], [p, { x: mx, y: Math.max(p.y, q.y) + 60 }, q]];
+        pts = cands.map((c) => ({ c, n: crossings(c) })).sort((u, v) => u.n - v.n)[0].c;
+      }
       const len = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
       routeCache.set(key, { pts, len, total: len.reduce((x, y) => x + y, 0) });
     }
@@ -399,11 +406,13 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     const nb = f.next, nFrom = nb ? world.actorNode(nb.from) : null, nTo = nb ? world.actorNode(nb.to) : null;
     if (nb && nFrom && nTo && nFrom !== nTo && f.depth <= 2 && !f.calm) {
       const r = route(nFrom, nTo);
-      const k = ease(clamp01((f.t - arrive) / Math.max(0.2, nb.t - arrive)));
+      // Linear: something moves at an even pace in every second of the wait, and the head dot shows where it is.
+      const k = clamp01((f.t - arrive) / Math.max(0.2, nb.t - arrive));
       const at = along(r, k);
       nextLine.setAttribute("d", [...r.pts.slice(0, at.i + 1), at].map((u, i) => (i ? "L" : "M") + u.x.toFixed(1) + " " + u.y.toFixed(1)).join(" "));
       nextLine.setAttribute("visibility", k > 0.001 ? "inherit" : "hidden");
-    } else nextLine.setAttribute("visibility", "hidden");
+      nextHead.setAttribute("cx", at.x.toFixed(1)); nextHead.setAttribute("cy", at.y.toFixed(1)); nextHead.setAttribute("visibility", k > 0.001 && k < 0.999 ? "inherit" : "hidden");
+    } else { nextLine.setAttribute("visibility", "hidden"); nextHead.setAttribute("visibility", "hidden"); }
 
     // Signature: X-ray beam through the focus, reach ring grows to the wall and stops there.
     if (fb && beam && !world.climax) {
@@ -456,7 +465,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       }
       fixTag?.setAttribute("visibility", blocked && mx.impacted ? "inherit" : "hidden");
     }
-    if (mx.win) { for (const el of [dot, selfRing, ping, nextLine]) el.setAttribute("visibility", "hidden"); trail.setAttribute("d", ""); }
+    if (mx.win) { for (const el of [dot, selfRing, ping, nextLine, nextHead]) el.setAttribute("visibility", "hidden"); trail.setAttribute("d", ""); }
     // The cause token travels the real path; the effect comes back along the same line.
     const rt = mx.seq.length >= 2 ? routeOfSeq(mx.seq) : null;
     const sm = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
@@ -469,7 +478,13 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     if (rt && mx.mapE >= 0 && effText) {
       const at = along(rt, 1 - sm(mx.mapE));
       const ex = Math.max(vx + effW / 2 + 8, Math.min(vx + vw - effW / 2 - 8, at.x)); // the pill stays inside the picture
-      mEff.setAttribute("transform", `translate(${ex.toFixed(1)} ${(at.y - 26).toFixed(1)})`); mEff.setAttribute("visibility", "inherit");
+      // It keeps clear of every box and label: the first free spot around the token (above, below, then further out).
+      let px = ex, py = at.y - 26;
+      search: for (const dy of [-26, 26, -50, 50, -74, 74]) for (const dx of [0, -(effW / 2 + 24), effW / 2 + 24]) {
+        const bx = { x: ex + dx - effW / 2, y: at.y + dy - 14, w: effW, h: 28 };
+        if (!taken.some((t) => hit(t, bx))) { px = ex + dx; py = at.y + dy; break search; }
+      }
+      mEff.setAttribute("transform", `translate(${px.toFixed(1)} ${py.toFixed(1)})`); mEff.setAttribute("visibility", mx.d > 0.3 ? "hidden" : "inherit");
     } else if (rt && effText && !story.impact && mx.m?.type === "climax" && mx.m.phase === "aftermath" && mx.tNode && nodeBox[mx.tNode]) {
       // No reach data (nothing to widen into a blast radius): the aftermath shows what the story has. The path stays lit and the effect rests on the target.
       const nb = nodeBox[mx.tNode], p = mx.m.p, o = Math.min(sm(p / 0.25), 1 - sm((p - 0.8) / 0.2));

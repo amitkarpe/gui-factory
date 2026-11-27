@@ -5,6 +5,7 @@ import type { World } from "./model";
 import { buildMap } from "./map";
 import type { Frame } from "./map";
 import { buildInside } from "./inside";
+import { buildExplode } from "./explode";
 import { buildWhy, outcomeCard } from "./why";
 import { momentFrame } from "./moment";
 import { h, setText, toggle } from "./dom";
@@ -62,6 +63,8 @@ function start(story: any) {
   svg.setAttribute("class", "map"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", "Blueprint map of the places and links");
   const sMap = h("div", { class: "scene s-map" }, svg);
   const sInside = h("div", { class: "scene s-inside" });
+  const sX = h("div", { class: "scene s-x" }); // the exploded view: where the moment lands, on the scene
+
   const sWhy = h("div", { class: "scene s-why" });
   const banner = h("div", { class: "finding-banner", "data-wow": "finding", role: "status" });
   const depthTag = h("p", { class: "depth-tag", "data-wow": "level" });
@@ -73,7 +76,7 @@ function start(story: any) {
   const endWrap = h("div", { class: "end-wrap" });
   const scan = h("div", { class: "scan", "aria-hidden": "true" });
   // One camera wraps the three scenes: a slow drift, a push-in at the moment, a pull-out after (all from t).
-  const cam = h("div", { class: "cam" }, sMap, sInside, sWhy);
+  const cam = h("div", { class: "cam" }, sMap, sInside, sX, sWhy);
   const stageLine = h("p", { class: "stage-line", "aria-hidden": "true" });
   const mTitle = h("div", { class: "m-title" }, h("span", { class: "m-title-t" }));
   const stage = h("main", { class: "stage", "data-wow": "stage" }, scan, cam, slam, h("div", { class: "stage-head" }, depthTag, nextChip, banner), stageLine, mTitle, endWrap);
@@ -118,12 +121,13 @@ function start(story: any) {
   const map = buildMap(world, svg, select);
   const inside = buildInside(world, sInside, select);
   const why = buildWhy(world, sWhy);
+  const xv = buildExplode(world, sX);
   // The dive aims at the focus box: its centre in scene pixels (layout, not zoomed).
   function setOrigins() {
     const p = world.focus ? map.nodePx(world.focus) : null;
     if (p) { stage.style.setProperty("--ox", p.x + "px"); stage.style.setProperty("--oy", p.y + "px"); }
   }
-  const relayoutAll = () => { inside.relayout(); setOrigins(); render(); };
+  const relayoutAll = () => { inside.relayout(); xv.relayout(); setOrigins(); render(); };
   requestAnimationFrame(relayoutAll);
   new ResizeObserver(() => relayoutAll()).observe(stage);
 
@@ -223,6 +227,7 @@ function start(story: any) {
     const mx = momentFrame(world, t, { calm: ui.calm, still, freezeP: (clock as any).freezeP ?? null, fix: ui.fix });
     // The proof is one continuous zoom into the focus box (depth 2, then 3): the dive follows the moment, not the beat list.
     const diving = ui.manual === null && mx.win && mx.inside;
+    const onX = diving && xv.on; // the moment lands on the exploded view; without layers or parts it falls back to the parts panel
     const depth = ui.manual ?? (diving ? (mx.d >= 0.5 ? 3 : Math.min(2, Math.max(1, world.autoDepth(t)))) : world.autoDepth(t));
     lens.depth = depth; // __lens.state().depth always tells the depth on screen, also when the camera moved by itself
     const f: Frame = { t, bi, beat, next, depth, calm: ui.calm, still, fix: ui.fix, sel: ui.sel, sigAt: world.finding ? (ui.manual === null ? world.diveAt : world.finding.t) : 0, mx, pulses: pulsesAt(story, t) };
@@ -244,15 +249,17 @@ function start(story: any) {
     if (diving) {
       const d = mx.d, sm = smoothS((d - 0.3) / 0.2);
       sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - sm); sMap.style.visibility = sm < 0.99 ? "visible" : "hidden";
-      sInside.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sInside.style.opacity = String(sm); sInside.style.visibility = sm > 0.01 ? "visible" : "hidden";
-    } else for (const sc of [sMap, sInside]) {
+      const sIn = onX ? sX : sInside;
+      sIn.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = String(sm); sIn.style.visibility = sm > 0.01 ? "visible" : "hidden";
+      (onX ? sInside : sX).style.visibility = "hidden"; // the other one stays out (the depth class would show the parts panel)
+    } else for (const sc of [sMap, sInside, sX]) {
       // Leaving the dive is a cut, not the depth animation: the scene must not slide back from its zoomed size.
       if (wasDiving) sc.style.transition = "none";
       sc.style.transform = ""; sc.style.opacity = ""; sc.style.visibility = "";
       if (wasDiving) { void sc.offsetWidth; sc.style.transition = ""; }
     }
     wasDiving = diving;
-    [sMap, sInside, sWhy].forEach((sc, i) => { const on = i === 0 ? depth <= 2 : i === 1 ? depth === 3 : depth === 4; sc.toggleAttribute("inert", !on); sc.setAttribute("aria-hidden", String(!on)); });
+    [sMap, sInside, sWhy, sX].forEach((sc, i) => { const on = i === 0 ? depth <= 2 : i === 1 ? depth === 3 && !onX : i === 2 ? depth === 4 : onX; sc.toggleAttribute("inert", !on); sc.setAttribute("aria-hidden", String(!on)); });
     depthBtns.forEach((b, i) => { toggle(b, "cur", depth === i + 1); b.setAttribute("aria-pressed", String(depth === i + 1)); });
     setText(depthHint, DEPTHS[depth - 1].hint);
     setText(depthTag, `Depth ${depth} of 4 · ${DEPTHS[depth - 1].name}`);
@@ -271,6 +278,7 @@ function start(story: any) {
     // Scenes.
     map.update(f);
     inside.update(f);
+    xv.update(f, onX);
     why.update(ui.fix);
 
     // Signature glow on the stage edge: a function of t, 1 s at the finding, then calm.
