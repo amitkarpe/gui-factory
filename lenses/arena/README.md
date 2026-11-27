@@ -61,7 +61,8 @@ with a blueprint grid and colour blooms; dark is night with neon edges.
 ## Round 3 (first 5 seconds)
 
 - Comets have longer tails; the stage ring draws in arc by arc, and a comet circles it while the story plays.
-- The "Outside the lab" zone is a slim badge column; the wall, parts and ring are bigger.
+- The "Outside the lab" zone is a small badge in the top-right corner (the lab outline has a notch for it); the lab and the ring use the full width.
+- Step arcs: an outer ring splits the current stage into one slot per step. A slot fills as its step plays, the newest slot pops, and a dot rides the fill. Calm shows the fill still.
 - The proof strike also throws a gold ring burst. Calm stays motion-free.
 - The Now line keeps its minimum hold (the shared player rule), so the first beats follow the story's own times.
 
