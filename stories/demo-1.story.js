@@ -441,7 +441,7 @@ window.STORY = {
       "to": "target",
       "port": 80,
       "title": "Bug proven",
-      "plain": "The server printed the marker word and named the account it runs as. The bug is proven: remote code execution.",
+      "plain": "Our request went in through the sign-up form, and the server ran our harmless command and named its account.",
       "why": "Remote code execution means someone outside made the server run their instruction, with no login.",
       "finding": true,
       "place": "render",
@@ -457,8 +457,9 @@ window.STORY = {
           "form",
           "render"
         ],
-        "effect": "marker word",
+        "effect": "the server ran our command",
         "title": "Bug proven",
+        "cause": "Our request went in through the sign-up form and reached the page builder.",
         "aftermath": "Someone outside made the server run their command, and the lab wall held."
       },
       "banner": "BUG PROVEN · critical · stays inside the container",

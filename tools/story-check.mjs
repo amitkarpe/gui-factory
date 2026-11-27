@@ -97,6 +97,9 @@ function valueAt(doc, pointer) {
 
 // ---- rules the schema cannot express (run only on a story that passes the schema) ----
 
+// Words a moment's title, effect, cause and aftermath must not use (whole words and their plurals, case-insensitive): a caption is for a newcomer.
+export const JARGON = Object.freeze(["marker", "payload", "rce", "exploit", "poc", "cve", "shell", "injection", "deserialization", "0day"]);
+
 export function ruleErrors(s) {
   const out = [];
   const need = (ok, code, where, msg) => { if (!ok) out.push(err(code, where, msg)); };
@@ -148,20 +151,30 @@ export function ruleErrors(s) {
     if (b.depth !== undefined) need(b.depth <= (s.depths || []).length, "DEPTH", "beats." + i + ".depth", "no depth " + b.depth);
   });
 
-  // moments (blocks/story/moment.mjs): at most one climax; ids exist; title at most 3 words; a climax has a short aftermath
+  // moments (blocks/story/moment.mjs): at most one climax; ids exist; title at most 3 words; a climax has a short aftermath;
+  // cause and aftermath at most 16 words; title, effect, cause and aftermath use no jargon; cause says more than the title
   const climaxes = s.beats.filter((b) => b.moment?.type === "climax");
   need(climaxes.length <= 1, "MOMENT_COUNT", "beats", "at most one climax per story, found " + climaxes.length);
   const words = (x) => x.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  const tokens = (x) => x.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const jargonIn = (x) => tokens(x).find((w) => JARGON.some((j) => w === j || w === j + "s" || w === j + "es"));
   s.beats.forEach((b, i) => {
     const m = b.moment, at = "beats." + i + ".moment.";
     if (m === undefined) return;
     if (m.actor !== undefined) need(isActor(m.actor), "REF", at + "actor", "no actor " + JSON.stringify(m.actor));
     for (const [k, id] of [["target", m.target], ...(m.path || []).map((x, j) => ["path." + j, x])]) need(isPlace(id), "REF", at + k, "no place " + JSON.stringify(id));
     need(words(m.title) <= 3, "MOMENT_TITLE", at + "title", "a moment title is at most 3 words, found " + words(m.title));
-    if (m.type === "climax") {
-      need(m.aftermath !== undefined, "MOMENT_AFTERMATH", at + "aftermath", "a climax needs an aftermath sentence");
-      if (m.aftermath !== undefined) need(words(m.aftermath) <= 25, "MOMENT_AFTERMATH", at + "aftermath", "the aftermath is one plain sentence of at most 25 words, found " + words(m.aftermath));
+    for (const k of ["title", "effect", "cause", "aftermath"]) {
+      const hit = m[k] === undefined ? undefined : jargonIn(m[k]);
+      if (hit !== undefined) out.push(err("MOMENT_JARGON", at + k, "the word \"" + hit + "\" is jargon; say it in plain words"));
     }
+    if (m.cause !== undefined) {
+      need(words(m.cause) <= 16, "MOMENT_CAUSE", at + "cause", "the cause is one plain sentence of at most 16 words, found " + words(m.cause));
+      const inCause = new Set(tokens(m.cause));
+      need(!tokens(m.title).every((w) => inCause.has(w)), "MOMENT_CAUSE", at + "cause", "the cause must tell more than the title: every title word is already in it");
+    }
+    if (m.aftermath !== undefined) need(words(m.aftermath) <= 16, "MOMENT_AFTERMATH", at + "aftermath", "the aftermath is one plain sentence of at most 16 words, found " + words(m.aftermath));
+    if (m.type === "climax") need(m.aftermath !== undefined, "MOMENT_AFTERMATH", at + "aftermath", "a climax needs an aftermath sentence");
   });
 
   // time: play clock t, real clock time

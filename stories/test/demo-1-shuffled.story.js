@@ -453,7 +453,7 @@ window.STORY = {
       "to": "who-e",
       "port": 80,
       "title": "Alt · Bug proven",
-      "plain": "Alt · The server printed the marker word and named the account it runs as. The bug is proven: remote code execution.",
+      "plain": "Alt · Our request went in through the sign-up form, and the server ran our harmless command and named its account.",
       "why": "Alt · Remote code execution means someone outside made the server run their instruction, with no login.",
       "finding": true,
       "place": "spot-k",
@@ -469,8 +469,9 @@ window.STORY = {
           "spot-j",
           "spot-k"
         ],
-        "effect": "Alt · marker word",
+        "effect": "Alt · the server ran our command",
         "title": "Alt · Bug proven",
+        "cause": "Alt · Our request went in through the sign-up form and reached the page builder.",
         "aftermath": "Alt · Someone outside made the server run their command, and the lab wall held."
       },
       "banner": "Alt · BUG PROVEN · critical · stays inside the container",
