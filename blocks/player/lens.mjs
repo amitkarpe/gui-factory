@@ -1,5 +1,5 @@
 // The window.__lens contract. The gate and the validator drive every lens through it.
-//   seek(t) play() pause() speed(x) depth(n) calm(on) state()
+//   seek(t) play() pause() speed(x) depth(n) calm(on) state() labels()
 //   state() -> {t, beatId, stage, now, depth, calm, playing, speed, mode}, where t, beatId, stage and now come from stateAt(t).
 // The lens keeps the DOM true to state(): the element marked data-wow="now" shows `now`,
 // data-wow="phase" shows the stage name, data-wow="theme" switches light and dark.
@@ -9,7 +9,8 @@ export function prefersCalm() {
 }
 
 // p: the player. onDepth(n) and onCalm(on) redraw the lens; both are required.
-export function exposeLens(p, { onDepth, onCalm, depth = 1, calm = prefersCalm() } = {}) {
+// labels(): canvas and WebGL lenses return their drawn label boxes [{x, y, w, h, text}] in CSS pixels (R14).
+export function exposeLens(p, { onDepth, onCalm, labels = () => [], depth = 1, calm = prefersCalm() } = {}) {
   if (typeof onDepth !== "function" || typeof onCalm !== "function") throw new Error("exposeLens needs onDepth and onCalm");
   const lens = {
     depth: depth,
@@ -32,6 +33,7 @@ export function exposeLens(p, { onDepth, onCalm, depth = 1, calm = prefersCalm()
     seek: lens.seek, play: lens.play, pause: lens.pause, speed: lens.speed,
     depth: (n) => lens.setDepth(n),
     calm: (on) => lens.setCalm(on),
+    labels: () => labels(),
     state: () => {
       const s = p.state();
       return { t: s.t, beatId: s.beatId, stage: s.stage, now: s.now, depth: lens.depth, calm: lens.calmOn, playing: s.playing, speed: s.speed, mode: s.mode };
