@@ -49,6 +49,31 @@ The page loads the story at run time through `blocks/story`. No story text is co
 5. **Speaker tags and the start request** (new). The step title floats over whoever acts. The first request drops
    in from outside the map.
 
+## Not a re-skin (old Arena in pentest-gui vs this one)
+
+| R3 says | Old Arena | Now |
+|---|---|---|
+| **Keep:** one map | One map | One map, built from story data only (no fixed ids) |
+| **Keep:** proof flag | Flag on the core | Flag, plus the 1.8 s proof strike along `impact.path` |
+| **Keep:** slow motion | Slow motion on the proof | 1x default, minimum hold per beat, Step mode |
+| **Keep:** "not tested" labels | Untouched parts said so | Fog of war first; after the proof, untouched parts say `impact.untested` |
+| **Fix:** small Now line at the bottom | Small, bottom | 28 px, top, under the phase chips; it never moves (gate R3) |
+| **Fix:** about 10 px labels | 10 to 11 px | 12 px minimum (gate R14) |
+| **Fix:** phase mismatch | Chip and bar disagreed | Phase and Now both come from `stateAt(t)` (gate checks after seek and play) |
+| **Fix:** 4x autoplay | 4x | 1x |
+| **Fix:** dark only | Dark only | Light first, opens light on a dark OS; dark in one click |
+| **Fix:** 4 requests instead of 5 | Left out the proof beat | End card counts from `stateAt`: 5 on demo-1 |
+
+New: the proof strike, "What if it was fixed?", fog of war, speaker tags, X-ray of any clicked part or actor.
+
+## DOM mirror and keyboard
+
+The map is SVG, not Canvas, so every word on it is real DOM text. The Now line, phase, finding card and end-card
+numbers are plain HTML. SVG text has no CSS box, so the map's labels are also measured and handed to the gate
+through `__lens.labels()` (R14). A Tab walk reaches every control: theme, calm, the fix switch, every part, actor
+and the core, the 4 depth tabs, the X-ray body, each step, and the player (35 stops on demo-1 at 1:10, 0 missed).
+While the result card is open, the map behind it is a dimmed backdrop with no tab stops.
+
 ## Stack and why
 
 | Part | Pick | Why |
@@ -64,7 +89,7 @@ The page loads the story at run time through `blocks/story`. No story text is co
 
 | What | Source | Licence |
 |---|---|---|
-| svelte 5.59.2 (the only package in the page) | npm | MIT |
+| svelte 5.59.2 and its dependency clsx 2.1.1 (the only packages in the page) | npm | MIT, MIT |
 | blocks/story, blocks/player | this repository | this repository |
 | vite, @sveltejs/vite-plugin-svelte, typescript, svelte-check | npm, build only, not shipped | MIT, MIT, Apache-2.0, MIT |
 | Layout, scene, arena, X-ray panel, icons, theme | built here | this repository |
@@ -93,10 +118,11 @@ The page loads the story at run time through `blocks/story`. No story text is co
 
 - **Desktop only**, sized for 1440 x 900. Smaller windows scale; phones are not designed for.
 - **Crowding.** Tested with up to 6 parts and 5 actor groups. A story with more than about 10 parts or 8 groups
-  will crowd the rings. Label widths are estimated, not measured; a very long wall name (over about 50 characters)
-  can run past the arc.
+  will crowd the rings. Name tags are measured; actor names wrap at about 13 characters into 2 lines.
 - **The fix replay is a picture of the fix, not a new run.** It uses `lesson.fix.gate` from the story.
 - **Only the first finding gets the strike.** Later findings count up, but do not replay the moment.
-- **Gate:** the lane 0 gate skeleton passes for 4 stories. The full gate (planted faults, tour, static scan) was
-  not in `tools/` when this was built; see the PR for its result.
+- **Gate:** the full gate from lane 0's gate PR (#19, not yet on main) passes for demo-1, the shuffled demo-1 and
+  the Ops story, headless and headed (60 fps median). The skeleton gate on main passes too. Run it again when #19 merges.
+- **Crowding is checked only on these 3 stories:** a sweep every 0.25 s at all 4 depths, fix on and off, found 0
+  overlaps. Long part names on the left side can still reach the actor column.
 - **No cold-newcomer test yet.**
