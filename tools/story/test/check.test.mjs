@@ -6,7 +6,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath } from "node:url";
-import { checkStoryText, checkStory, scanText } from "../../story-check.mjs";
+import { checkStoryText, checkStory, scanText, JARGON } from "../../story-check.mjs";
 import { parseStory, checkStoryPath, storyPathFrom, loadStory } from "../../../blocks/story/load.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -243,4 +243,32 @@ test("schema 1.0 is frozen: its sha256 equals the one in docs/STORY-FORMAT.md", 
   const m = /schema\/story-1\.0\.schema\.json` sha256: `([0-9a-f]{64})`/.exec(doc);
   assert.ok(m, "docs/STORY-FORMAT.md names the schema sha256");
   assert.equal(sha, m[1], "a changed schema is a new version: make a new file");
+});
+
+// ---- plain words in moments (goal 4 iteration 3) ----
+
+test("moment jargon: the checker names the word and the field; the list is one exported constant", () => {
+  assert.deepEqual([...JARGON], ["marker", "payload", "rce", "exploit", "poc", "cve", "shell", "injection", "deserialization", "0day"]);
+  for (const word of JARGON) {
+    const s = structuredClone(BASE);
+    s.beats[4].moment.effect = "A " + word.toUpperCase() + " ran";
+    const e = checkStory(s).filter((x) => x.code === "MOMENT_JARGON");
+    assert.equal(e.length, 1, word);
+    assert.ok(JSON.stringify(e[0]).includes(word) && JSON.stringify(e[0]).includes("beats.4.moment.effect"), word + ": " + JSON.stringify(e[0]));
+  }
+  const s = structuredClone(BASE);
+  for (const plural of ["exploits", "Payloads", "SHELLS", "injections", "pocs", "cves", "rces", "0days"]) {
+    s.beats[4].moment.effect = "The " + plural + " ran";
+    assert.equal(checkStory(s).filter((x) => x.code === "MOMENT_JARGON").length, 1, plural);
+  }
+  s.beats[4].moment.effect = "shellfish and exploited and rcea and markerless"; // whole words and plurals only
+  assert.deepEqual(checkStory(s).filter((x) => x.code === "MOMENT_JARGON"), []);
+});
+
+test("moment cause: 16 words is the limit, a different title is fine", () => {
+  const s = structuredClone(BASE);
+  s.beats[4].moment.cause = "word ".repeat(16).trim();
+  assert.deepEqual(checkStory(s), []);
+  s.beats[4].moment.aftermath = "word ".repeat(16).trim();
+  assert.deepEqual(checkStory(s), []);
 });

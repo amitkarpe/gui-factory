@@ -599,11 +599,11 @@
    "delete": "beats.4.moment.aftermath"
   },
   {
-   "name": "aftermath over 25 words",
+   "name": "aftermath over 16 words",
    "code": "MOMENT_AFTERMATH",
    "from": "goal 4 moment kit",
    "set": {
-    "beats.4.moment.aftermath": "word word word word word word word word word word word word word word word word word word word word word word word word word word"
+    "beats.4.moment.aftermath": "word word word word word word word word word word word word word word word word word"
    }
   },
   {
@@ -636,6 +636,54 @@
    "from": "goal 4 moment kit",
    "set": {
     "beats.0.aftermath": "x"
+   }
+  },
+  {
+   "name": "moment title uses a jargon word",
+   "code": "MOMENT_JARGON",
+   "from": "goal 4 iteration 3 plain words",
+   "set": {
+    "beats.4.moment.title": "Shell found"
+   }
+  },
+  {
+   "name": "moment effect uses a jargon word",
+   "code": "MOMENT_JARGON",
+   "from": "goal 4 iteration 3 plain words",
+   "set": {
+    "beats.4.moment.effect": "marker word"
+   }
+  },
+  {
+   "name": "moment cause uses a jargon word",
+   "code": "MOMENT_JARGON",
+   "from": "goal 4 iteration 3 plain words",
+   "set": {
+    "beats.4.moment.cause": "An injection reached the memory setting."
+   }
+  },
+  {
+   "name": "moment aftermath uses a jargon word (any case)",
+   "code": "MOMENT_JARGON",
+   "from": "goal 4 iteration 3 plain words",
+   "set": {
+    "beats.4.moment.aftermath": "The PoC worked and the agent kept a way back."
+   }
+  },
+  {
+   "name": "moment cause over 16 words",
+   "code": "MOMENT_CAUSE",
+   "from": "goal 4 iteration 3 plain words",
+   "set": {
+    "beats.4.moment.cause": "word word word word word word word word word word word word word word word word word"
+   }
+  },
+  {
+   "name": "moment cause only repeats the title",
+   "code": "MOMENT_CAUSE",
+   "from": "goal 4 iteration 3 plain words",
+   "set": {
+    "beats.4.moment.cause": "The memory was raised."
    }
   }
  ],
