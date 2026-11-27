@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gui-factory:story:1.0",
+  "title": "Story format 1.0",
+  "description": "One story: who (actors), where (places, links), when (stages, beats), why (why, about, lesson), proof (finding, result, evidence, outcome). Frozen: a new version is a new file. Rules the schema cannot express live in tools/story-check.mjs.",
+  "$ref": "#/$defs/story",
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$"},
+    "unsafe": {"type": "string", "pattern": "[<>\\u0000-\\u001f\\u007f\\u00ad\\u180e\\u200b-\\u200d\\u2028\\u2029\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\u3164\\ufeff\\ud800-\\udfff]"},
+    "short": {"type": "string", "minLength": 1, "maxLength": 120, "not": {"$ref": "#/$defs/unsafe"}},
+    "text": {"type": "string", "minLength": 1, "maxLength": 300, "not": {"$ref": "#/$defs/unsafe"}},
+    "shorts": {"type": "array", "items": {"$ref": "#/$defs/short"}},
+    "ids": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+    "secs": {"type": "number", "minimum": 0, "maximum": 86400},
+    "port": {"type": "integer", "minimum": 0, "maximum": 65535},
+    "time": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$"},
+    "severity": {"enum": ["info", "low", "medium", "high", "critical"]},
+    "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+    "ip": {"type": "string", "pattern": "^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$|^[0-9a-fA-F:]{2,39}$"},
+    "cidr": {"type": "string", "pattern": "^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)/(3[0-2]|[12]?\\d)$|^[0-9a-fA-F:]{2,39}/(12[0-8]|1[01]\\d|[1-9]?\\d)$"},
+    "href": {"type": "string", "maxLength": 300, "pattern": "^(https://[A-Za-z0-9.-]+(:\\d{1,5})?(/[A-Za-z0-9._~/#-]*)?|[A-Za-z0-9_][A-Za-z0-9._~/#-]*)$", "not": {"type": "string", "pattern": "\\.\\."}},
+    "story": {
+      "type": "object", "additionalProperties": false,
+      "required": ["storyFormat", "id", "title", "goal", "duration", "focus", "actors", "places", "stages", "beats"],
+      "properties": {
+        "storyFormat": {"const": "1.0"},
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"$ref": "#/$defs/short"},
+        "goal": {"$ref": "#/$defs/text"},
+        "duration": {"type": "number", "exclusiveMinimum": 0, "maximum": 86400},
+        "focus": {"$ref": "#/$defs/id"},
+        "startedAt": {"$ref": "#/$defs/time"},
+        "subject": {"$ref": "#/$defs/subject"},
+        "actors": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/id"}, "additionalProperties": {"$ref": "#/$defs/actor"}},
+        "places": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/id"}, "additionalProperties": {"$ref": "#/$defs/place"}},
+        "links": {"type": "array", "items": {"$ref": "#/$defs/link"}},
+        "stages": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/stage"}},
+        "beats": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/beat"}},
+        "impact": {"$ref": "#/$defs/impact"},
+        "outcome": {"$ref": "#/$defs/outcome"},
+        "lesson": {"$ref": "#/$defs/lesson"},
+        "depths": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/$defs/depth"}}
+      }
+    },
+    "subject": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "ref"],
+      "properties": {
+        "kind": {"$ref": "#/$defs/id"}, "ref": {"$ref": "#/$defs/short"}, "label": {"$ref": "#/$defs/short"}, "severity": {"$ref": "#/$defs/severity"}
+      }
+    },
+    "actor": {
+      "type": "object", "additionalProperties": false, "required": ["name", "role", "place"],
+      "properties": {
+        "name": {"$ref": "#/$defs/short"}, "role": {"$ref": "#/$defs/short"}, "place": {"$ref": "#/$defs/id"},
+        "kind": {"enum": ["person", "agent", "system"]}, "color": {"$ref": "#/$defs/color"}, "icon": {"$ref": "#/$defs/id"},
+        "about": {"$ref": "#/$defs/text"}, "safe": {"$ref": "#/$defs/text"}
+      }
+    },
+    "place": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "name"],
+      "properties": {
+        "kind": {"enum": ["area", "network", "outside", "node", "part"]}, "name": {"$ref": "#/$defs/short"}, "in": {"$ref": "#/$defs/id"},
+        "short": {"$ref": "#/$defs/short"}, "where": {"$ref": "#/$defs/short"}, "caption": {"$ref": "#/$defs/short"},
+        "note": {"$ref": "#/$defs/text"}, "about": {"$ref": "#/$defs/text"}, "safe": {"$ref": "#/$defs/text"},
+        "port": {"oneOf": [{"$ref": "#/$defs/port"}, {"type": "null"}]}, "ip": {"$ref": "#/$defs/ip"}, "cidr": {"$ref": "#/$defs/cidr"},
+        "service": {"$ref": "#/$defs/short"}, "software": {"$ref": "#/$defs/short"}, "folder": {"$ref": "#/$defs/short"},
+        "hit": {"enum": ["entry", "path"]},
+        "layers": {"type": "array", "items": {"$ref": "#/$defs/layer"}}
+      }
+    },
+    "layer": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"$ref": "#/$defs/short"}, "note": {"$ref": "#/$defs/short"}, "about": {"$ref": "#/$defs/text"}}
+    },
+    "link": {
+      "type": "object", "additionalProperties": false, "required": ["a", "b", "label"],
+      "properties": {"a": {"$ref": "#/$defs/id"}, "b": {"$ref": "#/$defs/id"}, "label": {"$ref": "#/$defs/short"}, "blocked": {"type": "boolean"}}
+    },
+    "stage": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name", "t", "what"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "name": {"$ref": "#/$defs/short"}, "t": {"$ref": "#/$defs/secs"}, "what": {"$ref": "#/$defs/text"},
+        "act": {"$ref": "#/$defs/short"}, "color": {"$ref": "#/$defs/color"}
+      }
+    },
+    "beat": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "t", "type", "stage", "actor", "from", "to", "title", "plain", "why"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "t": {"$ref": "#/$defs/secs"}, "time": {"$ref": "#/$defs/time"}, "dur": {"$ref": "#/$defs/secs"},
+        "type": {"enum": ["start", "connect", "scope", "plan", "handoff", "think", "look", "probe", "prepare", "try", "proof", "record", "stop", "review", "judge", "done", "cleanup"]},
+        "stage": {"$ref": "#/$defs/id"}, "lane": {"$ref": "#/$defs/id"}, "count": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "actor": {"$ref": "#/$defs/id"}, "from": {"$ref": "#/$defs/id"}, "to": {"$ref": "#/$defs/id"},
+        "port": {"$ref": "#/$defs/port"}, "place": {"$ref": "#/$defs/id"},
+        "title": {"$ref": "#/$defs/short"}, "plain": {"$ref": "#/$defs/text"}, "why": {"$ref": "#/$defs/text"},
+        "banner": {"$ref": "#/$defs/short"}, "carry": {"$ref": "#/$defs/short"},
+        "depth": {"type": "integer", "minimum": 1, "maximum": 4},
+        "result": {"enum": ["ok", "fail", "wait", "skip"]}, "severity": {"$ref": "#/$defs/severity"}, "finding": {"type": "boolean"},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}
+      }
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false, "required": ["label", "href"],
+      "properties": {"label": {"$ref": "#/$defs/short"}, "href": {"$ref": "#/$defs/href"}}
+    },
+    "impact": {
+      "type": "object", "additionalProperties": false, "required": ["entry", "path", "reach", "limit"],
+      "properties": {
+        "entry": {"$ref": "#/$defs/short"}, "path": {"$ref": "#/$defs/ids"}, "reach": {"$ref": "#/$defs/shorts"}, "limit": {"$ref": "#/$defs/text"},
+        "note": {"$ref": "#/$defs/text"}, "undo": {"$ref": "#/$defs/text"}, "label": {"$ref": "#/$defs/short"}, "untested": {"$ref": "#/$defs/short"}
+      }
+    },
+    "outcome": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "headline": {"$ref": "#/$defs/short"}, "result": {"enum": ["ok", "fail", "partial"]}, "next": {"$ref": "#/$defs/text"},
+        "points": {"type": "array", "items": {"$ref": "#/$defs/point"}}
+      }
+    },
+    "point": {
+      "type": "object", "additionalProperties": false, "required": ["label"],
+      "properties": {"label": {"$ref": "#/$defs/short"}, "value": {"$ref": "#/$defs/short"}, "count": {"enum": ["requests", "findTime"]}}
+    },
+    "lesson": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "matters": {"$ref": "#/$defs/text"}, "defences": {"$ref": "#/$defs/shorts"},
+        "fix": {
+          "type": "object", "additionalProperties": false, "required": ["text"],
+          "properties": {
+            "text": {"$ref": "#/$defs/text"}, "steps": {"$ref": "#/$defs/shorts"}, "before": {"$ref": "#/$defs/short"}, "after": {"$ref": "#/$defs/short"},
+            "beforeNote": {"$ref": "#/$defs/text"}, "afterNote": {"$ref": "#/$defs/text"}, "chain": {"$ref": "#/$defs/shorts"}, "gate": {"$ref": "#/$defs/id"}
+          }
+        }
+      }
+    },
+    "depth": {
+      "type": "object", "additionalProperties": false, "required": ["name", "why"],
+      "properties": {"name": {"$ref": "#/$defs/short"}, "short": {"$ref": "#/$defs/short"}, "why": {"$ref": "#/$defs/text"}, "alt": {"$ref": "#/$defs/text"}}
+    }
+  }
+}
