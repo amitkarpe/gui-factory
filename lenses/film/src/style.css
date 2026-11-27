@@ -57,7 +57,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #lb i:first-child { top: 0; transform: translateY(-100%); }
 #lb i:last-child { bottom: 0; transform: translateY(100%); }
 #stage.letterbox #lb i { transform: none; }
-#stage.letterbox #whatif, #stage.letterbox #findchip { opacity: 0; transition: opacity .2s ease; }
+#stage.letterbox #whatif, #stage.letterbox #findchip { visibility: hidden; } /* instant: a half-faded card fails the contrast check */
 #leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #leaders line { stroke: var(--leader); stroke-width: 1; }
 #labels { position: absolute; inset: 0; pointer-events: none; }

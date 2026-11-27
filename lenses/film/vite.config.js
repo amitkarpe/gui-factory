@@ -25,16 +25,30 @@ function notices() {
           if (!pkgs.has(name)) pkgs.set(name, dir);
         }
       }
+      // Transitive packages: follow each bundled package's own dependencies in node_modules.
+      const queue = [...pkgs];
+      while (queue.length) {
+        const [, dir] = queue.pop();
+        const deps = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).dependencies || {};
+        for (const d of Object.keys(deps)) {
+          if (pkgs.has(d)) continue;
+          const dd = [join(dir, "node_modules", d), join(dir, "..", d)].find((x) => existsSync(join(x, "package.json")));
+          if (dd) { pkgs.set(d, dd); queue.push([d, dd]); }
+        }
+      }
+      const list = [];
       let out = "THIRD-PARTY-NOTICES for the Film lens (lenses/film/dist).\n" +
         "Made at build time from the bundle's module list. Every bundled package is listed with its licence text.\n\n";
       for (const [name, dir] of [...pkgs].sort()) {
         const pj = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+        list.push({ name, version: pj.version, license: typeof pj.license === "string" ? pj.license : (pj.license && pj.license.type) || "UNKNOWN" });
         const lic = readdirSync(dir).find((f) => /^licen[cs]e/i.test(f));
         out += "=".repeat(72) + "\n" + name + " " + pj.version + "\nLicence: " + pj.license + "\n" +
           (pj.homepage ? "Home: " + pj.homepage + "\n" : "") + "\n" +
           (lic && existsSync(join(dir, lic)) ? readFileSync(join(dir, lic), "utf8").trim() : "(no licence file in the package)") + "\n\n";
       }
       this.emitFile({ type: "asset", fileName: "THIRD-PARTY-NOTICES", source: out });
+      this.emitFile({ type: "asset", fileName: "third-party.json", source: JSON.stringify(list, null, 2) + "\n" });
     },
   };
 }
