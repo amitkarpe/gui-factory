@@ -1,0 +1,13 @@
+{
+  "name": "gui-factory-tools",
+  "private": true,
+  "type": "module",
+  "description": "Story checker and its tests. Lane 0 adds the gate here.",
+  "scripts": {
+    "story-check": "node story-check.mjs",
+    "test:story": "node --test --test-reporter=spec story/test/"
+  },
+  "dependencies": {
+    "ajv": "8.20.0"
+  }
+}

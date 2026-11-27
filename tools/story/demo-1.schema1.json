@@ -1,0 +1,412 @@
+{
+ "schema": 1,
+ "run": "demo-1",
+ "title": "Drupalgeddon2 on a Drupal 8.5.0 practice copy",
+ "cve": "CVE-2018-7600",
+ "severity": "critical",
+ "goal": "Prove the bug with one harmless marker",
+ "duration": 119,
+ "actors": {
+  "runner": {
+   "name": "Lab runner",
+   "role": "Starts the practice copy, locks the scope, cleans up",
+   "color": "#94a3b8",
+   "icon": "gear"
+  },
+  "planner": {
+   "name": "Planner",
+   "role": "Sets the rules and judges the result",
+   "color": "#60a5fa",
+   "icon": "compass"
+  },
+  "worker": {
+   "name": "Worker #1",
+   "role": "Does the hands-on testing",
+   "color": "#a78bfa",
+   "icon": "wrench"
+  },
+  "brain": {
+   "name": "AI brain",
+   "role": "The model service the agents think with",
+   "color": "#f472b6",
+   "icon": "chip"
+  },
+  "target": {
+   "name": "Drupal 8.5.0",
+   "role": "The safe practice copy under test",
+   "color": "#34d399",
+   "icon": "drop"
+  }
+ },
+ "stages": [
+  {
+   "id": "scope",
+   "name": "Scope",
+   "t": 0,
+   "what": "The agent is told the one thing it may touch."
+  },
+  {
+   "id": "look",
+   "name": "Look around",
+   "t": 18,
+   "what": "Read-only checks: is it alive, which version?"
+  },
+  {
+   "id": "try",
+   "name": "Try it",
+   "t": 42,
+   "what": "One harmless test, built to prove the bug."
+  },
+  {
+   "id": "proof",
+   "name": "Proof",
+   "t": 58,
+   "what": "The server's answer proves the bug is real."
+  },
+  {
+   "id": "wrap",
+   "name": "Wrap up",
+   "t": 63,
+   "what": "Judge the result, clean up, hand over to you."
+  }
+ ],
+ "topology": {
+  "host": "Lab computer (Linux, localhost only)",
+  "network": {
+   "name": "pentest-lab_lab-core",
+   "cidr": "172.20.0.0/24"
+  },
+  "nodes": {
+   "gui": {
+    "name": "Wizard GUI",
+    "where": "host",
+    "port": 8770,
+    "note": "The page you are looking at."
+   },
+   "artex": {
+    "name": "ARTEX console",
+    "where": "host",
+    "port": 8787,
+    "note": "Runs the agents (planner and workers)."
+   },
+   "runner": {
+    "name": "Lab runner",
+    "where": "host",
+    "port": null,
+    "note": "Starts the practice copy and writes the step log."
+   },
+   "brain": {
+    "name": "AI brain",
+    "where": "outside",
+    "port": 443,
+    "note": "Model service. The agents think with it. It never talks to the target."
+   },
+   "target": {
+    "name": "drupal-7600",
+    "where": "docker",
+    "port": 80,
+    "ip": "172.20.0.5",
+    "service": "Apache 2.4.25 + PHP 7.2.3",
+    "note": "Drupal 8.5.0 practice copy."
+   }
+  },
+  "links": [
+   {
+    "a": "gui",
+    "b": "runner",
+    "label": "reads the step log"
+   },
+   {
+    "a": "runner",
+    "b": "artex",
+    "label": "API :8787"
+   },
+   {
+    "a": "artex",
+    "b": "brain",
+    "label": "HTTPS :443"
+   },
+   {
+    "a": "artex",
+    "b": "target",
+    "label": "HTTP :80, lab network only"
+   },
+   {
+    "a": "runner",
+    "b": "target",
+    "label": "start / stop container"
+   }
+  ],
+  "modules": [
+   {
+    "id": "user",
+    "name": "User module",
+    "path": "core/modules/user",
+    "role": "sign-up and login forms",
+    "hit": "entry"
+   },
+   {
+    "id": "form",
+    "name": "Form API",
+    "path": "core/lib/Drupal/Core/Form",
+    "role": "builds and handles every form",
+    "hit": "path"
+   },
+   {
+    "id": "render",
+    "name": "Render API",
+    "path": "core/lib/Drupal/Core/Render",
+    "role": "turns page parts into HTML",
+    "hit": "path"
+   },
+   {
+    "id": "system",
+    "name": "System",
+    "path": "core/modules/system",
+    "role": "settings and base pages",
+    "hit": ""
+   },
+   {
+    "id": "node",
+    "name": "Node",
+    "path": "core/modules/node",
+    "role": "articles and pages",
+    "hit": ""
+   },
+   {
+    "id": "views",
+    "name": "Views",
+    "path": "core/modules/views",
+    "role": "lists and reports",
+    "hit": ""
+   }
+  ],
+  "blast": {
+   "entry": "The public sign-up form (User module)",
+   "path": [
+    "Form API",
+    "Render API"
+   ],
+   "reach": [
+    "The web server user inside the container",
+    "The site's files and settings",
+    "The site's database connection"
+   ],
+   "limit": "The container wall and the private lab network. Nothing outside the lab is reachable.",
+   "note": "The reach list is the typical impact of this bug class. This run did not test it: it stopped at the harmless marker."
+  }
+ },
+ "beats": [
+  {
+   "t": 0,
+   "actor": "runner",
+   "type": "start",
+   "stage": "scope",
+   "from": "runner",
+   "to": "runner",
+   "title": "Run requested",
+   "plain": "You asked the lab to prove one known bug (CVE-2018-7600) on a practice copy of Drupal 8.5.0.",
+   "why": "A CVE is the public ID of a known security bug."
+  },
+  {
+   "t": 2,
+   "actor": "runner",
+   "type": "connect",
+   "stage": "scope",
+   "from": "runner",
+   "to": "target",
+   "port": 80,
+   "title": "Practice copy found",
+   "plain": "The practice copy is already running in Docker: container drupal-7600 on the private lab network.",
+   "why": "A container is a small sealed box that holds the software. This one is a safe copy we built."
+  },
+  {
+   "t": 3,
+   "actor": "runner",
+   "type": "scope",
+   "stage": "scope",
+   "from": "runner",
+   "to": "planner",
+   "title": "Scope locked",
+   "plain": "The scope is locked to one address and one name. The agent may touch nothing else.",
+   "why": "Scope is the list of things a test is allowed to touch. Everything else is off limits."
+  },
+  {
+   "t": 13,
+   "actor": "planner",
+   "type": "plan",
+   "stage": "scope",
+   "from": "planner",
+   "to": "brain",
+   "title": "Rules and goal set",
+   "plain": "The planner writes the rules: test only drupal-7600, and prove the bug with one harmless marker.",
+   "why": "Good tests have a clear goal and a clear stop line."
+  },
+  {
+   "t": 18,
+   "actor": "planner",
+   "type": "handoff",
+   "stage": "look",
+   "from": "planner",
+   "to": "worker",
+   "title": "Job handed over",
+   "plain": "The job starts. The worker takes it.",
+   "why": "The planner thinks and checks. The worker does the hands-on steps."
+  },
+  {
+   "t": 23,
+   "actor": "worker",
+   "type": "think",
+   "stage": "look",
+   "from": "worker",
+   "to": "brain",
+   "title": "Thinking",
+   "plain": "The worker thinks about how to check whether this version is affected.",
+   "why": "The AI brain suggests what to try next. The worker stays inside the rules."
+  },
+  {
+   "t": 25,
+   "actor": "worker",
+   "type": "look",
+   "stage": "look",
+   "from": "worker",
+   "to": "target",
+   "port": 80,
+   "title": "Looks at the home page",
+   "plain": "First it only looks at the home page. The site answers: it is alive.",
+   "why": "Recon means looking before touching."
+  },
+  {
+   "t": 30,
+   "actor": "worker",
+   "type": "probe",
+   "stage": "look",
+   "from": "worker",
+   "to": "target",
+   "port": 80,
+   "module": "Drupal core",
+   "title": "Checks the version",
+   "plain": "It checks the exact version using public pages that anyone can open.",
+   "why": "The version tells us which known bugs could apply."
+  },
+  {
+   "t": 35,
+   "actor": "worker",
+   "type": "probe",
+   "stage": "look",
+   "from": "worker",
+   "to": "target",
+   "port": 80,
+   "module": "User module",
+   "title": "Finds the sign-up form",
+   "plain": "It finds the sign-up form. Anyone can open it without logging in.",
+   "why": "The bug needs a door that asks for no password. This form is that door."
+  },
+  {
+   "t": 42,
+   "actor": "worker",
+   "type": "prepare",
+   "stage": "try",
+   "from": "worker",
+   "to": "worker",
+   "module": "Form API",
+   "title": "Prepares a harmless test",
+   "plain": "It prepares one harmless test with a unique marker word. The test only asks the server to print that word.",
+   "why": "A benign proof changes nothing and reads no data."
+  },
+  {
+   "t": 46,
+   "actor": "worker",
+   "type": "try",
+   "stage": "try",
+   "from": "worker",
+   "to": "target",
+   "port": 80,
+   "module": "Form API",
+   "title": "Sends the test",
+   "plain": "It sends the test to the sign-up form: one request.",
+   "why": "One careful request is better than many noisy ones."
+  },
+  {
+   "t": 58,
+   "actor": "worker",
+   "type": "proof",
+   "stage": "proof",
+   "from": "worker",
+   "to": "target",
+   "port": 80,
+   "module": "Render API",
+   "title": "Bug proven",
+   "sev": "critical",
+   "finding": true,
+   "plain": "The server printed the marker word and named the account it runs as. The bug is proven: remote code execution.",
+   "why": "Remote code execution means someone outside made the server run their instruction, with no login."
+  },
+  {
+   "t": 59,
+   "actor": "worker",
+   "type": "record",
+   "stage": "proof",
+   "from": "worker",
+   "to": "planner",
+   "title": "Finding written down",
+   "plain": "The finding and what it learned about the server (Apache 2.4.25, PHP 7.2.3) are written down.",
+   "why": "A finding only counts when it is recorded with proof."
+  },
+  {
+   "t": 63,
+   "actor": "worker",
+   "type": "stop",
+   "stage": "wrap",
+   "from": "worker",
+   "to": "worker",
+   "title": "Worker stops",
+   "plain": "The worker stops here. The rules say: stop once the marker is captured.",
+   "why": "Stopping on time keeps a test safe."
+  },
+  {
+   "t": 73,
+   "actor": "planner",
+   "type": "review",
+   "stage": "wrap",
+   "from": "planner",
+   "to": "worker",
+   "title": "Reads the evidence",
+   "plain": "The planner re-reads the evidence the worker saved.",
+   "why": "A second pair of eyes checks the first."
+  },
+  {
+   "t": 98,
+   "actor": "planner",
+   "type": "judge",
+   "stage": "wrap",
+   "from": "planner",
+   "to": "brain",
+   "title": "Goal reached",
+   "plain": "The planner decides: the goal is reached, with complete proof.",
+   "why": "The goal was to prove the bug. It is proven."
+  },
+  {
+   "t": 103,
+   "actor": "runner",
+   "type": "done",
+   "stage": "wrap",
+   "from": "planner",
+   "to": "runner",
+   "title": "Run done: 1 finding",
+   "plain": "The run is marked done. Result: 1 critical finding.",
+   "why": "Now it is your turn: repeat it by hand, patch it, rescan."
+  },
+  {
+   "t": 119,
+   "actor": "runner",
+   "type": "cleanup",
+   "stage": "wrap",
+   "from": "runner",
+   "to": "target",
+   "title": "Cleaned up",
+   "plain": "The lab cleans up. The practice copy is left as it was.",
+   "why": "Every test leaves the lab clean."
+  }
+ ]
+}

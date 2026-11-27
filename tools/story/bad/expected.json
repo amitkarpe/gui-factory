@@ -1,0 +1,17 @@
+{
+ "about": "Loader negative files: each is stories/ops-change.story.js with exactly one change. Value: the rule code the checker must print.",
+ "files": {
+  "trailing-fetch.story.js": "WRAPPER",
+  "code-before.story.js": "WRAPPER",
+  "comment-before.story.js": "WRAPPER",
+  "comment-after.story.js": "WRAPPER",
+  "second-statement.story.js": "WRAPPER",
+  "story-source-line.story.js": "WRAPPER",
+  "expression.story.js": "JSON",
+  "duplicate-key.story.js": "DUP_KEY",
+  "nan.story.js": "JSON",
+  "huge-number.story.js": "JSON",
+  "comment-inside.story.js": "JSON",
+  "no-semicolon.story.js": "WRAPPER"
+ }
+}
