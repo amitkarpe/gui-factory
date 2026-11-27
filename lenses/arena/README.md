@@ -52,10 +52,18 @@ with a blueprint grid and colour blooms; dark is night with neon edges.
    part the fix closes (`lesson.fix.gate`), a shield holds it, and the card says where it stopped and why.
 3. **Fog of war** (new). Parts start as "?" and get their names when the agent touches them. After the proof every
    part shows; the untouched ones say "not tested".
-4. **Scope fence** (kept from the old lens). The first `scope` beat closes a fence on the wall, with a lock and the
-   beat's own banner. Later arrivals make it flash.
+4. **Scope fence** (round 3). While the arena opens, a gold fence closes on the wall in the first 2 s with its lock
+   still open ("Scope not locked yet"). The first `scope` beat snaps the lock shut and names the scope. Later arrivals
+   make it flash. Calm shows it only from the scope beat, closed and still.
 5. **Speaker tags and the start request** (new). The step title floats over whoever acts. The first request drops
    in from outside the map.
+
+## Round 3 (first 5 seconds)
+
+- Comets have longer tails; the stage ring draws in arc by arc, and a comet circles it while the story plays.
+- The "Outside the lab" zone is a slim badge column; the wall, parts and ring are bigger.
+- The proof strike also throws a gold ring burst. Calm stays motion-free.
+- The Now line keeps its minimum hold (the shared player rule), so the first beats follow the story's own times.
 
 ## Not a re-skin (old Arena in pentest-gui vs this one)
 

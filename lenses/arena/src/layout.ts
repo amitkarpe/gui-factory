@@ -18,7 +18,7 @@ export interface Layout {
   pos(id: string): P;
 }
 
-export const PART_R = 124, WALL_R = 210, RING_R = 80, FOCUS_R = 44;
+export const PART_R = 140, WALL_R = 240, RING_R = 86, FOCUS_R = 46;
 
 export function layout(S: any, W: number = 1040): Layout {
   const places: Record<string, any> = S.places, actors: Record<string, any> = S.actors, F: string = S.focus;
@@ -41,8 +41,10 @@ export function layout(S: any, W: number = 1040): Layout {
   const ringIds = gids.filter((g) => !isOutside(g)), outIds = gids.filter((g) => isOutside(g));
   const outsidePlace = Object.entries(places).find(([, p]) => p.kind === "outside");
   const hasOut = outIds.length > 0;
-  const fx = hasOut ? Math.round(W * 0.394) : Math.round(W / 2), fy = 342;
-  const limitX = hasOut ? W - 240 : W - 16;
+  // the outside zone is a slim badge column, so the ring gets the room
+  const OUT_W = 132;
+  const limitX = hasOut ? W - OUT_W - 42 : W - 16;
+  const fx = hasOut ? Math.round(16 + (limitX - 16) / 2 + 14) : Math.round(W / 2), fy = 326;
 
   const TOK_W = 96, TOK_H = 96;
   const groups: Group[] = [], tokens: Record<string, Token> = {}, actorAt: Record<string, string> = {};
@@ -71,7 +73,7 @@ export function layout(S: any, W: number = 1040): Layout {
   col(left, fx - span);
   // a lone group on the right sits low, so lines from the focus to the outside zone pass under it
   if (hasOut && right.length === 1) mk(right[0], fx + span, fy + 150, false); else col(right, fx + span);
-  outIds.forEach((g, i) => mk(g, W - 120, fy + (i - (outIds.length - 1) / 2) * 160, true));
+  outIds.forEach((g, i) => mk(g, W - 16 - OUT_W / 2, fy + (i - (outIds.length - 1) / 2) * 160, true));
   for (const a of focusActors) actorAt[a] = "focus";
 
   const partIds = Object.keys(places).filter((id) => id !== F && places[id].kind === "part" && inFocus(id));
@@ -90,7 +92,7 @@ export function layout(S: any, W: number = 1040): Layout {
     focus: { id: F, x: fx, y: fy, r: FOCUS_R, name: places[F]?.name || F, actors: focusActors },
     wall: wallId ? { id: wallId, r: WALL_R, name: places[wallId].name, cidr: places[wallId].cidr || "" } : null,
     area: areaId ? { id: areaId, x: 16, y: 16, w: limitX - 16 - (hasOut ? 14 : 0), h: H - 32, name: places[areaId].name } : null,
-    outside: hasOut ? { x: W - 214, y: 16, w: 198, h: H - 32, name: outsidePlace ? outsidePlace[1].name : "" } : null,
+    outside: hasOut ? { x: W - 16 - OUT_W, y: 16, w: OUT_W, h: H - 32, name: outsidePlace ? outsidePlace[1].name : "" } : null,
     groups, tokens, parts, partOrder: partIds, actorAt,
     pos(id: string): P {
       if (actorAt[id]) return actorAt[id] === "focus" ? [fx, fy] : [tokens[actorAt[id]].x, tokens[actorAt[id]].y];

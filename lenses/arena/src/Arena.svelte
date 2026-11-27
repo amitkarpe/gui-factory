@@ -66,6 +66,7 @@
     o: 0.28 + 0.42 * (0.5 + 0.5 * Math.sin(pt * 1.3 + m.ph)),
   })));
   const beats2 = $derived([0, 0.5].map((k) => { const ph = (pt / 2.8 + k) % 1; return { r: FOCUS_R + 8 + ph * (WALL_R * 0.62), o: (1 - ph) * 0.5 }; }));
+  const ringComet = $derived(Array.from({ length: 8 }, (_, j) => { const a = -Math.PI / 2 + pt * 0.9 - j * 0.07; return { d: arc(RING_R, a, a + 0.08), o: 0.95 * (1 - j / 8) }; }));
   const scan = $derived(Array.from({ length: 7 }, (_, j) => { const a = (pt * 55 - j * 7) * (Math.PI / 180); return { d: arc(WALL_R, a, a + 0.12), o: 0.75 * (1 - j / 7) }; }));
   // the busy spinner: a 60° arc on a 34 px circle, drawn at its angle (a rotated path would report a bigger box)
   const spinArc = (deg: number) => {
@@ -123,11 +124,11 @@
   {/each}
   {#if L.area}
     <rect class="zone" x={L.area.x} y={L.area.y} width={L.area.w} height={L.area.h} rx="22" />
-    {#if depth >= 2}<text class="zone-label" x={L.area.x + 18} y={L.area.y + L.area.h - 16} data-label>{L.area.name}</text>{/if}
+    {#if depth >= 2}<text class="zone-label" x={L.area.x + 18} y={L.area.y + L.area.h - 10} data-label>{L.area.name}</text>{/if}
   {/if}
   {#if L.outside}
     <rect class="zone out" x={L.outside.x} y={L.outside.y} width={L.outside.w} height={L.outside.h} rx="22" />
-    <text class="zone-label" x={L.outside.x + L.outside.w / 2} y={L.outside.y + 26} text-anchor="middle" data-label>{L.outside.name || "Outside"}</text>
+    {#each lines(L.outside.name || "Outside") as ln, li}<text class="zone-label out-label" x={L.outside.x + L.outside.w / 2} y={L.outside.y + 26 + li * 16} text-anchor="middle" data-label>{ln}</text>{/each}
   {/if}
 
   <!-- connections (depth 2+) -->
@@ -150,22 +151,29 @@
 
   <!-- scope fence -->
   {#if sc.fence}
-    <circle class="fence" class:closing={!sc.fence.closed} cx={L.focus.x} cy={L.focus.y} r={sc.fence.r} style="stroke-width:{2.5 + sc.fence.flash * 3};stroke-dashoffset:{pt * 12}" />
+    <circle class="fence" class:closing={!sc.fence.closed} class:pending={!sc.fence.locked} cx={L.focus.x} cy={L.focus.y} r={sc.fence.r} style="stroke-width:{2.5 + sc.fence.flash * 3 + sc.fence.snap * 5};stroke-dashoffset:{pt * 12}" />
     {#if sc.fence.closed}
       <g transform="translate({L.focus.x},{L.focus.y - sc.fence.r})">
         <rect class="lock" x="-8" y="-5" width="16" height="12" rx="2" />
-        <path class="lock-arc" d="M-5,-5 v-3 a5,5 0 0 1 10,0 v3" />
+        <path class="lock-arc" d="M-5,-5 v-3 a5,5 0 0 1 10,0 v3" transform="translate(0,{sc.fence.locked ? 0 : -4})" />
       </g>
       <text class="fence-label" x={L.focus.x} y={L.focus.y - sc.fence.r - 16} text-anchor="middle" data-label>{sc.fence.label}</text>
     {/if}
+    {#if sc.fence.snap > 0}
+      <circle class="snap" cx={L.focus.x} cy={L.focus.y} r={sc.fence.r + (1 - sc.fence.snap) * 46} style="opacity:{sc.fence.snap * 0.9}" />
+    {/if}
   {/if}
 
-  <!-- stage ring -->
-  <g style="opacity:{enter(2, 4)}">
-    {#each segs as s (s.id)}
-      <path d={s.d} class="seg-bg" />
+  <!-- stage ring: the arcs draw in one by one while the arena opens; a comet circles it while the story plays -->
+  <g style="opacity:{Math.min(1, enter(2, 4) * 3)}">
+    {#each segs as s, i (s.id)}
+      {@const dp = calm ? 1 : Math.max(0, Math.min(1, sc.entrance * (nSt + 0.8) - i))}
+      <path d={s.d} class="seg-bg" pathLength="1" style="stroke-dasharray:1;stroke-dashoffset:{1 - dp};opacity:{dp > 0 ? 1 : 0}" />
       {#if s.lit}<path d={s.dp} class="seg" stroke={s.color} />{/if}
     {/each}
+    {#if !calm && pt > 0}
+      {#each ringComet as c, j (j)}<path d={c.d} class="ring-comet" style="stroke:{segs[stageIdx]?.color};opacity:{c.o}" />{/each}
+    {/if}
   </g>
 
   <!-- parts of the focus: fog of war until a beat touches them; after the proof every part shows, untouched ones "not tested" -->
@@ -325,7 +333,7 @@
     {/if}
   {/each}
   {#if sc.strike && !fix && sc.strike.sparks.length}
-    {#each sc.strike.sparks as k, i (i)}<circle class="spark" cx={k.x} cy={k.y} r={k.r} style="opacity:{k.o}" />{/each}
+    {#each sc.strike.sparks as k, i (i)}<circle class="spark" class:gold={k.gold} cx={k.x} cy={k.y} r={k.r} style="opacity:{k.o}" />{/each}
   {/if}
   {#if sc.strike && !fix && sc.strike.glow > 0}
     <rect class="vignette" x="0" y="0" width={L.W} height={H} fill="url(#vignette)" style="opacity:{sc.strike.glow}" />
@@ -345,12 +353,14 @@
   .scan path { fill: none; stroke: var(--wall); stroke-width: 5; stroke-linecap: round; }
   .beat { fill: none; stroke: var(--wall); stroke-width: 2; }
   .spark { fill: var(--proof); filter: drop-shadow(0 0 5px var(--proof)); }
+  .spark.gold { fill: var(--scope); filter: drop-shadow(0 0 5px var(--scope)); }
   .vignette { pointer-events: none; }
   .aura { opacity: var(--aura-o); }
   .aura.in { opacity: calc(var(--aura-o) * 1.1); }
   .live-lane { fill: none; stroke-width: 2.5; stroke-dasharray: 3 9; stroke-linecap: round; opacity: 0.7; }
   .glow-dot { opacity: 0.28; }
   .zone-label { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
+  .out-label { letter-spacing: 0.02em; text-transform: none; font-size: 12px; }
   .link { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
   .link-label { font-size: 12px; font-weight: 600; fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
   .link-label.blocked { fill: var(--proof-ink); }
@@ -364,11 +374,14 @@
   .wall-tag { fill: var(--wall-bg); stroke: var(--wall); stroke-width: 1.5; }
   .fence { fill: none; stroke: var(--scope); stroke-dasharray: 14 8; }
   .fence.closing { stroke-dasharray: 6 6; }
+  .fence.pending { opacity: 0.85; }
+  .snap { fill: none; stroke: var(--scope); stroke-width: 6; pointer-events: none; }
   .lock { fill: var(--scope); }
   .lock-arc { fill: none; stroke: var(--scope); stroke-width: 2.2; }
   .fence-label { font-size: 13px; font-weight: 700; fill: var(--scope-ink); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
   .seg-bg { fill: none; stroke: var(--ring); stroke-width: 9; stroke-linecap: round; }
   .seg { fill: none; stroke-width: 9; stroke-linecap: round; }
+  .ring-comet { fill: none; stroke-width: 11; stroke-linecap: round; filter: drop-shadow(0 0 6px currentColor); pointer-events: none; }
   .part { cursor: pointer; }
   .part circle { fill: var(--surface); stroke: var(--part); stroke-width: 2; filter: drop-shadow(0 2px 5px var(--shadow)); }
   .part.fog circle { fill: var(--paper); stroke: var(--line-strong); stroke-dasharray: 3 3; }
