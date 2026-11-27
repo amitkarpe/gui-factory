@@ -1,0 +1,88 @@
+# Film lens
+
+A recorded story, directed like a short film in a 3D model. Light by default, desktop 1440x900 only.
+It replaces the old `workshop/cinema-three` lens. Same idea (a camera that tells the story), rebuilt.
+
+## Stack and why
+
+| Part | What | Why |
+|---|---|---|
+| 3D | three.js 0.187.0 (MIT) | The R1 pick for 3D. One runtime dependency, no add-ons beyond `OrbitControls` (in the same package). |
+| Build | Vite 8.4.0 (MIT, dev only) | The R1 pick. Bundles to one JS file; nothing from Vite ships. |
+| Story and clock | `blocks/story`, `blocks/player` (this repo) | The contract: strict loader, `stateAt(t)`, the shared player clock, transport and `window.__lens`. |
+| Everything else | Plain DOM and CSS | Now line, phase, labels, cards, drawer and end card are real text. |
+
+No post-processing (no bloom, no grain). The canvas is transparent over a CSS "studio" backdrop, so text is never under a glow.
+
+## Reused vs built
+
+- **Reused, shipped:** three.js (MIT). Listed with its licence in `THIRD-PARTY-NOTICES`, made at build time from the bundle's module list (the same list, with transitive packages, is `dist/third-party.json`).
+- **Reused, repo blocks:** `blocks/story` (loader, `stateAt`, `totals`, `holdSeconds`), `blocks/player` (clock, controls, `exposeLens`, `player.css`).
+- **Built here:** `src/model.js` (layout of any story's places, key beats, beat clock), `src/world.js` (the set, camera shots, effects; a pure function of `t`), `src/main.js` (DOM mirror, labels, drawer, what-if switch), `src/style.css`.
+
+## How to run
+
+```
+cd lenses/film
+npm ci
+npm run build          # dist/, THIRD-PARTY-NOTICES and dist/third-party.json
+```
+
+Serve the repo root with any static server and open `/lenses/film/dist/index.html`.
+Pick a story with `?story=/stories/<id>.story.js` (default `/stories/demo-1.story.js`). The story is never copied into `dist/`.
+
+This branch carries `blocks/` from lane 0's contract branch (PR #11) until that PR merges. `BLOCKS_DIR=<checkout with blocks/>` points the build at another checkout if needed.
+
+Debug parameters (for shots only): `t`, `depth`, `theme=dark`, `fix=1`, `paused=1`, `calm=1`.
+
+## Signature moments (`data-wow`)
+
+| Mark | Moment | Length |
+|---|---|---|
+| `signature` | **The proof shot.** At the finding beat the frame closes to letterbox, the camera does one dolly-zoom onto the focus tower, the path parts glow red, and the finding title lands on a solid card. Then it holds still. | 1.6 s |
+| `finding` | The finding chip stays after the proof. | |
+| `total` | The end card: real numbers from `totals()` and `outcome.points`. | |
+| `now`, `phase` | The Now sentence and the phase name, always visible. | |
+| `calm`, `theme` | One click to calm mode or dark. | |
+
+**The real control: "Replay with the fix".** A switch (from `lesson.fix`) replays the same run with the fix in place: a green shield appears at the fix gate, the test cube stops there, and the stamp shows the after version. A banner says "What if, not the recorded run". The Now line stays the story text. Hidden when a story has no fix.
+
+## Every animation maps to a story event
+
+| Event (beat type) | Animation |
+|---|---|
+| `start` | The set builds up place by place; crane shot |
+| `scope` | Amber fence rises around the scope |
+| any beat with a place change | Packet travels with a trail, ping on arrival; spotlight moves |
+| `prepare`, `try` | Test cube is built, then climbs the path parts |
+| finding | The proof shot (above) |
+| `done` or timeline end | End card; camera pulls back |
+| `cleanup` | Fence dissolves |
+| viewer picks a depth | Camera reframes (0.6 s) |
+
+Removed from the old lens: grain, bloom, orb bobbing, camera sway, glitch, shake, the 9 chips.
+
+## The 4 depths
+
+Click a scene label or the "Go deeper" bar; Esc goes back to depth 1 at the same step.
+1 Story (film, cast, Now). 2 Connections (links light up; host, network, port). 3 Parts and what is touched (tower turns to glass; entry, path, touched, not tested). 4 Why it matters (the fix before and after, steps, layers of defence, the replay switch).
+
+## Calm mode and keyboard
+
+`prefers-reduced-motion` or the Calm button: no autoplay, the camera cuts instead of moving, no travel, no letterbox; every card, label and number still shows. Space, Left/Right, Up/Down, Home/End from the shared transport; 1 to 4 for depths; Esc to depth 1. Tab reaches every control.
+
+## Proof (27 Nov 2026, SGT)
+
+- The full gate (`tools/gate.mjs` on main at 5bc6d71, with the shared `blocks/` from main), **headless Chrome** (headed: not run), on the rebuilt `dist/` (second clean build byte-identical): **PASS** for `demo-1`, the shuffled `demo-1` and the Ops story. That covers 0 console errors, 0 requests leaving the origin, axe-core (no serious or critical issue), label overlap, Now and phase equal to `stateAt(t)`, light on a dark OS, and the third-party notices check.
+- Frame rate in the gate's tour, headless (software GL), 1440x900: median 61 fps. Not a headed GPU number.
+- A Tab walk reaches every visible control (27 of 27 at depth 1, 48 of 48 with the drawer open, demo-1).
+- Labels are DOM buttons marked `data-wow="label"`, so the gate measures their real boxes; `__lens.labels()` is `[]` (no text is drawn inside the canvas).
+
+## Honest limits
+
+- **Bundle is 630 kB (162 kB gzip),** mostly three.js. The old lens was the same size; it is not small.
+- **Labels can still overlap** in very dense places; the placer is greedy, and hidden labels are dropped, not moved far.
+- **The what-if replay is a model,** not a recorded run. The banner says so, but a viewer could still mistake it.
+- **Layout is generic and plain.** Big stories with many networks get a wide, flat set; there is no per-story art direction.
+- **Not cold-tested.** No newcomer test was run; clarity is my guess.
+- **Desktop only.** No phone or tablet layout, on purpose.

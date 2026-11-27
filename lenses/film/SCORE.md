@@ -1,0 +1,21 @@
+# SCORE: Film lens (self-score, 27 Nov 2026 SGT)
+
+The builder's own score on the 11-line COMPARE rubric. Not truth: the validator and the blind critic decide.
+Gate: the full lane 0 `tools/gate.mjs` (PR #18) passes on `dist/` in headed Chrome for demo-1, the renamed and time-shifted demo-1 and the Ops story (0 console errors, 0 requests leaving the origin, axe-core clean, median 60 fps). The cold-newcomer test was not run by me.
+
+| # | Line | Old self | Now | Why |
+|---|---|---|---|---|
+| 1 | Alive in 5 seconds | 4 | 4 | The set builds place by place under a crane shot, and the first packet moves within seconds. Paused at t=0 the stage is still empty for a moment. |
+| 2 | "Now" sentence + phase | 5 | 5 | One sentence and the phase name always sit in the dock, at 28 px. The gate checks both against `stateAt(t)` after seeks. |
+| 3 | X-ray depth | 4 | 4 | 4 depths by click or keys 1 to 4, with crumbs and Esc. The camera reframes for connections and parts. Depth 2 and 4 are mostly text in the drawer. |
+| 4 | Motion means something | 5 | 4 | Grain, bloom, bobbing, sway, glitch and shake are gone, and each move maps to a beat. The packet trail and the active actor's ring still loop gently while a beat holds. The old 5 was generous (R3 gave it 4). |
+| 5 | Intern clarity | 3 | 3 | Plain Now line, act cards, a giant proof title, end card with real numbers. No cold-newcomer test, so this is a guess, the same as the old 3. |
+| 6 | Delight | 4 | 4 (owner's call) | New proof shot: letterbox, dolly-zoom, red path, stamp in 1.6 s, then still. Plus the fix replay with a shield at the gate. |
+| 7 | Craft | 3 | 4 | Light designed first, dark one click; solid cards, no glow behind text. Ghost shells around the tower are still a little busy, and dense places can drop labels. |
+| 8 | Calm mode and keyboard | 4 | 4 | Calm: no autoplay, cuts instead of moves, every card and number still shows. Tab reaches every control (walk checked); Space, arrows, Home/End, 1 to 4, Esc. Axe-core in the gate is clean, but no screen-reader test, so no rise from the old 4. |
+| 9 | Performance | 1 | 4 | 60 fps in headed Chrome with the GPU at 1440x900 (old: 1 to 4 fps). Bundle is 630 kB (162 kB gzip), not small. |
+| 10 | Reuse (Lego) | 3 | 3 | Story, clock, transport and `__lens` come from the shared blocks. `world.js` takes any story's model and a canvas, but `main.js` is tied to this page. Same level as the old lens. |
+| 11 | Learner choice | 4 | 5 | Film or Explore camera, 4 depths, speed 1x to 8x and Step, light or dark, calm, and the what-if fix replay. |
+
+**Total: 44 of 55** (old self-score 40; R3 re-score 38).
+Top: Now + phase (5), learner choice (5). Bottom: intern clarity (3, untested), reuse (3).
