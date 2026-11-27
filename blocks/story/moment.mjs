@@ -36,7 +36,7 @@ function make(b, index, phase, p, k) {
   const m = b.moment, actor = m.actor === undefined ? b.actor : m.actor, path = m.path || [m.target];
   return {
     type: m.type, beat: b, index, phase, p, k, actor, target: m.target, path, effect: m.effect === undefined ? null : m.effect,
-    title: m.title, aftermath: m.aftermath === undefined ? null : m.aftermath, focus: [...new Set([actor, m.target, ...path])],
+    title: m.title, cause: m.cause === undefined ? b.plain : m.cause, aftermath: m.aftermath === undefined ? null : m.aftermath, focus: [...new Set([actor, m.target, ...path])],
   };
 }
 

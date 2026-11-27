@@ -214,11 +214,18 @@ window.STORY = {
       "result": "fail",
       "severity": "high",
       "moment": {
-        "type": "found",
+        "type": "climax",
         "actor": "monitor",
-        "target": "web",
-        "title": "Users see errors",
-        "aftermath": "Release 2.4 is returning errors to real users."
+        "target": "rel-new",
+        "path": [
+          "watch",
+          "web",
+          "rel-new"
+        ],
+        "effect": "health checks fail",
+        "title": "Release 2.4 breaks",
+        "cause": "Release 2.4 could not reach its database, so every new server failed its health check.",
+        "aftermath": "Release 2.4 broke and users saw errors. An agent rolled it back within a minute."
       }
     },
     {
@@ -306,7 +313,7 @@ window.STORY = {
       "place": "rel-old",
       "result": "ok",
       "moment": {
-        "type": "climax",
+        "type": "found",
         "actor": "agent",
         "target": "rel-old",
         "path": [
@@ -316,7 +323,8 @@ window.STORY = {
         ],
         "effect": "service healthy",
         "title": "Rollback saves service",
-        "aftermath": "The agent put the old release back, and the service came back."
+        "cause": "The agent switched every server back to release 2.3, the last version that worked.",
+        "aftermath": "The old release is back, and the service is healthy again."
       }
     },
     {

@@ -26,7 +26,7 @@ export const CONSTANTS = {
   // places: the worker's computer, the drupal container, the User module (entry), Form API, Render API (impact.path).
   moments: {
     b08: { type: "found", actor: "worker", target: "target", title: "Vulnerable version found", aftermath: "The site runs Drupal 8.5.0, a version with a known bug." },
-    b12: { type: "climax", actor: "worker", target: "render", path: ["artex", "target", "user", "form", "render"], effect: "marker word", title: "Bug proven", aftermath: "Someone outside made the server run their command, and the lab wall held." },
+    b12: { type: "climax", actor: "worker", target: "render", path: ["artex", "target", "user", "form", "render"], effect: "the server ran our command", title: "Bug proven", cause: "Our request went in through the sign-up form and reached the page builder.", aftermath: "Someone outside made the server run their command, and the lab wall held." },
   },
 };
 // Plus: the lens texts in demo-1-lens-texts.json (X-ray, Arena and Film strings that sat in lens code).

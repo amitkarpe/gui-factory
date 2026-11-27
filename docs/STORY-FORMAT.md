@@ -2,7 +2,7 @@
 
 One story file is one recorded process (a pentest run, an Ops change, a factory pipeline). Any lens plays it. A new topic is a new story file, not new code. Goal 2, [Issue #6](https://github.com/amitkarpe/gui-factory/issues/6). Research and history: [R2](research/R2-story-format.md).
 
-**Frozen.** `schema/story-1.0.schema.json` sha256: `19ce0c6830112cadfbe4a6b3fc7d1cb65c5e569f2f877771c77d121f2a7c01e6`. A test fails if the file changes. A new version is a new file. (Goal 4, Amit's direction in Issue #33: one optional beat field, `moment`, was added without a new version; every old story stays valid.)
+**Frozen.** `schema/story-1.0.schema.json` sha256: `c3d684d4f6b26d314603eef893527d955d694e3d379fcbcea7b72e7b55a6b34b`. A test fails if the file changes. A new version is a new file. (Goal 4, Amit's direction in Issue #33: one optional beat field, `moment`, was added without a new version, and later its optional `cause`; every old story stays valid.)
 
 ## Remember it: five words
 
@@ -57,19 +57,20 @@ A process with no `finding` and no `done` beat is valid; lenses hide those panel
 
 A beat may carry `moment` so every lens can make it a highlight (kit: `blocks/story/moment.mjs`). It works for any story, not only pentest.
 
-`moment: { type, actor, target, path, effect, title, aftermath }`
+`moment: { type, actor, target, path, effect, title, cause, aftermath }`
 
 | Field | Rule |
 |---|---|
 | `type` R | `"climax"`: the one beat the story is about (at most ONE per story). `"found"`: a smaller "found something" beat (any number) |
 | `target` R | The place the cause reaches (a place id) |
 | `title` R | Shown over the scene, at most 3 words |
-| `aftermath` | One plain sentence an intern can repeat, at most 25 words. Required for a climax |
+| `cause` | One plain sentence, at most 16 words, that tells HOW it happened (for example "Our request went in through the sign-up form and reached the page builder."). A lens shows it in the caption during the moment. Default: the beat's `plain` |
+| `aftermath` | One plain sentence an intern can repeat, at most 16 words. Required for a climax |
 | `actor` | The actor id that causes it. Default: the beat's `actor` |
 | `path` | Place ids in order, from the actor's place to the target: the way the cause travels. Default: just `target` |
-| `effect` | Short text that comes back to the actor (for example "marker word") |
+| `effect` | Short text that comes back to the actor (for example "the server ran our command") |
 
-The kit gives numbers only. Climax phases: `anticipation` (2 wall s before, slow-mo, the cause travels the path), `impact` (the beat; the player holds still 0.3 s), `reveal` (2 wall s after, slow-mo, the effect travels back), `aftermath` (the next 2 s at normal speed). Found: `impact` then `reveal`, short, no slow-mo. `momentAt(story, t)` returns the phase, `p` (0..1 inside the phase), `k` (overall strength) and the ids to focus; `momentRate(story, t)` is the story-time rate (0.25 in anticipation and reveal, easing to 1); `pulsesAt(story, t)` lists the real request beats near `t`, so a lens can show activity without inventing any. The player applies the rate and the freeze; the lens draws focus, camera, token, title and aftermath. Calm mode: no shake or glitch. Checker codes: `MOMENT_COUNT MOMENT_TITLE MOMENT_AFTERMATH` (and `REF` for a missing actor or place).
+The kit gives numbers only. Climax phases: `anticipation` (2 wall s before, slow-mo, the cause travels the path), `impact` (the beat; the player holds still 0.3 s), `reveal` (2 wall s after, slow-mo, the effect travels back), `aftermath` (the next 2 s at normal speed). Found: `impact` then `reveal`, short, no slow-mo. `momentAt(story, t)` returns the phase, `p` (0..1 inside the phase), `k` (overall strength) and the ids to focus; `momentRate(story, t)` is the story-time rate (0.25 in anticipation and reveal, easing to 1); `pulsesAt(story, t)` lists the real request beats near `t`, so a lens can show activity without inventing any. The player applies the rate and the freeze; the lens draws focus, camera, token, title and aftermath. Calm mode: no shake or glitch. Plain words: `title`, `effect`, `cause` and `aftermath` must not contain a word of `JARGON` (exported by `tools/story-check.mjs`; whole words, any case): marker, payload, RCE, exploit, PoC, CVE, shell, injection, deserialization, 0day. The `cause` must not only repeat the `title` (not every title word may sit inside it). Checker codes: `MOMENT_COUNT MOMENT_TITLE MOMENT_AFTERMATH MOMENT_CAUSE MOMENT_JARGON` (and `REF` for a missing actor or place).
 
 ## The 4 X-ray depths
 
