@@ -1,0 +1,24 @@
+/* Player controls. Light first; a lens sets the --pl-* tokens for its own themes. Targets are 32 px or more. */
+.pl-bar {
+  --pl-bg: #ffffff; --pl-fg: #1b2330; --pl-muted: #586274; --pl-line: #c9d0db;
+  --pl-accent: #1f5fd6; --pl-accent-fg: #ffffff; --pl-find: #c2410c; --pl-focus: #1f5fd6;
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  background: var(--pl-bg); color: var(--pl-fg); border: 1px solid var(--pl-line); border-radius: 12px;
+  font: 600 14px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.pl-btn {
+  min-width: 36px; min-height: 36px; padding: 0 10px; border: 1px solid var(--pl-line); border-radius: 8px;
+  background: var(--pl-bg); color: var(--pl-fg); font: inherit; cursor: pointer;
+}
+.pl-btn:hover { border-color: var(--pl-accent); }
+.pl-btn:focus-visible, .pl-range:focus-visible { outline: 3px solid var(--pl-focus); outline-offset: 2px; }
+.pl-btn[aria-pressed="true"] { background: var(--pl-accent); color: var(--pl-accent-fg); border-color: var(--pl-accent); }
+.pl-main { min-width: 48px; min-height: 44px; background: var(--pl-accent); color: var(--pl-accent-fg); border-color: var(--pl-accent); font-size: 16px; }
+.pl-sm { min-width: 40px; }
+.pl-speeds { display: flex; gap: 4px; }
+.pl-scrub { position: relative; flex: 1; min-width: 160px; height: 36px; display: flex; align-items: center; }
+.pl-range { width: 100%; height: 36px; margin: 0; accent-color: var(--pl-accent); background: transparent; position: relative; z-index: 1; }
+.pl-marks { position: absolute; inset: 0 8px; pointer-events: none; z-index: 2; }
+.pl-mark { position: absolute; top: 4px; width: 3px; height: 8px; margin-left: -1px; border-radius: 2px; background: var(--pl-muted); pointer-events: auto; cursor: pointer; }
+.pl-mark.pl-find { background: var(--pl-find); height: 12px; top: 2px; width: 4px; }
+.pl-time { min-width: 96px; text-align: center; font-variant-numeric: tabular-nums; color: var(--pl-muted); }

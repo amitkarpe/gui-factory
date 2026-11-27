@@ -2,12 +2,20 @@
   "name": "gui-factory-tools",
   "private": true,
   "type": "module",
-  "description": "Story checker and its tests. Lane 0 adds the gate here.",
+  "description": "Test tools for gui-factory: the story checker, the lens gate, its self-test and the validator's capture. Nothing here ships in a page.",
   "scripts": {
     "story-check": "node story-check.mjs",
-    "test:story": "node --test --test-reporter=spec story/test/"
+    "test:story": "node --test --test-reporter=spec story/test/",
+    "test": "node --test test/",
+    "gate": "node gate.mjs",
+    "gate:selftest": "node test-gate.mjs",
+    "capture": "node capture.mjs"
   },
   "dependencies": {
     "ajv": "8.20.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "playwright-core": "1.65.1"
   }
 }
