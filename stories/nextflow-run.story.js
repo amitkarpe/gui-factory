@@ -207,7 +207,7 @@ window.STORY = {
       "place": "align",
       "result": "fail",
       "title": "Step 2: ALIGN fails",
-      "plain": "ALIGN runs out of memory and exits with code 137.",
+      "plain": "ALIGN runs out of memory and stops.",
       "why": "A failed step does not end the run. Nextflow can retry it.",
       "moment": {
         "type": "found",

@@ -453,7 +453,7 @@ window.STORY = {
       "to": "who-e",
       "port": 80,
       "title": "Alt · Bug proven",
-      "plain": "Alt · The server printed the marker word and named the account it runs as. The bug is proven: remote code execution.",
+      "plain": "Alt · Our request went in through the sign-up form, and the server ran our harmless command and named its account.",
       "why": "Alt · Remote code execution means someone outside made the server run their instruction, with no login.",
       "finding": true,
       "place": "spot-k",

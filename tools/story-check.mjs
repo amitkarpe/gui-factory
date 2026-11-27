@@ -97,7 +97,7 @@ function valueAt(doc, pointer) {
 
 // ---- rules the schema cannot express (run only on a story that passes the schema) ----
 
-// Words a moment's title, effect, cause and aftermath must not use (whole words, case-insensitive): a caption is for a newcomer.
+// Words a moment's title, effect, cause and aftermath must not use (whole words and their plurals, case-insensitive): a caption is for a newcomer.
 export const JARGON = Object.freeze(["marker", "payload", "rce", "exploit", "poc", "cve", "shell", "injection", "deserialization", "0day"]);
 
 export function ruleErrors(s) {
@@ -157,6 +157,7 @@ export function ruleErrors(s) {
   need(climaxes.length <= 1, "MOMENT_COUNT", "beats", "at most one climax per story, found " + climaxes.length);
   const words = (x) => x.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   const tokens = (x) => x.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const jargonIn = (x) => tokens(x).find((w) => JARGON.some((j) => w === j || w === j + "s" || w === j + "es"));
   s.beats.forEach((b, i) => {
     const m = b.moment, at = "beats." + i + ".moment.";
     if (m === undefined) return;
@@ -164,7 +165,7 @@ export function ruleErrors(s) {
     for (const [k, id] of [["target", m.target], ...(m.path || []).map((x, j) => ["path." + j, x])]) need(isPlace(id), "REF", at + k, "no place " + JSON.stringify(id));
     need(words(m.title) <= 3, "MOMENT_TITLE", at + "title", "a moment title is at most 3 words, found " + words(m.title));
     for (const k of ["title", "effect", "cause", "aftermath"]) {
-      const hit = m[k] === undefined ? undefined : tokens(m[k]).find((w) => JARGON.includes(w));
+      const hit = m[k] === undefined ? undefined : jargonIn(m[k]);
       if (hit !== undefined) out.push(err("MOMENT_JARGON", at + k, "the word \"" + hit + "\" is jargon; say it in plain words"));
     }
     if (m.cause !== undefined) {

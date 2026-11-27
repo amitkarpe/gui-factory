@@ -257,7 +257,11 @@ test("moment jargon: the checker names the word and the field; the list is one e
     assert.ok(JSON.stringify(e[0]).includes(word) && JSON.stringify(e[0]).includes("beats.4.moment.effect"), word + ": " + JSON.stringify(e[0]));
   }
   const s = structuredClone(BASE);
-  s.beats[4].moment.effect = "shells and exploits and rcea"; // whole words only
+  for (const plural of ["exploits", "Payloads", "SHELLS", "injections", "pocs", "cves", "rces", "0days"]) {
+    s.beats[4].moment.effect = "The " + plural + " ran";
+    assert.equal(checkStory(s).filter((x) => x.code === "MOMENT_JARGON").length, 1, plural);
+  }
+  s.beats[4].moment.effect = "shellfish and exploited and rcea and markerless"; // whole words and plurals only
   assert.deepEqual(checkStory(s).filter((x) => x.code === "MOMENT_JARGON"), []);
 });
 

@@ -224,8 +224,8 @@ window.STORY = {
         ],
         "effect": "health checks fail",
         "title": "Release 2.4 breaks",
-        "cause": "Release 2.4 could not reach its database, so every new server failed its health check.",
-        "aftermath": "Release 2.4 broke and users saw errors. An agent rolled it back within a minute."
+        "cause": "Release 2.4 reached more servers, and the health checks on them began to fail.",
+        "aftermath": "Release 2.4 broke, and real users saw errors."
       }
     },
     {

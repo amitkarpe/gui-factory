@@ -15,6 +15,12 @@ const ROOT = path.join(HERE, "../../..");
 const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 const S1 = JSON.parse(read("tools/story/demo-1.schema1.json"));
 const TEXTS = lensTexts();
+/** S1 as toSchema1(toV1(S1)) must give it back: the same, except the plain lines the converter's `plain` constant rewrites. */
+const withPlainFix = (s1) => {
+  const c = structuredClone(s1);
+  c.beats.forEach((b, i) => { const f = CONSTANTS.plain[CONSTANTS.beatId(i + 1)]; if (f && f.from === b.plain) b.plain = f.to; });
+  return c;
+};
 
 function leaves(x, where = "", out = []) {
   if (Array.isArray(x)) x.forEach((v, i) => leaves(v, where + "." + i, out));
@@ -45,7 +51,8 @@ test("the schema-1 copy equals pentest-gui's demo-1 at 29adb95 (when the read-on
 
 test("round trip: back to schema 1 equals demo-1, map order kept", () => {
   const back = toSchema1(toV1(S1, TEXTS));
-  assert.ok(isDeepStrictEqual(back, S1));
+  assert.ok(isDeepStrictEqual(back, withPlainFix(S1)));
+  assert.equal(back.beats.filter((b, i) => b.plain !== S1.beats[i].plain).length, 1, "only the proof beat's plain line differs from the source");
   assert.deepEqual(order(back), order(S1));
 });
 

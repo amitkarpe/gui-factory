@@ -441,7 +441,7 @@ window.STORY = {
       "to": "target",
       "port": 80,
       "title": "Bug proven",
-      "plain": "The server printed the marker word and named the account it runs as. The bug is proven: remote code execution.",
+      "plain": "Our request went in through the sign-up form, and the server ran our harmless command and named its account.",
       "why": "Remote code execution means someone outside made the server run their instruction, with no login.",
       "finding": true,
       "place": "render",
