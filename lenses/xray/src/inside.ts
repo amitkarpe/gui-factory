@@ -189,7 +189,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
         toggle(a, "lit", litN > i && !(blocked && i > gk));
       });
       const hit = sp >= SLAM && !blocked;
-      reachEls.forEach((el, i) => { toggle(el, "lit", !blocked && sp >= SLAM + 0.02 + i * 0.07); toggle(el, "cut", blocked); });
+      reachEls.forEach((el, i) => { toggle(el, "lit", !blocked && sp >= SLAM + 0.02 + (i / reachEls.length) * 0.2); toggle(el, "cut", blocked); });
       toggle(wall, "hit", hit);
       toggle(wall, "flash", hit && sp < SLAM + 0.16 && !f.calm && !f.still);
       if (limit) toggle(limit, "on", hit);

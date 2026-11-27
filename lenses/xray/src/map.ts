@@ -16,13 +16,20 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
 
   // Node content is measured first, so the box always fits its words.
   const inner = NODE_W - PAD * 2;
-  const content: Record<string, { name: string[]; cap: string[]; detail: string[]; actors: { id: string; x: number; y: number }[]; h: number }> = {};
+  const content: Record<string, { name: string[]; cap: string[]; detail: { text: string; len: number }[]; actors: { id: string; x: number; y: number }[]; h: number }> = {};
   for (const id of world.nodes) {
     const p = places[id];
     const name = wrap(p.name, F_NAME, inner, 2);
     const cap = wrap(p.caption || p.note || "", F_SMALL, inner, 2);
     // Real detail from the story: the IP on one line, the software on the next (the port is a badge on the box edge).
-    const detail = [...(p.ip ? wrap(String(p.ip), F_MONO, inner, 1) : []), ...(p.service ? wrap(String(p.service), F_MONO, inner, 2) : [])].slice(0, 3);
+    // One text per item, never split across lines: a wrapped line could leave a lone token (such as "PHP 7.2.3") on its own.
+    // A line a little too wide is squeezed to fit; a much longer one ends in an ellipsis.
+    const detail = [p.ip, p.service].filter(Boolean).map((v) => {
+      const text = String(v), w = measure(text, F_MONO);
+      if (w <= inner) return { text, len: 0 };
+      if (w <= inner * 1.35) return { text, len: inner };
+      return { text: wrap(text, F_MONO, inner, 1)[0], len: 0 };
+    });
     // Actor chips: a dot and a name, wrapped in rows.
     const acts = Object.keys(story.actors || {}).filter((a) => world.actorNode(a) === id);
     const chips: { id: string; x: number; y: number }[] = [];
@@ -180,7 +187,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     if (c.cap.length) { y += 2; for (const line of c.cap) { el.append(s("text", { x: b.x + PAD, y, class: "n-cap" }, line)); y += 18; } }
     // Ports and addresses are always on the node, so the first view already reads like a real system.
     const det = s("g", {});
-    c.detail.forEach((line, k) => det.append(s("text", { x: b.x + PAD, y: y + 1 + k * 17, class: "n-det" }, line)));
+    c.detail.forEach((line, k) => det.append(s("text", { x: b.x + PAD, y: y + 1 + k * 17, class: "n-det", textLength: line.len || null, lengthAdjust: line.len ? "spacingAndGlyphs" : null }, line.text)));
     el.append(det);
     const rowY = y + (c.detail.length ? c.detail.length * 17 : 8);
     const chips = s("g", {});
