@@ -49,12 +49,14 @@ export function createPlayer(story, opts = {}) {
       p.emit("seek", p.t); p.emit("tick", p.t);
     },
     // Next (dir 1) or previous (dir -1) beat. Previous goes to the start of the current beat first.
+    // Beats may share a t (the later one wins), so "previous" is the last beat with a strictly smaller t, else 0.
     jump(dir) {
       const i = beatIndexAt(story, p.t);
       if (dir > 0) { if (i + 1 < beats.length) p.seek(beats[i + 1].t); else p.seek(story.duration); return; }
-      if (i >= 0 && p.t - beats[i].t > 0.4) p.seek(beats[i].t);
-      else if (i > 0) p.seek(beats[i - 1].t);
-      else p.seek(0);
+      if (i >= 0 && p.t - beats[i].t > 0.4) { p.seek(beats[i].t); return; }
+      let j = i - 1;
+      while (j >= 0 && beats[j].t >= beats[i].t - 1e-6) j--;
+      p.seek(j >= 0 ? beats[j].t : 0);
     },
 
     // Move the clock by dt wall seconds. The rAF loop calls it; tests call it directly.

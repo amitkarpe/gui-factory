@@ -53,7 +53,8 @@ export function stateAt(story, t) {
     stageIndex,
     stageName: stage.name,
     actor: beat ? beat.actor : null,
-    requests: past.filter((b) => REQUEST_TYPES.includes(b.type)).length,
+    // Sum of beat.count (default 1) over request beats so far (docs/STORY-FORMAT.md, "State at time t" 3).
+    requests: past.reduce((n, b) => n + (REQUEST_TYPES.includes(b.type) ? (Number.isFinite(b.count) ? b.count : 1) : 0), 0),
     findings: past.filter((b) => b.finding === true).length,
     finding,
     ended: t >= story.duration - EPS,

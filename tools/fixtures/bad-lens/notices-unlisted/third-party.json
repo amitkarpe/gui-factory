@@ -1,0 +1,4 @@
+[
+  { "name": "listed-lib", "version": "1.0.0", "license": "MIT" },
+  { "name": "another-bundled-lib", "version": "2.0.0", "license": "ISC" }
+]
