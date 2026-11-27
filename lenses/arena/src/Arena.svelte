@@ -65,8 +65,10 @@
   // inside the wall a port sits on the inward side of its ripple, away from the part's label (labels point outward)
   const portAt = (r: { x: number; y: number; r: number }) => {
     const dx = r.x - L.focus.x, dy = r.y - L.focus.y, d = Math.hypot(dx, dy);
-    if (d > 1 && d < WALL_R) return { x: r.x - (dx / d) * (r.r + 14), y: r.y - (dy / d) * (r.r + 14) + 5, anchor: "middle" as const };
-    return { x: r.x + r.r * 0.7, y: r.y - r.r * 0.7, anchor: "start" as const };
+    if (d > 1 && d < WALL_R) return { x: r.x - (dx / d) * 40, y: r.y - (dy / d) * 40 + 5, anchor: "middle" as const };
+    // elsewhere it sits up and right, always clear of the core's disc or the actor's box under the ripple
+    const k = Math.max(r.r, d <= 1 ? L.focus.r + 24 : 50) * 0.7;
+    return { x: r.x + k, y: r.y - k, anchor: "start" as const };
   };
   // a name tag: the rect before the text takes the text's measured width (no guessed widths).
   // With `x` (the tag's place on the map) the body slides sideways to stay on the map; the tip stays on its actor.
