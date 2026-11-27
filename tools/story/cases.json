@@ -1,0 +1,606 @@
+{
+ "about": "Negative and positive cases for tools/story-check.mjs. Each case makes exactly ONE change to stories/ops-change.story.js (set one path, delete one path, replace one piece of raw text, or check under another file name). The test proves the change count is one and that the checker reports exactly the expected rule code (plus the codes in 'also'). 'allowed' cases must pass.",
+ "base": "stories/ops-change.story.js",
+ "cases": [
+  {
+   "name": "extra field",
+   "code": "UNKNOWN_FIELD",
+   "from": "R2",
+   "set": {
+    "beats.0.extra": "x"
+   }
+  },
+  {
+   "name": "newline",
+   "code": "MULTILINE",
+   "from": "R2",
+   "set": {
+    "beats.0.plain": "one\ntwo"
+   }
+  },
+  {
+   "name": "U+2028",
+   "code": "MULTILINE",
+   "from": "R2",
+   "set": {
+    "beats.0.plain": "one\u2028two"
+   }
+  },
+  {
+   "name": "U+2029",
+   "code": "MULTILINE",
+   "from": "R2",
+   "set": {
+    "beats.0.plain": "one\u2029two"
+   }
+  },
+  {
+   "name": "bidi override",
+   "code": "UNSAFE_CHAR",
+   "also": [
+    "SCAN"
+   ],
+   "from": "R2",
+   "set": {
+    "beats.0.plain": "abc\u202edef"
+   }
+  },
+  {
+   "name": "angle brackets",
+   "code": "UNSAFE_CHAR",
+   "from": "R2",
+   "set": {
+    "beats.0.plain": "a <b> tag"
+   }
+  },
+  {
+   "name": "html in subject.ref",
+   "code": "UNSAFE_CHAR",
+   "also": [
+    "SCAN"
+   ],
+   "from": "R2",
+   "set": {
+    "subject.ref": "<img src=x onerror=1>"
+   }
+  },
+  {
+   "name": "empty title",
+   "code": "LENGTH",
+   "from": "R2",
+   "set": {
+    "title": ""
+   }
+  },
+  {
+   "name": "text over 300",
+   "code": "LENGTH",
+   "from": "R2",
+   "set": {
+    "beats.0.plain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  },
+  {
+   "name": "missing why",
+   "code": "MISSING_FIELD",
+   "from": "R2",
+   "delete": "beats.0.why"
+  },
+  {
+   "name": "no type",
+   "code": "MISSING_FIELD",
+   "from": "R2",
+   "delete": "beats.0.type"
+  },
+  {
+   "name": "unknown type",
+   "code": "ENUM",
+   "from": "R2",
+   "set": {
+    "beats.0.type": "attack"
+   }
+  },
+  {
+   "name": "old kind field",
+   "code": "UNKNOWN_FIELD",
+   "from": "R2",
+   "set": {
+    "beats.0.kind": "touch"
+   }
+  },
+  {
+   "name": "outcome result not in the list (was: no done beat)",
+   "code": "ENUM",
+   "from": "R2",
+   "set": {
+    "outcome.result": "cancelled"
+   }
+  },
+  {
+   "name": "finding is not true or false (was: no finding)",
+   "code": "TYPE",
+   "from": "R2",
+   "set": {
+    "beats.0.finding": "yes"
+   }
+  },
+  {
+   "name": "quiz is a 1.1 field (was: answer 3 of 3)",
+   "code": "UNKNOWN_FIELD",
+   "from": "R2",
+   "set": {
+    "beats.0.check": {
+     "q": "Which one?",
+     "options": [
+      "a",
+      "b",
+      "c"
+     ],
+     "answer": 3
+    }
+   }
+  },
+  {
+   "name": "duration over a day",
+   "code": "RANGE",
+   "from": "R2",
+   "set": {
+    "duration": 1000000000.0
+   }
+  },
+  {
+   "name": "ip holds a URL",
+   "code": "FORMAT",
+   "from": "R2",
+   "set": {
+    "places.web.ip": "http://169.254.169.254/latest/"
+   }
+  },
+  {
+   "name": "ip newline",
+   "code": "FORMAT",
+   "from": "R2",
+   "set": {
+    "places.web.ip": "10.0.0.1\n"
+   }
+  },
+  {
+   "name": "href javascript",
+   "code": "HREF",
+   "also": [
+    "SCAN"
+   ],
+   "from": "R2",
+   "set": {
+    "beats.4.evidence.0.href": "javascript:void(0)"
+   }
+  },
+  {
+   "name": "href entity",
+   "code": "HREF",
+   "also": [
+    "SCAN"
+   ],
+   "from": "R2",
+   "set": {
+    "beats.4.evidence.0.href": "&#106;avascript:alert(1)"
+   }
+  },
+  {
+   "name": "href data",
+   "code": "HREF",
+   "from": "R2",
+   "set": {
+    "beats.4.evidence.0.href": "data:text/plain,x"
+   }
+  },
+  {
+   "name": "href http",
+   "code": "HREF",
+   "from": "R2",
+   "set": {
+    "beats.4.evidence.0.href": "http://example.com/a"
+   }
+  },
+  {
+   "name": "href //host",
+   "code": "HREF",
+   "from": "R2",
+   "set": {
+    "beats.4.evidence.0.href": "//example.com/a"
+   }
+  },
+  {
+   "name": "href /root",
+   "code": "HREF",
+   "from": "R2",
+   "set": {
+    "beats.4.evidence.0.href": "/etc/hosts"
+   }
+  },
+  {
+   "name": "href ../",
+   "code": "HREF",
+   "from": "R2",
+   "set": {
+    "beats.4.evidence.0.href": "../../etc/passwd"
+   }
+  },
+  {
+   "name": "href user info",
+   "code": "HREF",
+   "also": [
+    "SCAN"
+   ],
+   "from": "R2",
+   "set": {
+    "beats.4.evidence.0.href": "https://user:x@example.invalid/a"
+   }
+  },
+  {
+   "name": "href query",
+   "code": "HREF",
+   "from": "R2",
+   "set": {
+    "beats.4.evidence.0.href": "https://example.com/a?b=c"
+   }
+  },
+  {
+   "name": "href newline",
+   "code": "HREF",
+   "from": "R2",
+   "set": {
+    "beats.4.evidence.0.href": "evidence/a.md\n"
+   }
+  },
+  {
+   "name": "format 2.0",
+   "code": "VERSION",
+   "from": "R2",
+   "set": {
+    "storyFormat": "2.0"
+   }
+  },
+  {
+   "name": "format 1.1 (no schema here)",
+   "code": "VERSION",
+   "from": "R2",
+   "set": {
+    "storyFormat": "1.1"
+   }
+  },
+  {
+   "name": "__proto__ as actor id",
+   "code": "JSON",
+   "from": "R2",
+   "raw": [
+    "\"agent\": {",
+    "\"__proto__\": {"
+   ]
+  },
+  {
+   "name": "unknown actor",
+   "code": "REF",
+   "from": "R2",
+   "set": {
+    "beats.0.actor": "ghost"
+   }
+  },
+  {
+   "name": "unknown place",
+   "code": "REF",
+   "from": "R2",
+   "set": {
+    "beats.0.place": "ghost"
+   }
+  },
+  {
+   "name": "unknown stage",
+   "code": "REF",
+   "from": "R2",
+   "set": {
+    "beats.0.stage": "nope"
+   }
+  },
+  {
+   "name": "time backwards",
+   "code": "TIME_ORDER",
+   "from": "R2",
+   "set": {
+    "beats.2.t": 16
+   }
+  },
+  {
+   "name": "place loop",
+   "code": "LOOP",
+   "from": "R2",
+   "set": {
+    "places.tools.in": "chat"
+   }
+  },
+  {
+   "name": "duplicate stage id",
+   "code": "DUP_ID",
+   "from": "R2",
+   "set": {
+    "stages.4": {
+     "id": "check",
+     "name": "Again",
+     "t": 38,
+     "what": "Retry."
+    }
+   }
+  },
+  {
+   "name": "duplicate beat id",
+   "code": "DUP_ID",
+   "from": "R2",
+   "set": {
+    "beats.1.id": "b1"
+   }
+  },
+  {
+   "name": "depth without depths",
+   "code": "DEPTH",
+   "from": "R2",
+   "set": {
+    "beats.0.depth": 2
+   }
+  },
+  {
+   "name": "number-like id",
+   "code": "ID",
+   "from": "goal 2",
+   "set": {
+    "beats.0.id": "10"
+   }
+  },
+  {
+   "name": "id with a capital",
+   "code": "ID",
+   "from": "goal 2",
+   "set": {
+    "beats.0.id": "B1"
+   }
+  },
+  {
+   "name": "id constructor",
+   "code": "RESERVED_ID",
+   "from": "goal 2",
+   "set": {
+    "beats.0.id": "constructor"
+   }
+  },
+  {
+   "name": "link to place constructor (Object.hasOwn)",
+   "code": "REF",
+   "from": "goal 2",
+   "set": {
+    "links.0.a": "constructor"
+   }
+  },
+  {
+   "name": "actor place toString (Object.hasOwn)",
+   "code": "ID",
+   "from": "goal 2",
+   "set": {
+    "actors.agent.place": "toString"
+   }
+  },
+  {
+   "name": "actor place constructor (Object.hasOwn)",
+   "code": "REF",
+   "from": "goal 2",
+   "set": {
+    "actors.agent.place": "constructor"
+   }
+  },
+  {
+   "name": "hit is empty",
+   "code": "ENUM",
+   "from": "goal 2",
+   "set": {
+    "places.task.hit": ""
+   }
+  },
+  {
+   "name": "actor without a place",
+   "code": "MISSING_FIELD",
+   "from": "goal 2",
+   "delete": "actors.agent.place"
+  },
+  {
+   "name": "time before startedAt",
+   "code": "CLOCK",
+   "from": "goal 2",
+   "set": {
+    "beats.0.time": "2026-11-27T01:59:00Z"
+   }
+  },
+  {
+   "name": "real time goes down",
+   "code": "CLOCK",
+   "from": "goal 2",
+   "set": {
+    "beats.2.time": "2026-11-27T02:00:05Z"
+   }
+  },
+  {
+   "name": "30 February",
+   "code": "CLOCK",
+   "from": "goal 2",
+   "set": {
+    "beats.0.time": "2026-02-30T02:00:00Z"
+   }
+  },
+  {
+   "name": "month 13",
+   "code": "CLOCK",
+   "from": "goal 2",
+   "set": {
+    "beats.0.time": "2026-13-45T02:00:00Z"
+   }
+  },
+  {
+   "name": "t + dur past the duration",
+   "code": "TIME_RANGE",
+   "from": "goal 2",
+   "set": {
+    "beats.4.dur": 30
+   }
+  },
+  {
+   "name": "beat outside its stage",
+   "code": "TIME_RANGE",
+   "from": "goal 2",
+   "set": {
+    "beats.0.stage": "approve"
+   }
+  },
+  {
+   "name": "public ip",
+   "code": "IP_RANGE",
+   "from": "goal 2",
+   "set": {
+    "places.web.ip": "8.8.8.8"
+   }
+  },
+  {
+   "name": "public range",
+   "code": "IP_RANGE",
+   "from": "goal 2",
+   "set": {
+    "places.dev.cidr": "0.0.0.0/0"
+   }
+  },
+  {
+   "name": "public IPv6",
+   "code": "IP_RANGE",
+   "from": "goal 2",
+   "set": {
+    "places.web.ip": "2606:4700::1111"
+   }
+  },
+  {
+   "name": "link ends on a part",
+   "code": "LINK_END",
+   "from": "goal 2",
+   "set": {
+    "links.1.b": "task"
+   }
+  },
+  {
+   "name": "beat lights an area",
+   "code": "PLACE_KIND",
+   "from": "goal 2",
+   "set": {
+    "beats.0.place": "tools"
+   }
+  },
+  {
+   "name": "part sits in an area",
+   "code": "PLACE_KIND",
+   "from": "goal 2",
+   "set": {
+    "places.task.in": "tools"
+   }
+  },
+  {
+   "name": "five depths",
+   "code": "COUNT",
+   "from": "goal 2",
+   "set": {
+    "depths": [
+     {
+      "name": "d",
+      "why": "w"
+     },
+     {
+      "name": "d",
+      "why": "w"
+     },
+     {
+      "name": "d",
+      "why": "w"
+     },
+     {
+      "name": "d",
+      "why": "w"
+     },
+     {
+      "name": "d",
+      "why": "w"
+     }
+    ]
+   }
+  },
+  {
+   "name": "multi-line title",
+   "code": "MULTILINE",
+   "from": "goal 2",
+   "set": {
+    "title": "Give the demo\nweb service more memory"
+   }
+  },
+  {
+   "name": "file name differs from id",
+   "code": "FILE_NAME",
+   "from": "goal 2",
+   "fileName": "other.story.js"
+  },
+  {
+   "name": "secret in a text",
+   "code": "SCAN",
+   "from": "goal 2",
+   "set": {
+    "beats.0.plain": "The agent logs in with password Hunter2!2026 to read it."
+   }
+  }
+ ],
+ "allowed": [
+  {
+   "name": "no done beat and no finding (the Ops story itself)",
+   "from": "goal 2"
+  },
+  {
+   "name": "two done beats",
+   "from": "R2 (was rejected)",
+   "set": {
+    "beats.0.type": "done"
+   }
+  },
+  {
+   "name": "a finding",
+   "from": "goal 2",
+   "set": {
+    "beats.5.finding": true
+   }
+  },
+  {
+   "name": "two beats share a t",
+   "from": "goal 2",
+   "set": {
+    "beats.1.t": 0
+   }
+  },
+  {
+   "name": "https link with a fragment",
+   "from": "R2 positive",
+   "set": {
+    "beats.4.evidence.0.href": "https://example.com/pr/1#c2"
+   }
+  },
+  {
+   "name": "documentation IPv6",
+   "from": "goal 2",
+   "set": {
+    "places.web.ip": "2001:db8::15"
+   }
+  },
+  {
+   "name": "outcome without a headline",
+   "from": "goal 2",
+   "delete": "outcome.headline"
+  }
+ ]
+}

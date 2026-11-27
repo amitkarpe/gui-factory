@@ -5,7 +5,7 @@
   "description": "Story checker and its tests. Lane 0 adds the gate here.",
   "scripts": {
     "story-check": "node story-check.mjs",
-    "test:story": "node --test test/"
+    "test:story": "node --test story/test/"
   },
   "dependencies": {
     "ajv": "8.17.1"
