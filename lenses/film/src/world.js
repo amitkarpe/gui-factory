@@ -1,0 +1,478 @@
+// The film set. update(t, view) draws the moment t from the story with no history, so scrubbing and replays are exact.
+// Every moving thing answers a story beat or a viewer action (README "Animation list"); nothing bobs, sways or flickers on its own.
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { topOf } from "./model.js";
+
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+const out3 = (x) => 1 - Math.pow(1 - clamp01(x), 3);
+const lerp = (a, b, k) => a + (b - a) * k;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+export const PALETTE = {
+  light: {
+    bg: "#e9ebee", ground: "#efeee9", groundLine: "#cfd3d9",
+    area: "#ffffff", areaEdge: "#9aa3ae", outside: "#f4f2fb", outsideEdge: "#8b7fd1",
+    net: "#0f766e", netFill: 0.06, netEdge: "#0f766e", node: "#ffffff", nodeEdge: "#56606e",
+    shell: "#0f766e", shellFill: 0.08, part: "#eef2f1", partEdge: "#7b8794",
+    lit: "#d97706", find: "#c2261d", fix: "#15803d", fence: "#d97706", link: "#334155",
+    shadow: 0.16, glowBlend: THREE.NormalBlending, actorDark: 0.22, hemi: 1.55, sun: 0.85, hemiGround: "#f3efe6",
+  },
+  dark: {
+    bg: "#0d1320", ground: "#0d131e", groundLine: "#1c2838",
+    area: "#141c2b", areaEdge: "#3b8fa0", outside: "#18142b", outsideEdge: "#a78bfa",
+    net: "#2dd4bf", netFill: 0.05, netEdge: "#2dd4bf", node: "#1c2638", nodeEdge: "#7dd3c8",
+    shell: "#34d399", shellFill: 0.06, part: "#1d3532", partEdge: "#5eead4",
+    lit: "#fbbf24", find: "#ff5a4a", fix: "#4ade80", fence: "#fbbf24", link: "#a5b4c8",
+    shadow: 0.55, glowBlend: THREE.AdditiveBlending, actorDark: 0, hemi: 0.8, sun: 0.8, hemiGround: "#0a0f1a",
+  },
+};
+
+function radialTex() {
+  const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.3, "rgba(255,255,255,0.5)"); r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function shadowTex() {
+  const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+  const r = g.createRadialGradient(64, 64, 10, 64, 64, 64); r.addColorStop(0, "rgba(0,0,0,1)"); r.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+}
+function fadeTex() { // vertical fade for the beacon: solid at the bottom, gone at the top
+  const c = document.createElement("canvas"); c.width = 4; c.height = 128; const g = c.getContext("2d");
+  const r = g.createLinearGradient(0, 0, 0, 128); r.addColorStop(0, "rgba(255,255,255,0)"); r.addColorStop(1, "rgba(255,255,255,1)");
+  g.fillStyle = r; g.fillRect(0, 0, 4, 128); return new THREE.CanvasTexture(c);
+}
+
+export function createWorld(model, canvas) {
+  const { story, P, A, layout, beats, key, focusNode, path, parts } = model;
+  const L = layout.boxes;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
+  renderer.setClearColor(0x000000, 0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 800);
+  const hemi = new THREE.HemisphereLight("#eef3ff", "#e9e4d8", 1); scene.add(hemi);
+  const sun = new THREE.DirectionalLight("#fff4e5", 1.1); sun.position.set(-40, 70, 55); scene.add(sun); // warm key, cool sky fill
+  const glow = radialTex(), shadowT = shadowTex();
+  const roles = []; // [material, role, kind]
+  const reg = (m, role, kind = "color") => { roles.push([m, role, kind]); return m; };
+  const lambert = (role, o = {}) => reg(new THREE.MeshLambertMaterial({ color: "#fff", ...o }), role);
+  const basic = (role, o = {}) => reg(new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, depthWrite: false, ...o }), role);
+  const lineM = (role, opacity = 1) => reg(new THREE.LineBasicMaterial({ color: "#fff", transparent: true, opacity }), role);
+  const edges = (geo, role, opacity) => new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineM(role, opacity));
+  const pickables = [], solids = [];
+  const mark = (obj, id, solid) => { obj.userData.place = id; pickables.push(obj); if (solid) solids.push(obj); return obj; };
+
+  // ---- ground: a quiet studio floor (static)
+  const grid = new THREE.GridHelper(220, 44); grid.material = lineM("groundLine", 0.5); grid.position.y = -0.01; scene.add(grid);
+
+  // every place lives in a group that grows from its floor, so the opening "start" beat can build the set
+  const groups = new Map(); let order = 0;
+  function groupFor(id, floorY) {
+    const g = new THREE.Group(); g.position.y = floorY; g.userData.order = order++; scene.add(g); groups.set(id, g); return g;
+  }
+  const addTo = (g, obj) => { obj.position.y -= g.position.y; g.add(obj); return obj; };
+  const blob = (g, x, z, w, d, y) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), reg(new THREE.MeshBasicMaterial({ map: shadowT, transparent: true, depthWrite: false, color: "#000" }), "shadowBlob", "shadow"));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y + 0.01, z); return g ? addTo(g, m) : (scene.add(m), m);
+  };
+
+  // ---- places
+  const V3 = {};
+  const sorted = [...L.values()].filter((b) => b.kind !== "part").sort((a, b) => (a.kind === "node") - (b.kind === "node") || a.y - b.y);
+  for (const b of sorted) {
+    const id = b.id, k = P[id].kind, g = groupFor(id, b.y);
+    if (k === "area" || k === "outside") {
+      const geo = new THREE.BoxGeometry(b.w, b.h, b.d); geo.translate(b.x, b.y + b.h / 2, b.z);
+      const m = addTo(g, mark(new THREE.Mesh(geo, lambert(k === "area" ? "area" : "outside")), id, true));
+      addTo(g, edges(geo, k === "area" ? "areaEdge" : "outsideEdge", 0.9));
+      blob(g, b.x, b.z + 0.8, b.w * 1.12, b.d * 1.22, b.y - 0.02);
+      V3[id] = { body: m };
+    } else if (k === "network") {
+      const geo = new THREE.BoxGeometry(b.w, b.h, b.d); geo.translate(b.x, b.y + b.h / 2, b.z);
+      const vol = addTo(g, mark(new THREE.Mesh(geo, basic("net", { side: THREE.BackSide })), id));
+      addTo(g, edges(geo, "netEdge", 0.7));
+      const fl = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.d), basic("net")); fl.rotation.x = -Math.PI / 2; fl.position.set(b.x, b.y + 0.03, b.z); addTo(g, fl);
+      V3[id] = { body: vol };
+    } else if (k === "node") {
+      const isTower = id === focusNode && parts.length;
+      const geo = new THREE.BoxGeometry(b.w, b.h, b.d); geo.translate(b.x, b.y + b.h / 2, b.z);
+      const body = addTo(g, mark(new THREE.Mesh(geo, isTower ? basic("shell", { side: THREE.DoubleSide }) : lambert("node")), id, !isTower));
+      addTo(g, edges(geo, isTower ? "netEdge" : "nodeEdge", isTower ? 0.95 : 0.8));
+      blob(g, b.x, b.z, b.w * 1.7, b.d * 1.7, b.y);
+      if (!isTower) { // a coloured band on the front: the colour of the actor who lives here
+        const resident = Object.entries(A).find(([, a]) => a.place === id);
+        const s = new THREE.Mesh(new THREE.PlaneGeometry(b.w * 0.7, b.h * 0.26), new THREE.MeshBasicMaterial({ color: resident && resident[1].color ? resident[1].color : "#94a3b8" }));
+        s.position.set(b.x, b.y + b.h * 0.6, b.z + b.d / 2 + 0.02); addTo(g, s);
+      }
+      const hi = edges(new THREE.BoxGeometry(b.w + 0.3, b.h + 0.3, b.d + 0.3), "lit", 0); hi.position.set(b.x, b.y + b.h / 2, b.z); addTo(g, hi);
+      V3[id] = { body, hi, tower: !!isTower };
+    }
+  }
+  const fb = L.get(focusNode), fg = groups.get(focusNode);
+  for (const pid of parts) {
+    const b = L.get(pid), geo = new THREE.BoxGeometry(b.w, b.h, b.d);
+    const body = mark(new THREE.Mesh(geo, reg(new THREE.MeshLambertMaterial({ color: "#fff", transparent: true, opacity: 0.92 }), "part")), pid);
+    body.position.set(b.x, b.y, b.z); addTo(fg, body);
+    const e = edges(geo, "partEdge", 0.9); e.position.set(b.x, b.y, b.z); addTo(fg, e);
+    const hiMat = new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false });
+    const hi = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.14, b.h + 0.14, b.d + 0.14), hiMat); hi.position.set(b.x, b.y, b.z); addTo(fg, hi);
+    V3[pid] = { body, hiMat };
+  }
+
+  // ---- actors: solid orbs with a contact shadow. They never move on their own.
+  const orbs = {};
+  for (const [aid, pos] of layout.actors) {
+    const c = new THREE.Color(A[aid].color || "#64748b");
+    const mat = new THREE.MeshLambertMaterial({ color: c.clone(), emissive: c.clone(), emissiveIntensity: 0.3 });
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.5, 28, 20), mat); m.position.set(pos.x, pos.y, pos.z); scene.add(m);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: c, transparent: true, depthWrite: false, opacity: 0.4 })); halo.scale.set(2.4, 2.4, 1); halo.position.copy(m.position); scene.add(halo);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.07, 8, 40), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false })); ring.position.copy(m.position); scene.add(ring);
+    orbs[aid] = { m, mat, halo, ring, base: c, pos: V(pos.x, pos.y, pos.z), place: pos.place };
+  }
+
+  // ---- story props
+  // scope fence: amber posts and rails around the focus node; a faint wall, never stripes over the subject
+  const fence = new THREE.Group(); scene.add(fence);
+  let fenceFill = null, fenceLines = null;
+  if (fb && key.scope) {
+    const fw = fb.w + 2.4, fd = fb.d + 2.4, fh = Math.max(3.5, fb.h + 1.2);
+    fenceFill = reg(new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }), "fence");
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, fd, 1, 1, 1).translate(0, fh / 2, 0), fenceFill); fence.add(wall);
+    fenceLines = lineM("fence", 0);
+    const pts = [];
+    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pts.push(V((x * fw) / 2, 0, (z * fd) / 2), V((x * fw) / 2, fh, (z * fd) / 2));
+    for (const y of [0.04, fh]) {
+      const c = [V(-fw / 2, y, -fd / 2), V(fw / 2, y, -fd / 2), V(fw / 2, y, fd / 2), V(-fw / 2, y, fd / 2)];
+      for (let i = 0; i < 4; i++) pts.push(c[i], c[(i + 1) % 4]);
+    }
+    fence.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), fenceLines));
+    fence.position.set(fb.x, fb.y, fb.z);
+  }
+
+  // packet: the message of the current beat, a bright bead on an arc that leaves a ribbon behind it
+  const ARC = 48, RAD = 6;
+  const packet = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false })); packet.scale.set(1.8, 1.8, 1); scene.add(packet);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), new THREE.MeshBasicMaterial({ color: "#fff" })); scene.add(core);
+  const trailMat = new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0.85, depthWrite: false });
+  let trail = new THREE.Mesh(new THREE.BufferGeometry(), trailMat); scene.add(trail); let trailKey = "";
+  const ping = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.0, 48), new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); ping.rotation.x = -Math.PI / 2; scene.add(ping);
+
+  // spotlight: a soft pool of the acting colour on the floor under the place this beat is about
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, opacity: 0 }));
+  pool.rotation.x = -Math.PI / 2; scene.add(pool);
+
+  // the test cube (prepare / try)
+  const cubeG = new THREE.BoxGeometry(0.75, 0.75, 0.75);
+  const cube = new THREE.Mesh(cubeG, new THREE.MeshLambertMaterial({ color: "#fff", emissive: "#fff", emissiveIntensity: 0.35 })); scene.add(cube);
+  const cubeE = new THREE.LineSegments(new THREE.EdgesGeometry(cubeG), new THREE.LineBasicMaterial({ color: "#111" })); cube.add(cubeE);
+  const cubeGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false })); cubeGlow.scale.set(2.6, 2.6, 1); scene.add(cubeGlow);
+
+  // signature props: one ring, a beacon; the shield for the "what if fixed" replay; ghost reach shells
+  const sigRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 72), reg(new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }), "find")); sigRing.rotation.x = -Math.PI / 2; scene.add(sigRing);
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1, 16, 1, true), reg(new THREE.MeshBasicMaterial({ color: "#fff", map: fadeTex(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }), "find")); scene.add(beacon);
+  const shield = new THREE.Group(); scene.add(shield);
+  const shieldMat = reg(new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }), "fix");
+  const shieldEdge = lineM("fix", 0);
+  if (fb) { const sg = new THREE.BoxGeometry(fb.w + 0.8, 0.1, fb.d + 0.8); shield.add(new THREE.Mesh(sg, shieldMat)); shield.add(new THREE.LineSegments(new THREE.EdgesGeometry(sg), shieldEdge)); }
+  const reach = (story.impact && story.impact.reach) || [];
+  const parent = fb && model.parentOf(focusNode) && L.get(model.parentOf(focusNode));
+  const ghosts = reach.slice(0, 2).map((_, k) => {
+    const g = new THREE.Group();
+    const fill = reg(new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }), "find");
+    const line = reg(new THREE.LineBasicMaterial({ color: "#fff", transparent: true, opacity: 0 }), "find");
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    g.add(new THREE.Mesh(box, fill), new THREE.LineSegments(new THREE.EdgesGeometry(box), line));
+    let s = (fb ? fb.w : 4) + 1.6 + k * 1.6, sh = (fb ? fb.h : 4) + 0.6 + k * 0.6;
+    if (parent && parent.kind === "network") { s = Math.min(s, Math.min(parent.w, parent.d) - 0.4); sh = Math.min(sh, parent.h - 0.2); } // the reach stops at the wall
+    g.scale.set(s, sh, s); g.position.set(fb ? fb.x : 0, (fb ? fb.y : 0) + sh / 2, fb ? fb.z : 0); scene.add(g);
+    g.userData = { fill, line }; return g;
+  });
+  // links between places (depth 2): lifted arcs
+  function anchor(id) { const b = L.get(id); if (!b) return V(0, 0, 0); const tp = topOf(b); return b.kind === "node" ? V(tp.x, tp.y, tp.z) : V(b.x, b.y + Math.max(b.h, 0.5), b.z); }
+  const linkObjs = (story.links || []).filter((l) => L.has(l.a) && L.has(l.b)).map((l) => {
+    const a = anchor(l.a), b = anchor(l.b), mid = a.clone().lerp(b, 0.5); mid.y += 1.5 + a.distanceTo(b) * 0.14;
+    const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+    const mat = l.blocked ? reg(new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false }), "find") : reg(new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false }), "link");
+    const line = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.07, 5, false), mat); scene.add(line);
+    return { l, line, mat, mid: curve.getPoint(0.5) };
+  });
+  const actorPos = (aid) => (orbs[aid] ? orbs[aid].pos.clone() : null);
+  const placePos = (pid) => { const b = L.get(pid); if (!b) return null; if (b.kind === "part") return V(b.x, b.y, b.z + b.d / 2); return anchor(pid); };
+  const pathIdx = (pid) => path.indexOf(pid);
+
+  // ---- camera direction. Shots are pure functions of the beat (and the depth); moves ease over at most 1.2 s.
+  const bb = layout.bounds, cx = (bb.min[0] + bb.max[0]) / 2, cz = (bb.min[2] + bb.max[2]) / 2;
+  const span = Math.max(bb.max[0] - bb.min[0], (bb.max[2] - bb.min[2]) * 1.3, 24);
+  const wide = { x: cx, y: 1, z: cz + 1, dist: span * 1.08, az: -0.42, el: 0.6, fov: 40 };
+  const crane = { ...wide, dist: span * 1.6, el: 1.15, az: -0.9 };
+  const towerShot = fb ? { x: fb.x, y: fb.y + fb.h * 0.45, z: fb.z, dist: Math.max(18, fb.h * 2.6), az: -0.35, el: 0.3, fov: 40 } : wide;
+  const shots = beats.map((b, i) => shotFor(b, i));
+  function shotFor(b, i) {
+    if (b.type === "start" && i === 0) return wide;
+    if (b === key.done) return { ...wide, x: wide.x + span * 0.2, az: -0.32, el: 0.62, dist: span * 1.15 }; // the set sits left of the end card
+    if (b === key.finding && fb) return { ...towerShot, y: towerShot.y + 2.6, dist: Math.max(20, fb.h * 3), az: -0.42, el: 0.26, fov: 26, sig: true }; // aim above the tower: the stamp sits on top, the red path shows below
+    const pts = [actorPos(b.from), actorPos(b.to), b.place ? placePos(b.place) : null].filter(Boolean);
+    if (!pts.length) return wide;
+    const c = pts.reduce((a, p) => a.add(p), V(0, 0, 0)).multiplyScalar(1 / pts.length);
+    let spread = 0; for (const p of pts) for (const q of pts) spread = Math.max(spread, p.distanceTo(q));
+    return { x: c.x, y: Math.max(1, c.y - 1.5), z: c.z, dist: Math.min(span * 1.1, Math.max(24, spread * 1.3 + 12)), az: -0.5 + ((i % 3) - 1) * 0.14, el: 0.52, fov: 40 };
+  }
+  const blendShot = (a, b, k) => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k), dist: Math.exp(lerp(Math.log(a.dist), Math.log(b.dist), k)), az: lerp(a.az, b.az, k), el: lerp(a.el, b.el, k), fov: lerp(a.fov, b.fov, k) });
+  function applyShot(s) {
+    camera.fov = s.fov; camera.position.set(s.x + Math.sin(s.az) * Math.cos(s.el) * s.dist, s.y + Math.sin(s.el) * s.dist, s.z + Math.cos(s.az) * Math.cos(s.el) * s.dist);
+    camera.lookAt(s.x, s.y, s.z); camera.updateProjectionMatrix();
+  }
+  // the dolly zoom: the lens narrows while the camera pulls back, so the subject keeps its size and the world behind it stretches
+  const dolly = (s, fovNow) => ({ ...s, fov: fovNow, dist: s.dist * Math.tan((40 * Math.PI) / 360) / Math.tan((fovNow * Math.PI) / 360) });
+  // depth changes the shot: 2 = the whole set (connections), 3 and 4 = the focus tower (parts, the fix)
+  let depthShot = { from: null, to: null, at: 0 }, lastShot = null, animating = false;
+
+  const controls = new OrbitControls(camera, canvas); controls.enabled = false; controls.enableDamping = false; controls.maxPolarAngle = Math.PI * 0.48;
+  let explore = false, pal = PALETTE.light, themeName = "light";
+
+  function setTheme(name) {
+    themeName = name; pal = PALETTE[name];
+    scene.background = null; scene.fog = new THREE.Fog(pal.bg, span * 1.2, span * 3.2);
+    hemi.intensity = pal.hemi; sun.intensity = pal.sun; hemi.groundColor.set(pal.hemiGround);
+    for (const [m, role, kind] of roles) {
+      if (kind === "shadow") { m.opacity = pal.shadow; continue; }
+      if (role === "net") { m.color.set(pal.net); m.opacity = pal.netFill; continue; }
+      if (role === "shell") { m.color.set(pal.shell); m.opacity = pal.shellFill; continue; }
+      if (pal[role] !== undefined) m.color.set(pal[role]);
+    }
+    for (const o of Object.values(orbs)) {
+      const c = o.base.clone().lerp(new THREE.Color("#000"), pal.actorDark);
+      o.mat.color.copy(c); o.mat.emissive.copy(c); o.halo.material.color.copy(o.base); o.halo.material.blending = pal.glowBlend; o.halo.material.needsUpdate = true;
+    }
+    for (const s of [packet, cubeGlow]) { s.material.blending = pal.glowBlend; s.material.needsUpdate = true; }
+    cubeE.material.color.set(name === "light" ? "#1f2937" : "#ffffff");
+  }
+
+  function setExplore(on) {
+    explore = on; controls.enabled = on;
+    if (on) { const look = new THREE.Vector3(); camera.getWorldDirection(look); controls.target.copy(camera.position.clone().add(look.multiplyScalar(camera.position.length() * 0.6))); controls.update(); }
+  }
+
+  let W = 1, H = 1;
+  function resize(w, h, offset = 0) {
+    W = w; H = h;
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    if (offset) camera.setViewOffset(w, h, offset / 2, 0, w, h); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }
+
+  // ---- the frame at time t
+  const actorCol = (aid) => { const c = new THREE.Color(A[aid] && A[aid].color ? A[aid].color : "#64748b"); return { c, d: c.clone().lerp(new THREE.Color("#000"), pal.actorDark) }; };
+  function update(t, view, wall = 0) {
+    const { calm, depth, fixOn, selected } = view;
+    const c = model.at(t), b = c.beat, i = c.i, rs = c.rs;
+    const since = (k) => model.since(k, t);
+    const done = (k) => k && t >= k.t;
+    const sc = since(key.cleanup), sf = since(key.finding);
+
+    // opening: at the first "start" beat the set builds itself, place by place
+    const opening = beats[0] && beats[0].type === "start" && i === 0 && !calm;
+    for (const [id, g] of groups) {
+      const k = opening ? out3((rs - 0.15 - g.userData.order * 0.16) / 0.55) : 1;
+      g.scale.y = Math.max(0.001, k); g.visible = k > 0.002;
+    }
+    for (const o of Object.values(orbs)) {
+      const g = groups.get(o.place), k = opening ? out3((rs - 0.4 - (g ? g.userData.order : 0) * 0.16) / 0.5) : 1;
+      o.m.scale.setScalar(Math.max(0.001, k)); o.halo.visible = k > 0.5; o.m.visible = k > 0.002;
+    }
+
+    // camera
+    if (!explore) {
+      let s = shots[i];
+      if (s.sig) s = dolly({ ...s, fov: 40 }, lerp(40, s.fov, calm ? 1 : ease(rs / 1.6)));
+      const prev = i > 0 ? shots[i - 1] : crane;
+      const moveT = i === 0 ? 3.2 : s.sig ? 0.45 : 1.2;
+      let shot = calm ? s : blendShot(prev.sig ? { ...prev } : prev, s, ease(rs / moveT));
+      // depth framing: a viewer action, eased over 0.6 s of wall time from whatever was on screen
+      const want = depth >= 3 ? towerShot : depth === 2 ? wide : null;
+      if (want !== depthShot.to) depthShot = { from: lastShot, to: want, at: wall };
+      const dk = calm ? 1 : ease((wall - depthShot.at) / 600);
+      if (want) shot = depthShot.from && dk < 1 ? blendShot(depthShot.from, want, dk) : want;
+      else if (depthShot.from && dk < 1) shot = blendShot(depthShot.from, shot, dk);
+      animating = dk < 1;
+      lastShot = shot;
+      applyShot(shot);
+    } else controls.update();
+
+    // places: highlight the place this beat names, or the one the viewer picked
+    for (const [id, v] of Object.entries(V3)) {
+      if (!v.hi) continue;
+      const on = b.place === id || (b.place && model.parentOf(b.place) === id && !v.tower);
+      const sel = selected === id && !on;
+      v.hi.material.opacity = on ? 0.95 : sel ? 0.7 : 0;
+      v.hi.material.color.set(sel ? pal.netEdge : pal.lit);
+    }
+    // the tower turns to glass at depth 3 and after the proof
+    const glass = depth >= 3 || (sf >= 0 && sc < 0);
+    if (V3[focusNode] && V3[focusNode].tower) V3[focusNode].body.material.opacity = pal.shellFill * (glass ? 0.4 : 1);
+
+    // cube: built at "prepare", sent at "try", climbs the path; with the fix on it stops at the gate
+    const cubeFrom = key.prepare || key.tryBeat;
+    const sp = since(cubeFrom), st = since(key.tryBeat);
+    const gate = fixOn && model.fix ? pathIdx(model.fix.gate) : -1;
+    let climb = -1, cubeVis = 0;
+    if (cubeFrom && sp >= 0 && fb) {
+      const start = (actorPos(cubeFrom.actor) || anchor(focusNode)).add(V(0, 1.2, 0));
+      const entrance = V(fb.x, fb.y + 0.7, fb.z + fb.d / 2 + 1.6);
+      let pos = start.clone(); cubeVis = calm ? 1 : out3(sp / 0.6);
+      if (st >= 0) {
+        const u = calm ? 1 : ease(st / 1.2), mid = start.clone().lerp(entrance, 0.5); mid.y += 4;
+        pos = new THREE.QuadraticBezierCurve3(start, mid, entrance).getPoint(u);
+        const tryTo = Math.max(0, pathIdx(key.tryBeat.place));
+        let target = tryTo * (calm ? 1 : clamp01((st - 1.2) / (0.45 * (tryTo + 1))));
+        if (key.finding && sf >= 0) target = lerp(tryTo, Math.max(tryTo, pathIdx(key.finding.place)), calm ? 1 : clamp01(sf / 0.5));
+        if (gate >= 0) target = Math.min(target, gate);
+        if (st >= 1.2 || calm) { climb = target; pos = V(fb.x, fb.y + 0.7 + climb * 1.05, fb.z + fb.d / 2 + 0.1); }
+      }
+      if (sc >= 0) cubeVis *= 1 - clamp01(sc / 1.5);
+      cube.position.copy(pos); cubeGlow.position.copy(pos);
+    }
+    cube.visible = cubeGlow.visible = cubeVis > 0.01;
+    cube.scale.setScalar(Math.max(0.01, cubeVis));
+    const found = key.finding && sf >= 0 && gate < 0;
+    const held = gate >= 0 && sf >= 0;
+    const cubeCol = found ? pal.find : held ? pal.fix : pal.lit;
+    cube.material.color.set(cubeCol); cube.material.emissive.set(cubeCol); cubeGlow.material.color.set(cubeCol); cubeGlow.material.opacity = 0.6 * cubeVis;
+
+    // parts: slabs light up as the cube passes; after the proof the path is red (or green at the gate, with the fix)
+    parts.forEach((pid) => {
+      const v = V3[pid]; if (!v) return;
+      let o = 0, col = pal.lit;
+      const pi = path.indexOf(pid);
+      if (pi >= 0 && climb >= pi - 0.01) {
+        o = 0.75; col = found ? pal.find : pal.lit;
+        if (b === key.finding && !calm && found) o = 0.4 + 0.45 * clamp01((rs - 0.15 - pi * 0.22) / 0.2);
+        if (held && pid === model.fix.gate) col = pal.fix;
+      }
+      if (b.place === pid) o = Math.max(o, 0.85);
+      if (selected === pid && o < 0.5) { o = 0.55; col = pal.netEdge; }
+      if (sc >= 0) o *= 1 - clamp01(sc / 1.5);
+      v.hiMat.opacity = o * (themeName === "light" ? 0.85 : 0.6); v.hiMat.color.set(col);
+      v.body.material.opacity = glass ? 0.95 : 0.7;
+    });
+
+    // shield: the fix closes the path at the gate part (in the "what if" replay; previewed at depth 4)
+    if (model.fix && fb) {
+      const gi = pathIdx(model.fix.gate), gb = L.get(model.fix.gate);
+      const replay = fixOn && st >= 0 && sc < 0 ? (calm ? 1 : out3((st - 1.2 - 0.45 * gi) / 0.35)) : 0;
+      const op = Math.max(replay, depth >= 4 ? 0.6 : 0);
+      shield.position.set(fb.x, gb ? gb.y + gb.h / 2 + 0.17 : fb.y + 2, fb.z);
+      shieldMat.opacity = 0.35 * op; shieldEdge.opacity = op; shield.visible = op > 0.01;
+    } else shield.visible = false;
+
+    // fence: rises at the "scope" beat, dissolves at "cleanup"
+    if (fenceFill) {
+      const ss = since(key.scope);
+      let k = ss < 0 ? 0 : calm ? 1 : out3(ss / 1.0);
+      if (sc >= 0) k *= 1 - clamp01(sc / 1.5);
+      fence.scale.y = Math.max(0.001, k); fenceFill.opacity = 0.035 * k; fenceLines.opacity = 0.7 * k; fence.visible = k > 0.001;
+    }
+
+    // packet: the message of this beat travels from the sender to the receiver (or the place it reads)
+    const from = actorPos(b.from), to = b.place && (b.type === "look" || b.type === "probe" || b.type === "try") ? placePos(b.place) : actorPos(b.to);
+    const { c: ac, d: acDark } = actorCol(b.actor);
+    packet.visible = core.visible = trail.visible = false; ping.material.opacity = 0;
+    if (from && to && from.distanceTo(to) > 0.5 && b !== key.finding && !opening) {
+      const mid = from.clone().lerp(to, 0.5); mid.y += 2.5 + from.distanceTo(to) * 0.2;
+      const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
+      if (trailKey !== b.id) { trail.geometry.dispose(); trail.geometry = new THREE.TubeGeometry(curve, ARC, 0.09, RAD, false); trailKey = b.id; }
+      const u = calm ? 1 : out3(rs / 1.1);
+      trail.geometry.setDrawRange(0, Math.max(6, Math.floor(u * ARC) * RAD * 6));
+      trailMat.color.copy(acDark); trailMat.opacity = 0.9; trail.visible = true;
+      if (u < 1) { const p = curve.getPoint(u); packet.position.copy(p); core.position.copy(p); packet.material.color.copy(ac); packet.material.opacity = 0.95; core.material.color.copy(themeName === "light" ? acDark : new THREE.Color("#fff")); packet.visible = core.visible = true; }
+      const pk = calm ? -1 : (rs - 1.1) / 0.6;
+      if (pk >= 0 && pk <= 1) { ping.position.set(to.x, to.y - 0.45, to.z); ping.scale.setScalar(1 + pk * 1.8); ping.material.opacity = 0.85 * (1 - pk); ping.material.color.copy(acDark); }
+    }
+    // spotlight pool under the place the beat is about (or the receiver's place)
+    const spotId = b.place ? (P[b.place] && P[b.place].kind === "part" ? model.parentOf(b.place) : b.place) : orbs[b.to] ? orbs[b.to].place : null;
+    const sb = spotId && L.get(spotId);
+    if (sb && !opening && sb.kind !== "area") {
+      const size = Math.max(sb.w, sb.d) * 1.9 + 3;
+      pool.position.set(sb.x, sb.y + 0.03, sb.z); pool.scale.set(size, size, 1);
+      pool.material.color.copy(ac); pool.material.blending = pal.glowBlend; pool.material.opacity = (themeName === "light" ? 0.42 : 0.38) * (calm ? 1 : out3(rs / 0.35));
+      pool.visible = true;
+    } else pool.visible = false;
+    // the acting orb wears a ring (one short scale-in when the beat starts, then still)
+    for (const [aid, o] of Object.entries(orbs)) {
+      const active = aid === b.actor && !opening;
+      o.ring.material.opacity = active ? 0.95 : 0; o.ring.quaternion.copy(camera.quaternion);
+      o.ring.material.color.copy(actorCol(aid).d);
+      o.ring.scale.setScalar(active && !calm ? 1 + 0.35 * (1 - out3(rs / 0.45)) : 1);
+      o.halo.material.opacity = active ? 0.7 : 0.3;
+    }
+    // stop beats: a red ring stays around the actor that stopped, until cleanup
+    for (const s of beats) {
+      if (s.type !== "stop" || t < s.t || sc >= 0) continue;
+      const o = orbs[s.actor]; if (!o) continue;
+      o.ring.material.opacity = 1; o.ring.material.color.set(pal.find); o.ring.scale.setScalar(calm ? 1.35 : 1.35 + 0.5 * (1 - out3(model.since(s, t) / 0.45)));
+    }
+
+    // the signature: one red ring and a beacon at the proof; with the fix on, no proof: the shield holds instead
+    sigRing.material.opacity = 0; beacon.material.opacity = 0;
+    if (found && fb) {
+      const p = placePos(key.finding.place || focusNode) || anchor(focusNode);
+      const rk = calm ? -1 : (sf - 0.3) / 1.2;
+      if (rk >= 0 && rk <= 1) { sigRing.position.set(fb.x, p.y, fb.z); sigRing.scale.setScalar(2.4 + rk * 10); sigRing.material.opacity = 0.9 * (1 - rk); }
+      const bk = calm ? 1 : out3((sf - 0.8) / 0.8), bh = 14 * bk;
+      if (bk > 0 && sc < 0) { beacon.scale.set(1, Math.max(0.01, bh), 1); beacon.position.set(fb.x, fb.y + fb.h + bh / 2, fb.z); beacon.material.opacity = 0.85; }
+    }
+    // ghosts: the typical reach of this kind of bug, NOT tested; they appear after the proof and stop at the network wall
+    ghosts.forEach((g, k) => {
+      const gk = found ? (calm ? 1 : clamp01((sf - 1.6 - k * 0.25) / 0.6)) : 0;
+      const o = (sc >= 0 ? 0 : gk) * (depth >= 3 ? 1 : 0.55);
+      g.userData.line.opacity = 0.55 * o; g.userData.fill.opacity = 0.022 * o; g.visible = o > 0.01;
+    });
+    for (const o of linkObjs) o.mat.opacity = depth === 2 ? 0.8 : 0;
+
+    renderer.render(scene, camera);
+    return animating;
+  }
+
+  // ---- screen anchors for DOM labels (CSS pixels of the canvas); "hidden" when a solid box stands in front
+  const tmp = new THREE.Vector3(), ray = new THREE.Raycaster();
+  function project(v) { tmp.copy(v).project(camera); return { x: (tmp.x * 0.5 + 0.5) * W, y: (-tmp.y * 0.5 + 0.5) * H, z: tmp.z }; }
+  function occluded(id, v) {
+    const dir = v.clone().sub(camera.position), dist = dir.length(); dir.normalize();
+    ray.set(camera.position, dir); ray.far = dist - 0.4;
+    const hit = ray.intersectObjects(solids, false).find((h) => h.object.visible && h.object.userData.place !== id && !isAncestor(h.object.userData.place, id));
+    return !!hit;
+  }
+  const isAncestor = (a, id) => { for (let p = model.parentOf(id); p; p = model.parentOf(p)) if (p === a) return true; return false; };
+  function anchors() {
+    const out = [];
+    for (const b of L.values()) {
+      const k = P[b.id].kind;
+      if (k === "part") { const v = V(b.x + b.w / 2, b.y, b.z + b.d / 2); out.push({ id: b.id, kind: k, at: project(v) }); continue; }
+      const g = groups.get(b.id), building = g && g.scale.y < 0.9;
+      if (k === "node") { const v = anchor(b.id); out.push({ id: b.id, kind: k, at: project(v), hidden: building || occluded(b.id, v) }); }
+      else out.push({ id: b.id, kind: k, at: project(V(b.x - b.w / 2 + 0.6, b.y + Math.max(b.h, 0.5), b.z + b.d / 2)), hidden: building });
+    }
+    for (const o of linkObjs) out.push({ id: "link:" + o.l.a + ":" + o.l.b, kind: "link", link: o.l, at: project(o.mid) });
+    ghosts.forEach((g, k) => out.push({ id: "reach:" + k, kind: "reach", k, at: project(V(g.position.x + g.scale.x / 2, g.position.y + g.scale.y / 2, g.position.z + g.scale.z / 2)) }));
+    return out;
+  }
+  function pick(x, y) {
+    ray.setFromCamera({ x: (x / W) * 2 - 1, y: -(y / H) * 2 + 1 }, camera); ray.far = Infinity;
+    const hit = ray.intersectObjects(pickables, false).find((h) => h.object.visible);
+    return hit ? hit.object.userData.place : null;
+  }
+  function orbBoxes() {
+    const out = [];
+    for (const o of Object.values(orbs)) {
+      if (!o.m.visible) continue;
+      const c = project(o.pos), e = project(o.pos.clone().add(camera.up.clone().multiplyScalar(0.95)));
+      const r = Math.max(8, Math.hypot(e.x - c.x, e.y - c.y));
+      if (c.z < 1) out.push({ x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r });
+    }
+    return out;
+  }
+  return { update, resize, setTheme, setExplore, anchors, pick, orbBoxes, get explore() { return explore; } };
+}
