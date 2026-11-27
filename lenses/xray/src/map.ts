@@ -32,8 +32,9 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       chips.push({ id: a, x: cx, y: row * 24 });
       cx += w;
     }
-    const rowH = Math.max(acts.length ? (row + 1) * 24 : 0, detail.length * 17 + 6);
-    const h = PAD + name.length * 21 + (cap.length ? 4 + cap.length * 18 : 0) + (rowH ? 10 + rowH : 0) + PAD;
+    const detH = detail.length ? 4 + detail.length * 17 : 0;
+    const chipH = acts.length ? 10 + (row + 1) * 24 : 0;
+    const h = PAD + name.length * 21 + (cap.length ? 4 + cap.length * 18 : 0) + detH + chipH + PAD;
     content[id] = { name, cap, detail, actors: chips, h };
   }
   // Group with no node at any depth: left out of the layout (R1 rule 2).
@@ -169,8 +170,12 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     let y = b.y + PAD + 15;
     for (const line of c.name) { el.append(s("text", { x: b.x + PAD, y, class: "n-name" }, line)); y += 21; }
     if (c.cap.length) { y += 2; for (const line of c.cap) { el.append(s("text", { x: b.x + PAD, y, class: "n-cap" }, line)); y += 18; } }
-    const rowY = y + 8;
-    const chips = s("g", { class: "d1" });
+    // Ports and addresses are always on the node, so the first view already reads like a real system.
+    const det = s("g", {});
+    c.detail.forEach((line, k) => det.append(s("text", { x: b.x + PAD, y: y + 1 + k * 17, class: "n-det" }, line)));
+    el.append(det);
+    const rowY = y + (c.detail.length ? c.detail.length * 17 : 8);
+    const chips = s("g", {});
     for (const ch of c.actors) {
       const a = story.actors[ch.id];
       const name = wrap(a.name, F_SMALL, inner - 18, 1)[0];
@@ -181,9 +186,6 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       chips.append(chip);
     }
     el.append(chips);
-    const det = s("g", { class: "d2" });
-    c.detail.forEach((line, k) => det.append(s("text", { x: b.x + PAD, y: rowY + 13 + k * 17, class: "n-det" }, line)));
-    el.append(det);
     el.addEventListener("click", () => onSelect(id));
     el.addEventListener("keydown", (ev) => { const k = (ev as KeyboardEvent).key; if (k === "Enter" || k === " ") { ev.preventDefault(); ev.stopPropagation(); onSelect(id); } });
     nodeEls[id] = el;
@@ -229,7 +231,10 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const trail = s("path", { class: "trail", d: "" });
   const dot = s("circle", { class: "dot", r: 7, cx: 0, cy: 0, visibility: "hidden" });
   const selfRing = s("rect", { class: "self-ring", rx: 14, visibility: "hidden" });
-  L.pulse.append(trail, selfRing, dot);
+  // Arrival ping (a ring that spreads from the receiving box) and the "next" line that draws toward the next step.
+  const ping = s("rect", { class: "ping", rx: 14, visibility: "hidden" });
+  const nextLine = s("path", { class: "next-line", d: "", visibility: "hidden" });
+  L.pulse.append(nextLine, trail, selfRing, ping, dot);
   const routeCache = new Map<string, { pts: { x: number; y: number }[]; len: number[]; total: number }>();
   const centre = (id: string) => ({ x: nodeBox[id].x + nodeBox[id].w / 2, y: nodeBox[id].y + nodeBox[id].h / 2 });
   const route = (a: string, b: string) => {
@@ -275,7 +280,9 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   function replayIntro() { wall0 = performance.now(); introDone = false; requestAnimationFrame(introLoop); }
   requestAnimationFrame(introLoop);
 
-  let lastBi = -1, lastSel: string | null | undefined, lastDepth = -1;
+  let lastBi = -1, lastSel: string | null | undefined, lastDepth = -1, poppedId: string | null = null;
+  const firstTouch: Record<string, number> = {};
+  for (const id of world.nodes) { const t0 = world.touches(id)[0]; if (t0 !== undefined) firstTouch[id] = t0; }
   function update(f: Frame) {
     last = f;
     intro(f.calm ? 1 : introQ());
@@ -286,6 +293,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
         toggle(nodeEls[id], "now", id === toN || nodeEls[id] === nodeEls[world.nodeOf(b.place) || ""]);
         toggle(nodeEls[id], "from", id === fromN && id !== toN);
         toggle(nodeEls[id], "sel", id === f.sel);
+        toggle(nodeEls[id], "asleep", id in firstTouch && f.bi < firstTouch[id]);
       }
       for (const [a, el] of Object.entries(chipEls)) toggle(el, "act", a === b.actor);
       for (const e of edgeEls) {
@@ -301,7 +309,9 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     if (f.depth !== lastDepth) { toggle(svg, "depth2", f.depth >= 2); lastDepth = f.depth; }
 
     // Pulse along the link, from the actor's place to the receiver's place.
-    const span = Math.max(0.4, Math.min(1.4, ((f.next ? f.next.t : world.story.duration) - b.t) * 0.8));
+    // The message crosses in about a second, then the place that got it wakes (ping), then the next link draws toward the next step.
+    const gap = (f.next ? f.next.t : world.story.duration) - b.t;
+    const span = Math.max(0.3, Math.min(0.7, gap * 0.6));
     const p = f.calm ? 1 : clamp01((f.t - b.t) / span);
     if (fromN && toN && fromN !== toN) {
       const r = route(fromN, toN);
@@ -320,6 +330,32 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       selfRing.setAttribute("visibility", "inherit");
       dot.setAttribute("visibility", "hidden"); trail.setAttribute("d", "");
     } else { dot.setAttribute("visibility", "hidden"); trail.setAttribute("d", ""); selfRing.setAttribute("visibility", "hidden"); }
+
+    // Wake: a place that no step has touched yet is a dashed outline. It wakes (pop and ping) at its first step.
+    // Both are functions of t; calm mode and 2x and up show the state with no motion.
+    const quiet = f.calm || f.still;
+    const dest = toN || fromN;
+    const arrive = b.t + (fromN && toN && fromN !== toN ? span : 0);
+    const q = clamp01((f.t - arrive) / 0.7);
+    if (dest && !quiet && f.t >= arrive && q < 1 && f.depth <= 2) {
+      const n = nodeBox[dest], grow = 4 + 26 * ease(q);
+      ping.setAttribute("x", String(n.x - grow)); ping.setAttribute("y", String(n.y - grow));
+      ping.setAttribute("width", String(n.w + grow * 2)); ping.setAttribute("height", String(n.h + grow * 2));
+      ping.setAttribute("opacity", (0.8 * (1 - q)).toFixed(2));
+      ping.setAttribute("visibility", "inherit");
+    } else ping.setAttribute("visibility", "hidden");
+    const popId = dest && !quiet && f.t >= arrive && q < 1 ? dest : null;
+    if (popId !== poppedId) { if (poppedId && nodeEls[poppedId] && introDone) nodeEls[poppedId].style.transform = ""; poppedId = popId; }
+    if (popId && introDone) nodeEls[popId].style.transform = `scale(${(1 + 0.07 * Math.sin(Math.PI * q)).toFixed(3)})`;
+    // The next link draws toward the next step, so the wait is never a still picture. It ends exactly when the next packet starts.
+    const nb = f.next, nFrom = nb ? world.actorNode(nb.from) : null, nTo = nb ? world.actorNode(nb.to) : null;
+    if (nb && nFrom && nTo && nFrom !== nTo && f.depth <= 2 && !f.calm) {
+      const r = route(nFrom, nTo);
+      const k = ease(clamp01((f.t - arrive) / Math.max(0.2, nb.t - arrive)));
+      const at = along(r, k);
+      nextLine.setAttribute("d", [...r.pts.slice(0, at.i + 1), at].map((u, i) => (i ? "L" : "M") + u.x.toFixed(1) + " " + u.y.toFixed(1)).join(" "));
+      nextLine.setAttribute("visibility", k > 0.001 ? "inherit" : "hidden");
+    } else nextLine.setAttribute("visibility", "hidden");
 
     // Signature: X-ray beam through the focus, reach ring grows to the wall and stops there.
     if (fb && beam) {
@@ -341,6 +377,8 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
           toggle(groupEls[world.focusGroup], "flash", hit && sp < 0.8 && !f.calm && !f.still);
         }
         stopTag?.setAttribute("visibility", hit ? "inherit" : "hidden");
+        // "Stops here" slams down: big, then settles (a function of t, so a seek shows the same frame).
+        if (stopTag) stopTag.style.transform = `scale(${(1 + 1.1 * (1 - ease(clamp01((sp - 0.5) / 0.14))) * (f.calm || f.still ? 0 : 1)).toFixed(3)})`;
       }
       fixTag?.setAttribute("visibility", blocked && sp >= 0.4 ? "inherit" : "hidden");
     }
