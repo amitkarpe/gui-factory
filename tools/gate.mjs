@@ -6,9 +6,10 @@ import { chromium } from "playwright-core";
 import { readFileSync, existsSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, resolve, relative, dirname, extname } from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { serve } from "./serve.mjs";
+import { cspFindings, cspMetas, noticesFindings } from "./static-checks.mjs";
 import { backgroundLuminance } from "./png.mjs";
 import { stateAt, holdSeconds, nowText } from "../blocks/story/stateAt.mjs";
 import { parseStory, checkStoryPath } from "../blocks/story/load.mjs";
@@ -30,7 +31,7 @@ const RULE = {
   R6_PAUSE: "R6", R6_STILL: "R6", R6_KEYS: "R6", R6_SCRUB: "R6",
   R14_OVERLAP: "R14", R14_OVERFLOW: "R14", R14_SMALL_TEXT: "R14",
   R16_LIGHT: "R16", R16_DARK: "R16", R17_CALM: "R17", R17_PREF: "R17", R18_ALIVE: "R18",
-  NOTICES_MISSING: "notices", NOTICES_INCOMPLETE: "notices", FPS_LOW: "fps",
+  NOTICES_MISSING: "notices", NOTICES_INCOMPLETE: "notices", NOTICES_LICENSE: "notices", FPS_LOW: "fps",
 };
 const MACHINE = ["H1", "H2", "H3", "H4", "H5", "H6", "contract", "R1", "R3", "R5", "R6", "R14", "R16", "R17", "R18", "notices"];
 const CRITIC = ["R7", "R10", "R11", "R12", "R13"];
@@ -50,6 +51,8 @@ const stories = (get("--stories") || DEFAULT_STORIES.join(",")).split(",").map((
 const extraQuery = get("--query", "");
 const outFile = get("--out");
 const headed = argv.includes("--headed");
+const staticOnly = argv.includes("--static-only"); // the self-test of the static checks: no browser
+const NS = "__g" + randomBytes(6).toString("hex"); // the page-side names are random per run, so a lens cannot look for them
 const a11yName = get("--a11y", "axe");
 if (!lensDir || !existsSync(join(REPO, lensDir, "index.html"))) {
   console.error("usage: node gate.mjs --lens <folder under the repo with index.html> [--stories /stories/a.story.js,...] [--query k=v] [--out f.json] [--headed]");
@@ -62,7 +65,10 @@ const overlays = {};
 for (const f of ["fx-demo.story.js", "test/fx-shuffled.story.js", "fx-ops.story.js"]) overlays["/stories/" + f] = join(TOOLS, "fixtures/stories", f);
 
 const fails = [];
-const fail = (code, story, state, detail) => fails.push({ code, rule: RULE[code] || "other", story, state, detail: String(detail).slice(0, 300) });
+const fail = (code, story, state, detail) => {
+  const f = { code, rule: RULE[code] || "other", story, state, detail: String(detail).slice(0, 300) };
+  if (!fails.some((x) => x.code === f.code && x.story === f.story && x.state === f.state && x.detail === f.detail)) fails.push(f);
+};
 
 // The gate reads stories with goal 2's strict loader: the same path and wrapper rules as every lens.
 function readStory(path) {
@@ -85,47 +91,35 @@ function walk(dir) {
 }
 function staticChecks() {
   const dir = join(REPO, lensDir), html = readFileSync(join(dir, "index.html"), "utf8");
-  // CSP meta tag: present, with default-src, and no wildcard or remote source.
-  const meta = /<meta[^>]+http-equiv=["']?Content-Security-Policy["']?[^>]*>/i.exec(html);
-  const csp = meta && /content=["']([^"']+)["']/i.exec(meta[0]);
-  if (!csp) fail("CSP_MISSING", "-", "static", "index.html has no Content-Security-Policy meta tag");
-  else {
-    const dirs = Object.fromEntries(csp[1].split(";").map((d) => d.trim().split(/\s+/)).filter((d) => d[0]).map((d) => [d[0].toLowerCase(), d.slice(1)]));
-    if (!dirs["default-src"]) fail("CSP_WEAK", "-", "static", "no default-src");
-    for (const [k, v] of Object.entries(dirs)) for (const s of v) {
-      if (/^(\*|https?:|wss?:|ftp:)$/i.test(s) || /^(https?:\/\/|wss?:\/\/|\*\.)/i.test(s) || (/\./.test(s) && !s.startsWith("'"))) fail("CSP_WEAK", "-", "static", `${k} allows ${s}`);
-    }
-  }
+  // CSP meta tag(s): parsed in full, every directive; only 'self', 'none', data:, blob: and keywords are allowed (static-checks.mjs).
+  for (const f of cspFindings(cspMetas(html))) fail(f.code, "-", "static", f.detail);
   // URLs in places that make a request, against the exact allow-list.
   const allow = new Set(readFileSync(join(TOOLS, "url-allow.txt"), "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")));
   const RX = [/\b(?:src|href|action|poster|data|srcset)\s*=\s*["'`]?\s*((?:https?:|wss?:)?\/\/[^"'`\s>)]+)/gi, /url\(\s*["']?\s*((?:https?:|wss?:)?\/\/[^"')\s]+)/gi,
-    /\b(?:fetch|import|WebSocket|EventSource|sendBeacon|open|importScripts|Worker)\s*\(\s*["'`]\s*((?:https?:|wss?:)?\/\/[^"'`\s]+)/g, /@import\s+["']\s*((?:https?:)?\/\/[^"'\s]+)/gi];
+    /\b(?:fetch|import|WebSocket|EventSource|sendBeacon|open|importScripts|Worker)\s*\(\s*["'`]\s*((?:https?:|wss?:)?\/\/[^"'`\s]+)/g, /@import\s+["']\s*((?:https?:)?\/\/[^"'\s]+)/gi,
+    /\b(?:from|import)\s*["'`]\s*((?:https?:|wss?:)?\/\/[^"'`\s]+)/g]; // static imports: import x from "https://..."; import "https://..."
   for (const f of walk(dir)) {
     if (![".html", ".htm", ".js", ".mjs", ".cjs", ".css", ".svg", ".json", ".webmanifest"].includes(extname(f).toLowerCase())) continue;
     const text = readFileSync(f, "utf8");
     for (const rx of RX) for (const m of text.matchAll(rx)) if (!allow.has(m[1])) fail("URL_IN_REQUEST_PLACE", "-", "static", `${relative(REPO, f)}: ${m[0].slice(0, 120)}`);
   }
-  // THIRD-PARTY-NOTICES: present, and lists each runtime dependency of the lens package.
-  const notices = join(dir, "THIRD-PARTY-NOTICES");
-  if (!existsSync(notices)) fail("NOTICES_MISSING", "-", "static", "no THIRD-PARTY-NOTICES in " + lensDir);
-  else {
-    const text = readFileSync(notices, "utf8");
-    for (const pj of [join(dir, "package.json"), join(dir, "..", "package.json")]) {
-      if (!existsSync(pj)) continue;
-      for (const name of Object.keys(JSON.parse(readFileSync(pj, "utf8")).dependencies || {})) if (!text.includes(name)) fail("NOTICES_INCOMPLETE", "-", "static", `${name} (from ${relative(REPO, pj)}) is not in THIRD-PARTY-NOTICES`);
-      break;
-    }
-  }
+  // THIRD-PARTY-NOTICES against the build's own list of bundled packages (dist/third-party.json, transitive too):
+  // every shipped package listed with an allowed licence; nothing the lock file, a source map or the bundle shows may be missing.
+  for (const f of noticesFindings(dir, REPO)) fail(f.code, "-", "static", f.detail);
 }
 
 // ---------- the page watchers, installed before any lens code ----------
 const INIT = `(() => {
-  const hit = window.__gateHit; if (typeof hit !== "function") return;
+  const NS = ${JSON.stringify(NS)};
+  const hit = window[NS + "Hit"]; if (typeof hit !== "function") return;
   const same = (u) => { try { return new URL(u, location.href).origin === location.origin; } catch { return false; } };
-  const wrapCtor = (name, code) => { const C = window[name]; if (!C) return;
-    window[name] = new Proxy(C, { construct(t, a, nt) { hit(code, String(a[0] || "")); return Reflect.construct(t, a, nt); } }); };
-  wrapCtor("WebSocket", "WEBSOCKET"); wrapCtor("EventSource", "EVENTSOURCE");
-  wrapCtor("RTCPeerConnection", "RTC"); wrapCtor("webkitRTCPeerConnection", "RTC");
+  const show = (a) => { try { return a.map((x) => typeof x === "string" ? x : JSON.stringify(x)).join(" "); } catch { return String(a[0]); } };
+  // BLOCKED, not only flagged: these constructors throw, so no handshake and no STUN packet leaves. (A Worker has no init
+  // script: the browser-level block in main() covers it.) Init scripts run in every frame, about:blank iframes included.
+  const block = (name, code) => { const C = window[name]; if (!C) return;
+    window[name] = new Proxy(C, { construct(t, a) { hit(code, show(a)); throw new DOMException("blocked by the gate", "SecurityError"); } }); };
+  block("WebSocket", "WEBSOCKET"); block("EventSource", "EVENTSOURCE");
+  block("RTCPeerConnection", "RTC"); block("webkitRTCPeerConnection", "RTC");
   const f = window.fetch;
   window.fetch = function (input, init) {
     const url = typeof input === "string" || input instanceof URL ? String(input) : (input && input.url) || "";
@@ -145,28 +139,41 @@ const INIT = `(() => {
   document.addEventListener("submit", (e) => hit("FORM_SUBMIT", (e.target && e.target.action) || ""), true);
   const wo = window.open; window.open = function (u) { hit("WINDOW_OPEN", String(u || "")); return wo.apply(this, arguments); };
   document.addEventListener("securitypolicyviolation", (e) => hit("CSP_VIOLATION", e.violatedDirective + " " + e.blockedURI), true);
+  // A link is checked when it is added and again at EVERY change of its rel or href (a link that becomes preconnect later).
   const REL = /(^|\\s)(preconnect|dns-prefetch|prefetch|prerender|preload|modulepreload)(\\s|$)/i;
-  const seen = new WeakSet();
-  const look = () => document.querySelectorAll("link[rel]").forEach((l) => {
-    if (seen.has(l)) return; seen.add(l);
-    if (REL.test(l.rel) && l.getAttribute("href") && !same(l.href)) hit("PRECONNECT", l.rel + " " + l.href);
-  });
-  new MutationObserver(look).observe(document, { childList: true, subtree: true });
-  document.addEventListener("DOMContentLoaded", look);
+  const look = (l) => { if (l && l.localName === "link" && REL.test(l.rel) && l.getAttribute("href") && !same(l.href)) hit("PRECONNECT", l.rel + " " + l.href); };
+  const lookAll = (n) => { look(n); if (n.querySelectorAll) n.querySelectorAll("link[rel]").forEach(look); };
+  new MutationObserver((ms) => { for (const m of ms) { if (m.type === "attributes") look(m.target); else m.addedNodes.forEach((n) => n.nodeType === 1 && lookAll(n)); } })
+    .observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["rel", "href"] });
+  document.addEventListener("DOMContentLoaded", () => lookAll(document));
+  // Visible, not only present: shown, opaque enough (the element and every parent), not transparent text, and on top at its centre.
+  const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none" && e.closest("[hidden]") == null; };
+  const shown = (e) => {
+    if (!vis(e)) return false;
+    let op = 1; for (let n = e; n; n = n.parentElement) op *= parseFloat(getComputedStyle(n).opacity);
+    if (op < 0.5) return false;
+    const cs = getComputedStyle(e);
+    if (/^rgba\\(.*,\\s*0\\)$/.test(cs.color) || cs.color === "transparent") return false;
+    const r = e.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return Boolean(top) && (e.contains(top) || (cs.pointerEvents === "none" && top.contains(e)));
+  };
+  Object.defineProperty(window, NS + "Shown", { value: (sel) => [...document.querySelectorAll(sel)].filter(shown) });
+  Object.defineProperty(window, NS + "Vis", { value: vis });
   const frames = [];
   let sec = 0, n = 0;
   const tick = (ts) => { const s = Math.floor(ts / 1000); if (s !== sec) { if (sec) frames.push(n); sec = s; n = 0; } n++; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
-  Object.defineProperty(window, "__gateFrames", { value: () => frames.slice() });
+  Object.defineProperty(window, NS + "Frames", { value: () => frames.slice() });
 })();`;
 
 // ---------- what is checked at every tour state ----------
 async function pageFacts(page) {
-  return page.evaluate(() => {
-    const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none" && e.closest("[hidden]") == null; };
+  return page.evaluate((NS) => {
+    const vis = window[NS + "Vis"], shownAll = window[NS + "Shown"];
     const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
     const layout = (e) => { let x = 0, y = 0; for (let n = e; n; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; } return { x, y }; }; // ignores transforms
-    const now = document.querySelector('[data-wow="now"]'), phase = document.querySelector('[data-wow="phase"]'), primary = document.querySelector('[data-wow="primary"]');
+    const nowEls = [...document.querySelectorAll(`[data-wow="now"]`)], phaseEls = [...document.querySelectorAll(`[data-wow="phase"]`)], primary = document.querySelector(`[data-wow="primary"]`);
+    const nowShown = shownAll(`[data-wow="now"]`), phaseShown = shownAll(`[data-wow="phase"]`), now = nowShown[0] || nowEls[0] || null, phase = phaseShown[0] || phaseEls[0] || null;
     const text = [document.body ? document.body.innerText : "", ...[...document.querySelectorAll("[title],[aria-label],[alt],[placeholder]")].map((e) => [e.title, e.getAttribute("aria-label"), e.getAttribute("alt"), e.getAttribute("placeholder")].filter(Boolean).join(" "))].join("\n");
     // Label, toast and control boxes (R14).
     const items = [...document.querySelectorAll('[data-wow="label"],[data-wow="toast"],button,[role="button"],input,select')].filter(vis);
@@ -184,17 +191,37 @@ async function pageFacts(page) {
     let s = null; try { s = window.__lens.state(); } catch {}
     return {
       state: s, text,
+      // The first VISIBLE Now / phase element; nowTexts holds the text of every visible one (a visible stale decoy fails too).
       nowText: now ? now.textContent : null, phaseText: phase ? phase.textContent : null,
-      nowBox: now ? box(now) : null, nowPos: now ? layout(now) : null, nowFont: now ? parseFloat(getComputedStyle(now).fontSize) : null, nowVisible: vis(now), phaseVisible: vis(phase),
+      nowTexts: nowShown.map((e) => e.textContent), phaseTexts: phaseShown.map((e) => e.textContent), nowCount: nowEls.length, phaseCount: phaseEls.length,
+      nowBox: now ? box(now) : null, nowPos: now ? layout(now) : null, nowFont: now ? parseFloat(getComputedStyle(now).fontSize) : null, nowVisible: nowShown.length > 0, phaseVisible: phaseShown.length > 0,
       primaryBox: primary && vis(primary) ? box(primary) : null,
       scrollW: document.documentElement.scrollWidth, scrollH: document.documentElement.scrollHeight,
       boxes, labels, minFont, minText,
     };
-  });
+  }, NS);
 }
 const frames2 = (page) => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
 const intersects = (a, b) => a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
 const inView = (b) => b && b.x >= 0 && b.y >= 0 && b.x + b.w <= W + 1 && b.y + b.h <= H + 1;
+
+// The watchers of a page: init script, the failing route, WebSocket, popups and console errors. Used by every context of the gate,
+// the reduced-motion one too. The route aborts and fails any request that is not GET or HEAD to the exact served origin.
+async function watch(page, origin, storyPath, label, bump = () => {}) {
+  await page.exposeFunction(NS + "Hit", (code, detail) => fail(code, storyPath, label(), detail));
+  await page.addInitScript(INIT);
+  await page.route("**/*", (r) => {
+    const req = r.request(), u = new URL(req.url());
+    bump("requests");
+    if (u.origin !== origin) { fail("OFFSITE_REQUEST", storyPath, label(), req.method() + " " + u.href); return r.abort(); }
+    if (req.method() !== "GET" && req.method() !== "HEAD") { fail("NON_GET", storyPath, label(), req.method() + " " + u.href); return r.abort(); }
+    return r.continue();
+  });
+  page.on("websocket", (ws) => fail("WEBSOCKET", storyPath, label(), ws.url()));
+  page.on("popup", (p) => fail("WINDOW_OPEN", storyPath, label(), p.url()));
+  page.on("pageerror", (e) => fail("CONSOLE_ERROR", storyPath, label(), String(e)));
+  page.on("console", (m) => { if (m.type() === "error") fail("CONSOLE_ERROR", storyPath, label(), m.text()); });
+}
 
 // ---------- one story, one tour ----------
 async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrimary) {
@@ -205,31 +232,24 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   let stateLabel = "load";
   const counts = {}, nowBoxes = [];
   const bump = (k) => { counts[stateLabel] = counts[stateLabel] || {}; counts[stateLabel][k] = (counts[stateLabel][k] || 0) + 1; };
-  await page.exposeFunction("__gateHit", (code, detail) => fail(code, storyPath, stateLabel, detail));
-  await page.addInitScript(INIT);
-  await page.route("**/*", (r) => {
-    const req = r.request(), u = new URL(req.url());
-    bump("requests");
-    if (u.origin !== origin) { fail("OFFSITE_REQUEST", storyPath, stateLabel, req.method() + " " + u.href); return r.abort(); }
-    if (req.method() !== "GET" && req.method() !== "HEAD") { fail("NON_GET", storyPath, stateLabel, req.method() + " " + u.href); return r.abort(); }
-    return r.continue();
-  });
-  page.on("websocket", (ws) => fail("WEBSOCKET", storyPath, stateLabel, ws.url()));
-  page.on("popup", (p) => fail("WINDOW_OPEN", storyPath, stateLabel, p.url()));
-  page.on("pageerror", (e) => fail("CONSOLE_ERROR", storyPath, stateLabel, String(e)));
-  page.on("console", (m) => { if (m.type() === "error") fail("CONSOLE_ERROR", storyPath, stateLabel, m.text()); });
+  await watch(page, origin, storyPath, () => stateLabel, bump);
   let loaded = false;
   page.on("framenavigated", (f) => { if (f === page.mainFrame()) { if (loaded) fail("NAVIGATION", storyPath, stateLabel, f.url()); loaded = true; } });
 
-  async function check(label, { a11yScan = true } = {}) {
+  async function check(label) {
     stateLabel = label;
-    const f = await pageFacts(page);
+    let f = await pageFacts(page);
+    // A Now or phase element that is mid-fade is not yet "visible": look once more before failing.
+    if (!f.nowVisible || !f.phaseVisible) { await page.waitForTimeout(450); f = await pageFacts(page); }
     if (!f.state) { fail("CONTRACT", storyPath, label, "__lens.state() failed"); return f; }
     const want = stateAt(story, f.state.t);
     if (f.state.beatId !== want.beatId || f.state.stage !== want.stage || f.state.now !== want.now) fail("STATE", storyPath, label, `state() at t=${f.state.t.toFixed(2)} is ${f.state.beatId}/${f.state.stage}, stateAt is ${want.beatId}/${want.stage}`);
     // Equality, not "contains": the Now and phase elements show exactly the story text for this t.
-    if (!f.nowVisible || norm(f.nowText) !== norm(want.now)) fail("NOW", storyPath, label, `t=${f.state.t.toFixed(2)} shows "${norm(f.nowText).slice(0, 80)}", want "${want.now.slice(0, 80)}"`);
-    if (!f.phaseVisible || norm(f.phaseText) !== norm(want.stageName)) fail("PHASE", storyPath, label, `t=${f.state.t.toFixed(2)} shows "${norm(f.phaseText).slice(0, 60)}", want "${want.stageName}"`);
+    // Every VISIBLE [data-wow="now"] must show it (an invisible element with the true text does not count, a visible stale one fails).
+    if (!f.nowVisible) fail("NOW", storyPath, label, `t=${f.state.t.toFixed(2)}: no visible [data-wow="now"] element (${f.nowCount} in the page)`);
+    for (const t of f.nowTexts) if (norm(t) !== norm(want.now)) fail("NOW", storyPath, label, `t=${f.state.t.toFixed(2)} shows "${norm(t).slice(0, 80)}", want "${want.now.slice(0, 80)}"`);
+    if (!f.phaseVisible) fail("PHASE", storyPath, label, `t=${f.state.t.toFixed(2)}: no visible [data-wow="phase"] element (${f.phaseCount} in the page)`);
+    for (const t of f.phaseTexts) if (norm(t) !== norm(want.stageName)) fail("PHASE", storyPath, label, `t=${f.state.t.toFixed(2)} shows "${norm(t).slice(0, 60)}", want "${want.stageName}"`);
     for (const rx of PAYLOAD) { const m = f.text.match(rx); if (m) fail("PAYLOAD", storyPath, label, `${rx} -> ${m[0].slice(0, 40)}`); }
     if (!isPrimary) {
       // H6: no string of the primary story that this story does not have.
@@ -247,11 +267,9 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (intersects(all[i], all[j])) fail("R14_OVERLAP", storyPath, label, `"${all[i].text}" overlaps "${all[j].text}"`);
     for (const b of f.boxes) if (b.over) fail("R14_OVERFLOW", storyPath, label, `"${b.text}" overflows its box`);
     if (f.minFont < 12) fail("R14_SMALL_TEXT", storyPath, label, `${f.minFont}px: "${f.minText}"`);
-    if (a11yScan) {
-      const v = await a11y.scan(page);
-      bump("a11y-scans");
-      for (const x of v.filter((x) => x.impact === "serious" || x.impact === "critical")) fail("A11Y", storyPath, label, `${x.impact} ${x.id} x${x.nodes} ${x.target.join(" | ")}`);
-    }
+    const v = await a11y.scan(page); // axe at every state
+    bump("a11y-scans");
+    for (const x of v.filter((x) => x.impact === "serious" || x.impact === "critical")) fail("A11Y", storyPath, label, `${x.impact} ${x.id} x${x.nodes} ${x.target.join(" | ")}`);
     return f;
   }
   const lens = (fn, arg) => page.evaluate(([fn, arg]) => window.__lens[fn](arg), [fn, arg]);
@@ -261,18 +279,18 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   // in ONE task every 20 ms while the clock runs. A lens that draws ahead (or late) only while playing fails here;
   // the paused samples below cannot see it, because a pause lets the lens redraw.
   let playSamples = 0;
-  const startPlaySampler = () => page.evaluate(() => {
-    clearInterval(window.__gatePlayTimer);
-    const out = [], q = (k) => document.querySelector(`[data-wow="${k}"]`);
-    window.__gatePlay = out;
-    window.__gatePlayTimer = setInterval(() => {
+  const startPlaySampler = () => page.evaluate((NS) => {
+    clearInterval(window[NS + "T"]);
+    const out = [], shown = window[NS + "Shown"], q = (k) => shown(`[data-wow="${k}"]`)[0] || document.querySelector(`[data-wow="${k}"]`); // the VISIBLE element first
+    window[NS + "P"] = out;
+    window[NS + "T"] = setInterval(() => {
       let s = null; try { s = window.__lens.state(); } catch { return; }
       if (!s || !s.playing) return;
       const n = q("now"), ph = q("phase");
       out.push({ t: s.t, speed: s.speed, now: n ? n.textContent : null, phase: ph ? ph.textContent : null });
     }, 20);
-  });
-  const stopPlaySampler = () => page.evaluate(() => { clearInterval(window.__gatePlayTimer); const o = window.__gatePlay || []; window.__gatePlay = []; return o; });
+  }, NS);
+  const stopPlaySampler = () => page.evaluate((NS) => { clearInterval(window[NS + "T"]); const o = window[NS + "P"] || []; window[NS + "P"] = []; return o; }, NS);
   function checkPlay(list, label) {
     playSamples += list.length;
     const bad = { NOW: [], PHASE: [] };
@@ -297,6 +315,10 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   await page.goto(url, { waitUntil: "domcontentloaded" });
   const ok = await page.waitForFunction(() => window.__lens && typeof window.__lens.state === "function", null, { timeout: 10000 }).then(() => true, () => false);
   if (!ok) { fail(isPrimary ? "CONTRACT" : "STORY_LOAD", storyPath, "load", "window.__lens did not appear in 10 s"); await ctx.close(); return { story: storyPath, counts }; }
+  if (isPrimary) { // the CSP the browser really has: only a meta in <head> counts, a commented-out or misplaced one does not
+    const live = await page.evaluate(() => [...document.querySelectorAll("meta[http-equiv]")].filter((m) => /^content-security-policy$/i.test(m.httpEquiv) && m.parentElement === document.head).map((m) => m.content));
+    for (const x of cspFindings(live)) fail(x.code, storyPath, "load", "live page: " + x.detail);
+  }
   const missing = await page.evaluate(() => ["seek", "play", "pause", "speed", "depth", "calm", "state"].filter((k) => typeof window.__lens[k] !== "function"));
   if (missing.length) { fail("CONTRACT", storyPath, "load", "missing __lens." + missing.join(", __lens.")); await ctx.close(); return { story: storyPath, counts }; }
   const t0 = Date.now();
@@ -342,14 +364,14 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   await frames2(page);
   s = await state();
   if (story.beats.length > 1 && s.beatId === before) fail("R6_KEYS", storyPath, "keys", "ArrowRight did not go to the next beat");
-  await check("after ArrowRight", { a11yScan: false });
+  await check("after ArrowRight");
 
   // 4. The whole story at 8x, sampled (natural play), then seek to the same t (seek vs play).
   stateLabel = "8x";
   await page.evaluate(() => { window.__lens.seek(0); window.__lens.speed(8); });
   await startPlaySampler();
   await page.evaluate(() => window.__lens.play());
-  const framesBefore = (await page.evaluate(() => window.__gateFrames())).length;
+  const framesBefore = (await page.evaluate((NS) => window[NS + "Frames"](), NS)).length;
   const samples = [];
   const deadline = Date.now() + 180000;
   let n = 0;
@@ -357,20 +379,20 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
     await page.waitForTimeout(700);
     await page.evaluate(() => window.__lens.pause());
     await frames2(page);
-    const f = await check(`8x sample ${++n}`, { a11yScan: n % 4 === 1 });
+    const f = await check(`8x sample ${++n}`);
     if (f.state) samples.push({ t: f.state.t, now: norm(f.nowText), phase: norm(f.phaseText) });
     if (!f.state || f.state.t >= story.duration - 1e-6) break;
     await page.evaluate(() => window.__lens.play());
   }
   checkPlay(await stopPlaySampler(), "8x, playing");
   if (!samples.length || samples[samples.length - 1].t < story.duration - 1e-6) fail("CONTRACT", storyPath, "8x", "the story did not reach its end at 8x in 3 minutes");
-  const fps = (await page.evaluate(() => window.__gateFrames())).slice(framesBefore + 1);
+  const fps = (await page.evaluate((NS) => window[NS + "Frames"](), NS)).slice(framesBefore + 1);
   const pick = samples.filter((_, i) => i % Math.max(1, Math.floor(samples.length / 6)) === 0).slice(0, 6);
   for (const x of pick) {
     stateLabel = `seek ${x.t.toFixed(2)}`;
     await lens("seek", x.t);
     await frames2(page);
-    const f = await check(`seek ${x.t.toFixed(2)}`, { a11yScan: false });
+    const f = await check(`seek ${x.t.toFixed(2)}`);
     if (norm(f.nowText) !== x.now || norm(f.phaseText) !== x.phase) fail("SEEK_VS_PLAY", storyPath, `seek ${x.t.toFixed(2)}`, "after a seek the Now or phase text differs from natural play at the same t");
   }
 
@@ -441,7 +463,7 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
 async function reducedMotion(browser, origin, storyPath) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, colorScheme: "light", reducedMotion: "reduce", serviceWorkers: "block" });
   const page = await ctx.newPage();
-  await page.route("**/*", (r) => (new URL(r.request().url()).origin === origin && r.request().method() === "GET" ? r.continue() : r.abort()));
+  await watch(page, origin, storyPath, () => "reduced motion"); // the same watchers as the tour
   await page.goto(`${origin}/${lensDir}/index.html?story=${encodeURIComponent(storyPath)}${extraQuery ? "&" + extraQuery : ""}`);
   const ok = await page.waitForFunction(() => window.__lens && window.__lens.state, null, { timeout: 10000 }).then(() => true, () => false);
   if (ok) {
@@ -458,9 +480,19 @@ const gitSha = (p) => { try { return execFileSync("git", ["-C", p, "log", "-1", 
 const sha256 = (f) => createHash("sha256").update(readFileSync(f)).digest("hex");
 const started = Date.now();
 staticChecks();
+if (staticOnly) { // the self-test of the static checks: no browser, same JSON and exit code
+  const res = { gate: "tools/gate.mjs", when: new Date().toISOString(), lens: lensDir, staticOnly: true, fails, pass: fails.length === 0 };
+  if (outFile) writeFileSync(outFile, JSON.stringify(res, null, 2));
+  console.log(fails.length ? "FAIL (static only)\n" + fails.map((f) => `  ${f.code}: ${f.detail}`).join("\n") : "PASS (static only)");
+  process.exit(fails.length ? 1 : 0);
+}
 const a11y = await import(`./a11y/${a11yName.replace(/[^a-z0-9-]/gi, "")}.mjs`);
 const { srv, log, origin } = await serve(REPO, { overlays });
-const browser = await chromium.launch({ channel: "chrome", headless: !headed, args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--disable-background-networking", "--no-first-run"] });
+// The block at browser level (a page init script does not run in a Worker): everything but the served origin goes to a dead proxy,
+// WebRTC may not use UDP, and names do not resolve. A lens that tries gets nothing out, and the self-test's listener proves it.
+const BROWSER_ARGS = (o) => ["--proxy-server=http://127.0.0.1:1", `--proxy-bypass-list=<-loopback>;${new URL(o).host}`, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--disable-background-networking", "--no-first-run"];
+const browser = await chromium.launch({ channel: "chrome", headless: !headed, args: BROWSER_ARGS(origin) });
 const runs = [];
 const primaryStory = readStory(stories[0]);
 const primaryOnly = new Set();
