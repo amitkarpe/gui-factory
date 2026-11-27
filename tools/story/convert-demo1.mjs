@@ -22,6 +22,12 @@ export const CONSTANTS = {
   subjectKind: "cve",
   outcomeResult: "ok",
   beatId: (i) => "b" + String(i).padStart(2, "0"), // b01 to b18
+  // moment kit (blocks/story/moment.mjs): the version check is "found", the proof beat is the climax. The cause travels the real
+  // places: the worker's computer, the drupal container, the User module (entry), Form API, Render API (impact.path).
+  moments: {
+    b08: { type: "found", actor: "worker", target: "target", title: "Vulnerable version found", aftermath: "The site runs Drupal 8.5.0, a version with a known bug." },
+    b12: { type: "climax", actor: "worker", target: "render", path: ["artex", "target", "user", "form", "render"], effect: "marker word", title: "Bug proven", aftermath: "Someone outside made the server run their command, and the lab wall held." },
+  },
 };
 // Plus: the lens texts in demo-1-lens-texts.json (X-ray, Arena and Film strings that sat in lens code).
 
@@ -73,6 +79,7 @@ export function toV1(s, lensTexts = []) {
     const n = { id: C.beatId(i + 1), ...pick(b, ["t", "type", "stage", "actor", "from", "to", "port", "title", "plain", "why", "finding"]) };
     if (b.module !== undefined) n.place = byName[b.module];
     if (b.sev !== undefined) n.severity = b.sev;
+    if (C.moments[n.id]) n.moment = structuredClone(C.moments[n.id]);
     return n;
   });
   const blast = top.blast;

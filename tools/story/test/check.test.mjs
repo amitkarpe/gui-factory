@@ -17,7 +17,7 @@ const CASES = JSON.parse(read("tools/story/cases.json"));
 const BASE_TEXT = read(CASES.base);
 const BASE = parseStory(BASE_TEXT);
 
-const GOOD = ["stories/demo-1.story.js", "stories/test/demo-1-shuffled.story.js", "stories/ops-change.story.js"];
+const GOOD = ["stories/demo-1.story.js", "stories/test/demo-1-shuffled.story.js", "stories/ops-change.story.js", "stories/nextflow-run.story.js", "stories/deploy-rollback.story.js"];
 
 test("the good stories pass", () => {
   for (const f of GOOD) assert.deepEqual(checkStoryText(read(f), f), [], f);

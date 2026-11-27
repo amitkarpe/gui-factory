@@ -6,7 +6,8 @@ The one door a lens uses to read a story. Lenses import only `index.mjs`.
 |---|---|---|
 | `load.mjs` | goal 2 (#6) | Strict loader: a same-origin path under `/stories/`, read as text, only `window.STORY = <JSON>;` |
 | `stateAt.mjs` | goal 3 lane 0 | Pure: the state at time `t`, end-card totals, the minimum hold per beat |
-| `index.mjs` | goal 3 lane 0 | Re-exports both |
+| `moment.mjs` | goal 4 (#33) | Pure moment kit: `momentAt`, `momentRate`, `pulsesAt`, `MOMENT`. Story format: docs/STORY-FORMAT.md, "Moments" |
+| `index.mjs` | goal 3 lane 0 | Re-exports all of them |
 
 ## Use (5 lines)
 
@@ -25,3 +26,4 @@ endEl.textContent = totals(story).requests + " requests";   // one rule for ever
 - `finding` is `null` and `totals().hasDone` is `false` when the story has none: hide that panel.
 - `holdSeconds(story, beat)` = `max(1, characters / 25)` of the Now text (R3 R5); beats in the first stage get half of it, `max(0.5, characters / 50)`, so the story moves in the first 5 s (goal 4 item 1). The player, the gate and all lenses use it.
 - **Beats that share a `t`:** the later beat wins. The earlier one is never on screen, gets no `beat` event and is skipped by previous/next. Give every beat its own `t` (the format allows a shared `t`; no current story has one).
+- **Moments (any story):** a beat with `moment: {type: "climax"|"found", ...}`. `momentAt(story, t)` gives the phase (climax: anticipation, impact, reveal, aftermath; found: impact, reveal), `p`, `k`, and the ids to focus. `pulsesAt(story, t)` gives the real request beats near `t` (never invented). The player applies the slow-down and the freeze; the lens draws. Calm mode (no shake, no glitch) is the lens's job.

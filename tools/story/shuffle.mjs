@@ -13,7 +13,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PREFIX = "Alt · ";
 export const SCALE = 1.5;
 // Keys whose string values are ids, words from a closed list, or shapes (not text a person reads).
-const NOT_TEXT = new Set(["storyFormat", "id", "focus", "in", "place", "actor", "from", "to", "stage", "lane", "type", "kind", "hit",
+const NOT_TEXT = new Set(["storyFormat", "id", "focus", "in", "place", "actor", "target", "from", "to", "stage", "lane", "type", "kind", "hit",
   "result", "severity", "color", "icon", "ip", "cidr", "time", "startedAt", "href", "a", "b", "gate", "count", "path"]);
 
 export function shuffle(demo) {
@@ -41,6 +41,7 @@ export function shuffle(demo) {
     const n = { ...b, id: ren.beat[b.id], stage: ren.stage[b.stage], actor: A(b.actor), from: A(b.from), to: A(b.to), t: b.t * SCALE };
     if (n.place !== undefined) n.place = P(n.place);
     if (n.dur !== undefined) n.dur = n.dur * SCALE;
+    if (n.moment !== undefined) n.moment = { ...n.moment, actor: A(n.moment.actor), target: P(n.moment.target), ...(n.moment.path && { path: n.moment.path.map(P) }) };
     return n;
   });
   s.duration = s.duration * SCALE;
@@ -69,7 +70,10 @@ export function shuffle(demo) {
     throw new Error("extra beat does not fit the last stage");
   }
 
-  return prefixTexts(s);
+  const out = prefixTexts(s);
+  // A moment title has at most 3 words (the prefix counts): cut it at a word.
+  for (const b of out.beats) if (b.moment) b.moment.title = b.moment.title.split(/\s+/).reduce((o, w) => (o.n < 3 || !/[\p{L}\p{N}]/u.test(w) ? { n: o.n + (/[\p{L}\p{N}]/u.test(w) ? 1 : 0), w: [...o.w, w] } : o), { n: 0, w: [] }).w.join(" ");
+  return out;
 }
 
 function prefixTexts(x, key = null) {

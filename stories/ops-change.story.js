@@ -192,7 +192,20 @@ window.STORY = {
           "label": "Change record",
           "href": "evidence/chg-0001.md"
         }
-      ]
+      ],
+      "moment": {
+        "type": "climax",
+        "actor": "agent",
+        "target": "task",
+        "path": [
+          "console",
+          "web",
+          "task"
+        ],
+        "effect": "new memory value",
+        "title": "Memory raised",
+        "aftermath": "The agent raised the memory with a yes from a person, and kept a way back."
+      }
     },
     {
       "id": "b6",

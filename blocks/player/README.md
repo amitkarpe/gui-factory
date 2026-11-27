@@ -36,4 +36,6 @@ Keys: Space play/pause, Left/Right previous/next beat, Up/Down speed, Home/End. 
 
 **Minimum hold:** inside a beat, story time slows when the gap to the next beat is shorter than `max(1 s, chars/25)` (first stage: `max(0.5 s, chars/50)`); at speed `x` the hold is divided by `x`. Step mode stops at each beat. The default is 1x play mode.
 
+**Moments:** when the story has a climax beat, story time runs at `min(hold rate, 0.25)` for 2 wall s before and 2 s after it (easing in and out), and holds still for `MOMENT.freeze` (0.3 s / speed) at the beat: `player.freezeP` is 0..1 while frozen, else `null`, and the `freeze` event fires. A seek skips both. Opt out with `createPlayer(story, {moments: false})`. Where a beat's hold already runs slower than 0.25 (a short gap before long text) the slower rate wins, so the window is never longer than designed.
+
 A full working example: `tools/fixtures/stub-lens/`.

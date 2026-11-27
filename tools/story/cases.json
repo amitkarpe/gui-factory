@@ -564,6 +564,79 @@
    "set": {
     "beats.0.plain": "The agent logs in with password Hunter2!2026 to read it."
    }
+  },
+  {
+   "name": "two climaxes",
+   "code": "MOMENT_COUNT",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.0.moment": {
+     "type": "climax",
+     "target": "web",
+     "title": "Second climax",
+     "aftermath": "Another one."
+    }
+   }
+  },
+  {
+   "name": "moment without a title",
+   "code": "MISSING_FIELD",
+   "from": "goal 4 moment kit",
+   "delete": "beats.4.moment.title"
+  },
+  {
+   "name": "moment title over 3 words",
+   "code": "MOMENT_TITLE",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.4.moment.title": "Memory raised by agent"
+   }
+  },
+  {
+   "name": "climax without an aftermath",
+   "code": "MOMENT_AFTERMATH",
+   "from": "goal 4 moment kit",
+   "delete": "beats.4.moment.aftermath"
+  },
+  {
+   "name": "aftermath over 25 words",
+   "code": "MOMENT_AFTERMATH",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.4.moment.aftermath": "word word word word word word word word word word word word word word word word word word word word word word word word word word"
+   }
+  },
+  {
+   "name": "moment names a missing actor",
+   "code": "REF",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.4.moment.actor": "ghost"
+   }
+  },
+  {
+   "name": "moment path names a missing place",
+   "code": "REF",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.4.moment.path.1": "nowhere"
+   }
+  },
+  {
+   "name": "unknown moment type",
+   "code": "ENUM",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.4.moment.type": "big"
+   }
+  },
+  {
+   "name": "the flat aftermath field is gone",
+   "code": "UNKNOWN_FIELD",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.0.aftermath": "x"
+   }
   }
  ],
  "allowed": [
@@ -610,6 +683,24 @@
    "name": "outcome without a headline",
    "from": "goal 2",
    "delete": "outcome.headline"
+  },
+  {
+   "name": "found moment with only type, target and title",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.0.moment": {
+     "type": "found",
+     "target": "web",
+     "title": "Reads it"
+    }
+   }
+  },
+  {
+   "name": "a long beat title without a moment",
+   "from": "goal 4 moment kit",
+   "set": {
+    "beats.0.title": "The agent reads the memory value the service has now"
+   }
   }
  ]
 }
