@@ -136,6 +136,38 @@ function start(story: any) {
   });
   function setDepth(n: number) { lens.setDepth(n); }
 
+  // The title sits where it covers no label: the lowest band first, then up, then to the sides. It moves only when it would cover one.
+  let titleAt: { x: number; y: number; k: string } | null = null;
+  function placeTitle(text: string) {
+    const sr = stage.getBoundingClientRect(), span = mTitle.firstChild as HTMLElement;
+    const sw = span.offsetWidth, sh = span.offsetHeight, padX = 84, padY = 30, gap = 14;
+    const obs: { x: number; y: number; w: number; h: number; wt: number }[] = [];
+    stage.querySelectorAll('[data-wow="label"],[data-wow="part"]').forEach((el) => {
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden" || cs.display === "none" || parseFloat(cs.opacity) < 0.05 || el.getAttribute("visibility") === "hidden") return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      obs.push({ x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height, wt: (el as HTMLElement).dataset.wow === "label" ? 1 : 0.04 });
+    });
+    const score = (cx: number, ty: number) => {
+      const a = cx - sw / 2 - gap, b = cx + sw / 2 + gap, c = ty - gap, d = ty + sh + gap;
+      let v = 0;
+      for (const o of obs) { const ox = Math.min(b, o.x + o.w) - Math.max(a, o.x), oy = Math.min(d, o.y + o.h) - Math.max(c, o.y); if (ox > 0 && oy > 0) v += ox * oy * o.wt; }
+      return v;
+    };
+    if (titleAt && titleAt.k === text && score(titleAt.x, titleAt.y + padY) === 0) return apply(titleAt.x, titleAt.y);
+    const low = sr.height * 0.85 - sh, cxs = [sr.width / 2, sw / 2 + padX / 2 + 24, sr.width - sw / 2 - padX / 2 - 24];
+    let best = { v: Infinity, x: cxs[0], ty: low };
+    for (const cx of cxs) for (let ty = low; ty >= 70; ty -= 24) {
+      const v = score(cx, ty);
+      if (v < best.v - 0.5) best = { v, x: cx, ty };
+      if (v === 0) break;
+    }
+    titleAt = { x: best.x, y: best.ty - padY, k: text };
+    apply(titleAt.x, titleAt.y);
+    function apply(x: number, y: number) { mTitle.style.left = x.toFixed(0) + "px"; mTitle.style.top = y.toFixed(0) + "px"; mTitle.style.bottom = "auto"; }
+  }
+
   // ---------- chrome: the panels fold away while it plays; hover, pause, focus or a key press bring them back ----------
   const rootEl = document.documentElement;
   function applyChrome() {
@@ -256,6 +288,7 @@ function start(story: any) {
     setText(mTitle.firstChild as Element, mx.title || "");
     mTitle.style.opacity = ti.toFixed(3);
     mTitle.style.visibility = ti > 0.01 ? "inherit" : "hidden";
+    if (ti > 0.01) placeTitle(mx.title || ""); else titleAt = null;
     mTitle.style.transform = `translate(-50%, 0) scale(${(0.94 + 0.06 * ti).toFixed(3)})`;
     // Caption sub-line: cause, effect, aftermath in plain words; outside the moment, what comes next. The counter counts real requests.
     const reqs = story.beats.filter((b: any) => ["look", "probe", "try", "proof"].includes(b.type));

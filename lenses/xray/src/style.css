@@ -84,7 +84,8 @@ button { font: inherit; color: inherit; }
 
 /* Top bar */
 .top { position: absolute; top: 6px; left: 8px; right: 8px; height: 44px; z-index: 20; display: flex; align-items: center; gap: 24px; padding: 0 14px; border-radius: var(--radius) var(--radius) 0 0; background: var(--glass); backdrop-filter: blur(10px); }
-:root:not(.chrome) .top { visibility: hidden; }
+:root:not(.chrome) .top { visibility: hidden; background: none; backdrop-filter: none; }
+:root:not(.chrome) .top .tools { visibility: visible; } /* the theme and calm switches stay reachable while it plays */
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 0 1 520px; }
 .logo { width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, var(--beam), var(--line)); box-shadow: 0 0 14px color-mix(in srgb, var(--line) 55%, transparent); flex: none; position: relative; }
 .logo::after { content: ""; position: absolute; inset: 8px; border: 2px solid var(--panel); border-radius: 4px; }
@@ -437,10 +438,10 @@ svg.map.iso .node:not(.mfocus), svg.map.iso .grp, svg.map.iso .edge:not(.mpath),
 .ring.blast { stroke-dasharray: 10 8; stroke-opacity: .8; stroke-width: 4; filter: none; }
 .part.mfocus { border-color: var(--tone); }
 .part.struck { background: var(--tone-bg); border-color: var(--tone); border-width: 3px; box-shadow: 0 0 24px color-mix(in srgb, var(--tone) 55%, transparent); }
-.m-tok { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; visibility: hidden; translate: -50% -50%; }
+div.m-tok { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; visibility: hidden; translate: -50% -50%; }
 .m-tok-dot { display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--tone); border: 3px solid #fff; box-shadow: 0 0 0 6px color-mix(in srgb, var(--tone) 28%, transparent), 0 0 18px var(--tone); }
-.m-eff { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; visibility: hidden; translate: -50% -50%; background: var(--tone); color: #fff; font-size: 14px; font-weight: 700; padding: 3px 12px; border-radius: 999px; white-space: nowrap; }
-:root[data-theme="dark"] .m-eff:not(svg *) { color: #12060a; }
+div.m-eff { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; visibility: hidden; translate: -50% -50%; background: var(--tone); color: #fff; font-size: 14px; font-weight: 700; padding: 3px 12px; border-radius: 999px; white-space: nowrap; }
+:root[data-theme="dark"] div.m-eff { color: #12060a; }
 .wall.held { border-color: var(--fix); box-shadow: 0 0 0 4px color-mix(in srgb, var(--fix) 18%, transparent), 0 0 30px color-mix(in srgb, var(--fix) 55%, transparent); }
 .s-inside.m .limit { display: none; }
 .s-inside.m .in-body { grid-template-columns: minmax(0, 1fr); }

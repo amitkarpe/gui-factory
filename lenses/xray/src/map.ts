@@ -468,8 +468,16 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     } else { mTok.setAttribute("visibility", "hidden"); mTrail.setAttribute("visibility", "hidden"); }
     if (rt && mx.mapE >= 0 && effText) {
       const at = along(rt, 1 - sm(mx.mapE));
-      mEff.setAttribute("transform", `translate(${at.x.toFixed(1)} ${(at.y - 26).toFixed(1)})`); mEff.setAttribute("visibility", "inherit");
+      const ex = Math.max(vx + effW / 2 + 8, Math.min(vx + vw - effW / 2 - 8, at.x)); // the pill stays inside the picture
+      mEff.setAttribute("transform", `translate(${ex.toFixed(1)} ${(at.y - 26).toFixed(1)})`); mEff.setAttribute("visibility", "inherit");
+    } else if (rt && effText && !story.impact && mx.m?.type === "climax" && mx.m.phase === "aftermath" && mx.tNode && nodeBox[mx.tNode]) {
+      // No reach data (nothing to widen into a blast radius): the aftermath shows what the story has. The path stays lit and the effect rests on the target.
+      const nb = nodeBox[mx.tNode], p = mx.m.p, o = Math.min(sm(p / 0.25), 1 - sm((p - 0.8) / 0.2));
+      const ex = Math.max(vx + effW / 2 + 8, Math.min(vx + vw - effW / 2 - 8, nb.x + nb.w / 2));
+      mEff.setAttribute("transform", `translate(${ex.toFixed(1)} ${(nb.y + nb.h + 24).toFixed(1)})`); mEff.style.opacity = o.toFixed(2); mEff.setAttribute("visibility", "inherit");
+      mTrail.setAttribute("d", rt.pts.map((q, i) => (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1)).join(" ")); mTrail.style.opacity = (0.85 * o).toFixed(2); mTrail.setAttribute("visibility", "inherit");
     } else mEff.setAttribute("visibility", "hidden");
+    if (mx.m?.phase !== "aftermath") { mEff.style.opacity = ""; mTrail.style.opacity = ""; }
     const tn = mx.tNode && nodeBox[mx.tNode];
     if (tn && mx.shock >= 0) {
       const g = 6 + 70 * ease(mx.shock);

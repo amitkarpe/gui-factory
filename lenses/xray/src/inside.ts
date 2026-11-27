@@ -130,7 +130,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     route = pts;
     gateIdx = world.gate ? layerBoxes.length + world.chain.indexOf(world.gate) : -1;
     // The moment's way inside: from outside the wall into the entry, then along the parts of the path.
-    const tp = CL ? (CL.moment.path as string[]).filter((id) => partEls[id]) : [];
+    const tp = CL ? world.climaxPath.filter((id) => partEls[id]) : [];
     const tb = (tp.length ? tp : world.chain).filter((id) => partEls[id]).map((id) => rel(partEls[id]));
     // The token rides the bottom edge of each part (no words there); the trail is clipped out of the boxes, so it never crosses a word.
     tokPts = tb.length ? [{ x: w.x - 30, y: tb[0].y + tb[0].h - 9 }, ...tb.map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h - 9 }))] : [];
@@ -277,7 +277,8 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     } else { mTok.style.visibility = "hidden"; trailEl?.setAttribute("visibility", "hidden"); }
     if (CL && tokPts.length > 1 && mx.inE >= 0 && effText) {
       const at = along(tokPts, 1 - smooth(clamp01(mx.inE)));
-      mEff.style.visibility = "inherit"; mEff.style.transform = `translate(${at.x.toFixed(1)}px, ${(at.y + 24).toFixed(1)}px)`;
+      mEff.style.visibility = "inherit"; const hw = mEff.offsetWidth / 2 + 8, ex = Math.max(hw, Math.min(root.offsetWidth - hw, at.x)); // the pill stays inside the picture
+      mEff.style.transform = `translate(${ex.toFixed(1)}px, ${(at.y + 24).toFixed(1)}px)`;
     } else mEff.style.visibility = "hidden";
 
     // The carried word (for example a marker): out on the try, back on the proof.
