@@ -1,6 +1,7 @@
 // Bad lens: the stub lens plus ONE planted fault, chosen by ?fault=<name>. The gate must FAIL every fault.
 // tools/test-gate.mjs runs them all and lists the fail code each one must produce.
 import { start } from "/tools/fixtures/stub-lens/stub.mjs";
+import { stateAt } from "/blocks/story/index.mjs";
 
 // Remote addresses are built at run time on purpose: the static URL scan cannot see them, so only the runtime watchers can.
 const at = (...parts) => parts.join("");
@@ -8,6 +9,7 @@ const fault = new URLSearchParams(location.search).get("fault") || "";
 const once = (f) => { let done = false; return (...a) => { if (!done) { done = true; f(...a); } }; };
 const opt = {};
 let hook = () => {};
+let ref = null; // { story, player, render } once start() resolves
 
 switch (fault) {
   case "fetch-after-click": document.addEventListener("click", once(() => fetch(at("https", "://example.com/collect")).catch(() => {})), true); break;
@@ -33,6 +35,13 @@ switch (fault) {
   case "now-prefix": hook = (s) => { document.getElementById("now").textContent = "Old text. " + s.now; }; break;
   case "phase-all": hook = () => { document.getElementById("phase").textContent = [...document.querySelectorAll("#phases li")].map((li) => li.textContent).join(" "); }; break;
   case "now-frozen-in-play": { let first = null; hook = (s) => { if (first === null) first = s.now; if (window.__lens && window.__lens.state().playing) document.getElementById("now").textContent = first; }; break; }
+  // Draws the moment 1 to 3 s ahead, only while playing; a pause redraws it true, so paused samples look right.
+  case "ahead-in-play": hook = (s) => {
+    if (!ref || !ref.player.playing) return;
+    const a = stateAt(ref.story, s.t + 1 + (Math.max(0, s.index) % 3));
+    document.getElementById("now").textContent = a.now;
+    document.getElementById("phase").textContent = a.stageName;
+  }; break;
   case "": break;
   default: throw new Error("unknown fault " + fault);
 }
@@ -45,4 +54,4 @@ const lateError = once(() => console.error("planted fault: a console error late 
 const leave = once(() => { location.href = "/tools/fixtures/stub-lens/index.html"; });
 
 opt.renderHook = (s, lens) => hook(s, lens);
-start(opt).catch((e) => { document.getElementById("now").textContent = "This story could not be loaded."; throw e; });
+start(opt).then((r) => { if (fault === "ahead-in-play") { ref = r; r.player.on("pause", r.render); } }).catch((e) => { document.getElementById("now").textContent = "This story could not be loaded."; throw e; });

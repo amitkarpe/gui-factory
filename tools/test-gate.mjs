@@ -24,6 +24,7 @@ const CASES = [
   { name: "now-prefix", expect: ["NOW"] },
   { name: "phase-all", expect: ["PHASE"] },
   { name: "now-frozen-in-play", expect: ["NOW"] },
+  { name: "ahead-in-play", stories: [DEMO, SHUF, OPS], expect: ["NOW"], everyStory: true },
   { name: "hardcoded-text", stories: [DEMO, SHUF], expect: ["FOREIGN_TEXT"] },
   { name: "eventsource", expect: ["EVENTSOURCE"] },
   { name: "rtc", expect: ["RTC"] },
@@ -55,7 +56,8 @@ function run(c, i) {
     const codes = r ? [...new Set(r.fails.map((f) => f.code))] : ["NO_RESULT"];
     let good;
     if (!c.expect.length) good = r && r.pass;
-    else good = r && !r.pass && c.expect.every((x) => codes.includes(x)) && (!c.state || r.fails.some((f) => f.code === c.expect[0] && f.state === c.state));
+    else good = r && !r.pass && c.expect.every((x) => codes.includes(x)) && (!c.state || r.fails.some((f) => f.code === c.expect[0] && f.state === c.state))
+      && (!c.everyStory || c.stories.every((s) => r.fails.some((f) => f.code === c.expect[0] && f.story === s))); // everyStory: the code in each story's run
     const onlyIn = c.state && r ? [...new Set(r.fails.filter((f) => f.code === c.expect[0]).map((f) => f.state))] : null;
     ok({ name: c.name, good, expect: c.expect, codes, onlyIn, seconds: r ? r.seconds : null, error: r ? null : (stderr || String(err)).slice(0, 300) });
   }));

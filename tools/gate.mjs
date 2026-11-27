@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { serve } from "./serve.mjs";
 import { backgroundLuminance } from "./png.mjs";
-import { stateAt, holdSeconds } from "../blocks/story/stateAt.mjs";
+import { stateAt, holdSeconds, nowText } from "../blocks/story/stateAt.mjs";
 import { parseStory, checkStoryPath } from "../blocks/story/load.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
@@ -257,6 +257,41 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   const lens = (fn, arg) => page.evaluate(([fn, arg]) => window.__lens[fn](arg), [fn, arg]);
   const state = () => page.evaluate(() => window.__lens.state());
 
+  // Natural play, densely sampled and never paused: an in-page timer reads state().t and the visible Now and phase
+  // in ONE task every 20 ms while the clock runs. A lens that draws ahead (or late) only while playing fails here;
+  // the paused samples below cannot see it, because a pause lets the lens redraw.
+  let playSamples = 0;
+  const startPlaySampler = () => page.evaluate(() => {
+    clearInterval(window.__gatePlayTimer);
+    const out = [], q = (k) => document.querySelector(`[data-wow="${k}"]`);
+    window.__gatePlay = out;
+    window.__gatePlayTimer = setInterval(() => {
+      let s = null; try { s = window.__lens.state(); } catch { return; }
+      if (!s || !s.playing) return;
+      const n = q("now"), ph = q("phase");
+      out.push({ t: s.t, speed: s.speed, now: n ? n.textContent : null, phase: ph ? ph.textContent : null });
+    }, 20);
+  });
+  const stopPlaySampler = () => page.evaluate(() => { clearInterval(window.__gatePlayTimer); const o = window.__gatePlay || []; window.__gatePlay = []; return o; });
+  function checkPlay(list, label) {
+    playSamples += list.length;
+    const bad = { NOW: [], PHASE: [] };
+    for (const x of list) {
+      // The screen may lag the clock by about two frames, never lead it: accept stateAt(t') for t' in [t - lag, t].
+      const lag = 0.1 + 0.05 * (x.speed || 1);
+      const lo = stateAt(story, x.t - lag), hi = stateAt(story, x.t);
+      const nows = new Set(), phases = new Set();
+      for (let i = lo.index; i <= hi.index; i++) nows.add(norm(nowText(story, i >= 0 ? story.beats[i] : null)));
+      for (let i = lo.stageIndex; i <= hi.stageIndex; i++) phases.add(norm(story.stages[i].name));
+      if (!nows.has(norm(x.now))) bad.NOW.push({ x, want: hi.now });
+      if (!phases.has(norm(x.phase))) bad.PHASE.push({ x, want: hi.stageName });
+    }
+    for (const [code, b] of Object.entries(bad)) if (b.length) {
+      const { x, want } = b[0];
+      fail(code, storyPath, label, `${b.length} of ${list.length} samples while playing; first at t=${x.t.toFixed(2)} (${x.speed}x) shows "${norm(code === "NOW" ? x.now : x.phase).slice(0, 70)}", want "${want.slice(0, 70)}"`);
+    }
+  }
+
   // 1. Load (dark OS, fresh profile).
   const url = `${origin}/${lensDir}/index.html?story=${encodeURIComponent(storyPath)}${extraQuery ? "&" + extraQuery : ""}`;
   await page.goto(url, { waitUntil: "domcontentloaded" });
@@ -265,6 +300,7 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   const missing = await page.evaluate(() => ["seek", "play", "pause", "speed", "depth", "calm", "state"].filter((k) => typeof window.__lens[k] !== "function"));
   if (missing.length) { fail("CONTRACT", storyPath, "load", "missing __lens." + missing.join(", __lens.")); await ctx.close(); return { story: storyPath, counts }; }
   const t0 = Date.now();
+  await startPlaySampler();
   const shot0 = await page.screenshot();
   const lum0 = backgroundLuminance(shot0);
   if (lum0 <= 0.7) fail("R16_LIGHT", storyPath, "load", `opens with background luminance ${lum0} under a dark OS (needs > 0.7)`);
@@ -281,6 +317,7 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
     if (!did1 && Date.now() - t0 >= 1000) { did1 = true; await check("1s"); }
     await page.waitForTimeout(100);
   }
+  checkPlay(await stopPlaySampler(), "first 5 s, playing");
   for (let i = 1; i + 1 < changes.length; i++) {
     const b = story.beats.find((x) => x.id === changes[i].id), dwell = changes[i + 1].at - changes[i].at, need = holdSeconds(story, b);
     if (b && dwell < need - 0.35) fail("R5_HOLD", storyPath, "first 5 s", `beat ${b.id} stayed ${dwell.toFixed(2)} s at 1x, needs ${need.toFixed(2)} s`);
@@ -309,7 +346,9 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
 
   // 4. The whole story at 8x, sampled (natural play), then seek to the same t (seek vs play).
   stateLabel = "8x";
-  await page.evaluate(() => { window.__lens.seek(0); window.__lens.speed(8); window.__lens.play(); });
+  await page.evaluate(() => { window.__lens.seek(0); window.__lens.speed(8); });
+  await startPlaySampler();
+  await page.evaluate(() => window.__lens.play());
   const framesBefore = (await page.evaluate(() => window.__gateFrames())).length;
   const samples = [];
   const deadline = Date.now() + 180000;
@@ -323,6 +362,7 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
     if (!f.state || f.state.t >= story.duration - 1e-6) break;
     await page.evaluate(() => window.__lens.play());
   }
+  checkPlay(await stopPlaySampler(), "8x, playing");
   if (!samples.length || samples[samples.length - 1].t < story.duration - 1e-6) fail("CONTRACT", storyPath, "8x", "the story did not reach its end at 8x in 3 minutes");
   const fps = (await page.evaluate(() => window.__gateFrames())).slice(framesBefore + 1);
   const pick = samples.filter((_, i) => i % Math.max(1, Math.floor(samples.length / 6)) === 0).slice(0, 6);
@@ -394,7 +434,7 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   const moved = nowBoxes.filter((b) => Math.abs(b.x - nowBoxes[0].x) > 2 || Math.abs(b.y - nowBoxes[0].y) > 2);
   if (moved.length) fail("R3_NOW_MOVES", storyPath, moved[0].label, `Now line moved from (${nowBoxes[0].x},${nowBoxes[0].y}) to (${moved[0].x},${moved[0].y})`);
   await ctx.close();
-  return { story: storyPath, counts, samples: samples.length, fps };
+  return { story: storyPath, counts, samples: samples.length, playSamples, fps };
 }
 
 // R17: with prefers-reduced-motion the lens opens in calm mode and does not autoplay.

@@ -23,7 +23,7 @@ node capture.mjs --name xray --path /lenses/xray/dist/index.html --story /storie
 
 ## The tour (each story; default demo-1, the shuffled demo-1, the Ops story)
 
-Load in a fresh profile with a **dark OS** → 1 s → 5 s (beat hold at 1x, alive) → Space, 3 still shots, ArrowRight → the whole story at **8x**, paused and sampled every 0.7 s → **seek** to the sampled `t` values → **3 scrubs** with the slider → **depth 1-4** → **calm** → **dark** switch → **end card**. Then a reduced-motion load. At every state: `state()` and the visible Now and phase **equal** `stateAt(t)` (`textContent`, whitespace folded; "contains" is not enough), payload scan, layout and label checks; axe at most states.
+Load in a fresh profile with a **dark OS** → 1 s → 5 s (beat hold at 1x, alive) → Space, 3 still shots, ArrowRight → the whole story at **8x**, paused and sampled every 0.7 s → **seek** to the sampled `t` values → **3 scrubs** with the slider → **depth 1-4** → **calm** → **dark** switch → **end card**. Then a reduced-motion load. At every state: `state()` and the visible Now and phase **equal** `stateAt(t)` (`textContent`, whitespace folded; "contains" is not enough), payload scan, layout and label checks; axe at most states. **Natural play, never paused:** during the first 5 s (1x) and the whole 8x run, an in-page timer reads `state().t` and the visible Now and phase in one task every 20 ms; each must equal `stateAt(t')` for a `t'` in `[t - lag, t]` (lag = 0.1 s + 0.05 s x speed: the screen may trail the clock by about two frames, never lead it). A lens that draws ahead only while playing fails `NOW` or `PHASE` here.
 
 **Nothing sent out:** every request not GET to the exact served origin is aborted and fails; init-script watchers fail any WebSocket, EventSource, `sendBeacon`, `RTCPeerConnection`, form submit, `window.open`, off-origin or non-GET `fetch`/XHR, off-origin `preconnect`/`dns-prefetch`/`prefetch`/`preload` link, CSP violation, and any navigation after load; Chrome's host resolver resolves nothing; the static scan checks request places in the folder against `url-allow.txt`; `index.html` needs a CSP meta tag with `default-src` and no remote source.
 
@@ -48,6 +48,6 @@ The JSON marks R7, R10-R13 as `CRITIC` and R2, R4, R8, R9, R12's cold-user trial
 
 - The payload scan knows known shapes only; a person still reads the text (H5).
 - `FOREIGN_TEXT` looks for demo-1 sentences and names (8+ characters with a space); a hard-coded single word or number is not caught.
-- R5 hold is measured on the beats that start and end in the first 5 s at 1x; the player's unit test covers the rest.
+- R5 hold is measured on the beats that start and end in the first 5 s at 1x; the player's unit tests cover the rest: the 2 s floor and the hold divided by speed, exactly (`npm test`).
 - Headless fps means nothing: the gate reports it as NOT CHECKED unless `--headed`; the validator's `capture.mjs` gives the real median.
 - `--headed` runs and the capture need an idle machine.
