@@ -129,7 +129,9 @@ function start(story: any) {
     const next = story.beats.slice(bi + 1).find((b: any) => b.t > beat.t) || null;
     const stg = story.stages.find((x: any) => x.id === st.stage) || story.stages[0];
     const depth = ui.manual ?? world.autoDepth(t);
-    const f: Frame = { t, bi, beat, next, depth, calm: ui.calm, fix: ui.fix, sel: ui.sel, sigAt: world.finding ? (ui.manual === null ? world.diveAt : world.finding.t) : 0 };
+    // From 2x up the finding moment is a steady highlight: no beam, wave or flash (WCAG 2.3.1: at most 3 flashes a second).
+    const still = clock.mode === "play" && clock.speed >= 2;
+    const f: Frame = { t, bi, beat, next, depth, calm: ui.calm, still, fix: ui.fix, sel: ui.sel, sigAt: world.finding ? (ui.manual === null ? world.diveAt : world.finding.t) : 0 };
 
     // Now line and phase come straight from stateAt(t).
     // A new step fades its sentence in (200 ms). The words are already final; only the fade is extra.
@@ -166,7 +168,7 @@ function start(story: any) {
     why.update(ui.fix);
 
     // Signature glow on the stage edge: a function of t, 2 s at the finding, then calm.
-    const sg = world.finding && !ui.calm ? clamp01((t - world.finding.t) / world.sig) : 0;
+    const sg = world.finding && !ui.calm && !still ? clamp01((t - world.finding.t) / world.sig) : 0;
     stage.style.setProperty("--sig", (t >= (world.finding?.t ?? Infinity) && sg < 1 ? Math.sin(Math.PI * sg) : 0).toFixed(3));
     toggle(document.documentElement, "playing", clock.playing);
 

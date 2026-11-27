@@ -5,7 +5,7 @@ import type { World } from "./model";
 import { clamp01, ease } from "./model";
 import { s, setText, toggle, wrap, measure, FONT, MONO } from "./dom";
 
-export interface Frame { t: number; bi: number; beat: any; next: any; depth: number; calm: boolean; fix: boolean; sel: string | null; sigAt: number }
+export interface Frame { t: number; bi: number; beat: any; next: any; depth: number; calm: boolean; still: boolean; fix: boolean; sel: string | null; sigAt: number }
 
 type Box = { x: number; y: number; w: number; h: number };
 const NODE_W = 184, PAD = 12;
@@ -324,7 +324,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     // Signature: X-ray beam through the focus, reach ring grows to the wall and stops there.
     if (fb && beam) {
       const F = world.finding;
-      const sp = F && f.t >= F.t ? (f.calm ? 1 : clamp01((f.t - F.t) / world.sig)) : -1;
+      const sp = F && f.t >= F.t ? (f.calm || f.still ? 1 : clamp01((f.t - F.t) / world.sig)) : -1;
       const beamP = sp < 0 ? -1 : clamp01(sp / 0.4);
       beam.setAttribute("visibility", beamP >= 0 && beamP < 1 ? "inherit" : "hidden");
       if (beamP >= 0) beam.setAttribute("x", (fb.x - 60 + (fb.w + 60) * ease(beamP)).toFixed(1));
@@ -338,7 +338,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
         const hit = !blocked && sp >= 0.5;
         if (world.focusGroup && groupEls[world.focusGroup]) {
           toggle(groupEls[world.focusGroup], "hit", hit);
-          toggle(groupEls[world.focusGroup], "flash", hit && sp < 0.8 && !f.calm);
+          toggle(groupEls[world.focusGroup], "flash", hit && sp < 0.8 && !f.calm && !f.still);
         }
         stopTag?.setAttribute("visibility", hit ? "inherit" : "hidden");
       }

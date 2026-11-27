@@ -134,7 +134,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
   function update(f: Frame) {
     const blocked = f.fix && !!world.gate;
     const FT = f.sigAt;
-    const sp = F && f.t >= FT ? (f.calm ? 1 : clamp01((f.t - FT) / world.sig)) : -1;
+    const sp = F && f.t >= FT ? (f.calm || f.still ? 1 : clamp01((f.t - FT) / world.sig)) : -1;
     const key = [f.bi, f.sel, blocked, Math.round(sp * 20)].join("|");
     if (key !== lastKey) {
       lastKey = key;
@@ -158,7 +158,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
       const hit = sp >= 0.6 && !blocked;
       reachEls.forEach((el, i) => { toggle(el, "lit", !blocked && sp >= 0.45 + i * 0.08); toggle(el, "cut", blocked); });
       toggle(wall, "hit", hit);
-      toggle(wall, "flash", hit && sp < 0.85 && !f.calm);
+      toggle(wall, "flash", hit && sp < 0.85 && !f.calm && !f.still);
       if (limit) toggle(limit, "on", hit);
       toggle(root, "blocked", blocked);
     }
