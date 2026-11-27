@@ -1,6 +1,6 @@
 import "./style.css";
 import { loadStory, storyPathFrom, stateAt, createPlayer, mountControls, exposeLens, prefersCalm } from "./contract";
-import { buildWorld, fmt } from "./model";
+import { buildWorld, fmt, clamp01 } from "./model";
 import type { World } from "./model";
 import { buildMap } from "./map";
 import type { Frame } from "./map";
@@ -58,7 +58,8 @@ function start(story: any) {
   const banner = h("div", { class: "finding-banner", "data-wow": "finding", role: "status" });
   const depthTag = h("p", { class: "depth-tag", "data-wow": "level" });
   const endWrap = h("div", { class: "end-wrap" });
-  const stage = h("main", { class: "stage", "data-wow": "stage" }, h("div", { class: "stage-head" }, depthTag, banner), sMap, sInside, sWhy, endWrap);
+  const scan = h("div", { class: "scan", "aria-hidden": "true" });
+  const stage = h("main", { class: "stage", "data-wow": "stage" }, scan, h("div", { class: "stage-head" }, depthTag, banner), sMap, sInside, sWhy, endWrap);
 
   // Side panel
   const depthBtns = DEPTHS.map((d, i) => {
@@ -118,7 +119,7 @@ function start(story: any) {
   function setDepth(n: number) { lens.setDepth(n); }
 
   // ---------- render: everything from t ----------
-  let lastExplainKey = "";
+  let lastExplainKey = "", lastEnd = false;
   const endT = world.done ? world.done.t : D;
   function render() {
     const t = clock.t;
@@ -128,7 +129,9 @@ function start(story: any) {
     const next = story.beats.slice(bi + 1).find((b: any) => b.t > beat.t) || null;
     const stg = story.stages.find((x: any) => x.id === st.stage) || story.stages[0];
     const depth = ui.manual ?? world.autoDepth(t);
-    const f: Frame = { t, bi, beat, next, depth, calm: ui.calm, fix: ui.fix, sel: ui.sel && !ui.sel.startsWith("layer:") ? ui.sel : ui.sel };
+    // From 2x up the finding moment is a steady highlight: no beam, wave or flash (WCAG 2.3.1: at most 3 flashes a second).
+    const still = clock.mode === "play" && clock.speed >= 2;
+    const f: Frame = { t, bi, beat, next, depth, calm: ui.calm, still, fix: ui.fix, sel: ui.sel, sigAt: world.finding ? (ui.manual === null ? world.diveAt : world.finding.t) : 0 };
 
     // Now line and phase come straight from stateAt(t).
     // A new step fades its sentence in (200 ms). The words are already final; only the fade is extra.
@@ -164,6 +167,11 @@ function start(story: any) {
     inside.update(f);
     why.update(ui.fix);
 
+    // Signature glow on the stage edge: a function of t, 2 s at the finding, then calm.
+    const sg = world.finding && !ui.calm && !still ? clamp01((t - world.finding.t) / world.sig) : 0;
+    stage.style.setProperty("--sig", (t >= (world.finding?.t ?? Infinity) && sg < 1 ? Math.sin(Math.PI * sg) : 0).toFixed(3));
+    toggle(document.documentElement, "playing", clock.playing);
+
     // Finding banner: from the finding until the next stage starts.
     const F = world.finding;
     if (F && t >= F.t) {
@@ -194,9 +202,12 @@ function start(story: any) {
     const atEnd = t >= endT - 0.001 && depth !== 4 && !ui.endClosed;
     if (t < endT - 0.001) ui.endClosed = false;
     toggle(endWrap, "on", atEnd);
+    // Behind the end card the map is only a backdrop: not a set of buttons (and not reachable by keys).
+    if (atEnd !== lastEnd) { lastEnd = atEnd; svg.querySelectorAll(".node").forEach((n) => { if (atEnd) n.removeAttribute("role"); else n.setAttribute("role", "button"); }); }
+    sMap.toggleAttribute("inert", atEnd || sMap.hasAttribute("inert"));
     if (atEnd && !endWrap.firstChild) {
       const replay = h("button", { class: "btn", type: "button" }, "Replay");
-      replay.addEventListener("click", () => { clock.seek(0); clock.play(); });
+      replay.addEventListener("click", () => { clock.seek(0); map.replayIntro(); clock.play(); });
       const deeper = h("button", { class: "btn", type: "button" }, "Why it matters");
       deeper.addEventListener("click", () => setDepth(4));
       const close = h("button", { class: "btn", type: "button" }, "Close");

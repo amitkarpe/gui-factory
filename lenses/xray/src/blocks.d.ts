@@ -8,3 +8,4 @@ export function createPlayer(story: any, opts?: { speed?: number; mode?: string 
 export function mountControls(root: HTMLElement, p: any, opts?: { keys?: boolean }): { bar: HTMLElement; range: HTMLInputElement };
 export function prefersCalm(): boolean;
 export function exposeLens(p: any, o: { onDepth: (n: number) => void; onCalm: (on: boolean) => void; labels?: () => any[]; depth?: number; calm?: boolean }): { depth: number; calmOn: boolean; setDepth(n: number): void; setCalm(on: boolean): void };
+export function holdSeconds(story: any, beat: any): number;
