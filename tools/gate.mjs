@@ -222,6 +222,9 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
 
   async function check(label, { a11yScan = true } = {}) {
     stateLabel = label;
+    // Let finite animations (an entrance fade) end, up to 1.5 s, so a scan never reads a half-faded frame.
+    await page.evaluate(() => Promise.race([new Promise((ok) => setTimeout(ok, 1500)),
+      Promise.all(document.getAnimations().filter((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => {})))]));
     const f = await pageFacts(page);
     if (!f.state) { fail("CONTRACT", storyPath, label, "__lens.state() failed"); return f; }
     const want = stateAt(story, f.state.t);
