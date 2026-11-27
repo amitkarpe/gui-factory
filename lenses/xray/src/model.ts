@@ -1,0 +1,107 @@
+// Reads a story 1.0 object into the shapes the X-ray draws. No ids, times or texts are invented here:
+// everything below is a lookup or a rule over the story.
+import type { Story } from "./contract";
+
+export const GROUP_KINDS = ["area", "network", "outside"];
+export const MOVE_TYPES = ["connect", "handoff", "try", "proof", "look", "probe", "scope", "plan", "record", "review", "judge", "done", "cleanup", "stop"];
+
+export interface World {
+  story: Story;
+  places: Record<string, any>;
+  nodes: string[];
+  groups: string[];
+  focus: string | null;
+  focusGroup: string | null;
+  parts: string[];
+  layers: any[];
+  chain: string[];
+  gate: string | null;
+  finding: any | null;
+  done: any | null;
+  carryOut: any | null;
+  links: { a: string; b: string; label: string; blocked?: boolean }[];
+  nodeOf(id: string | undefined): string | null;
+  actorNode(actorId: string): string | null;
+  touches(id: string): number[];
+  autoDepth(t: number): number;
+}
+
+const has = (o: any, k: string) => o != null && Object.prototype.hasOwnProperty.call(o, k);
+
+export function buildWorld(story: Story): World {
+  const places: Record<string, any> = story.places || {};
+  const ids = Object.keys(places);
+  const nodes = ids.filter((id) => places[id].kind === "node");
+  const groups = ids.filter((id) => GROUP_KINDS.includes(places[id].kind));
+
+  const nodeOf = (id: string | undefined): string | null => {
+    let cur = id, guard = 0;
+    while (cur && has(places, cur) && guard++ < 32) {
+      if (places[cur].kind === "node") return cur;
+      if (places[cur].kind !== "part") return null;
+      cur = places[cur].in;
+    }
+    return null;
+  };
+  const actorNode = (a: string) => (has(story.actors, a) ? nodeOf(story.actors[a].place) : null);
+
+  // Focus: the node the story is about (a part points to its node).
+  const focus = nodeOf(story.focus) || null;
+  let focusGroup: string | null = null;
+  if (focus) { const p = places[focus].in; if (p && has(places, p) && GROUP_KINDS.includes(places[p].kind)) focusGroup = p; }
+
+  const parts = focus ? ids.filter((id) => places[id].kind === "part" && nodeOf(id) === focus) : [];
+  const layers = focus && Array.isArray(places[focus].layers) ? places[focus].layers : [];
+
+  // Chain: entry part, then the impact path, in story order, only parts of the focus.
+  const chain: string[] = [];
+  const entry = parts.find((p) => places[p].hit === "entry");
+  if (entry) chain.push(entry);
+  for (const p of story.impact?.path || []) if (parts.includes(p) && !chain.includes(p)) chain.push(p);
+  const fix = story.lesson?.fix;
+  const gate = fix && fix.gate && chain.includes(fix.gate) ? fix.gate : null;
+
+  const beats = story.beats as any[];
+  const finding = beats.find((b) => b.finding === true) || null;
+  const done = beats.find((b) => b.type === "done") || null;
+  const carryOut = beats.find((b) => b.carry && !b.finding && (!finding || b.t <= finding.t)) || null;
+
+  // Links: an end on a part moves to its node; ends that are not nodes are dropped (R1 rules).
+  const links: World["links"] = [];
+  for (const l of story.links || []) {
+    const a = nodeOf(l.a), b = nodeOf(l.b);
+    if (a && b && a !== b) links.push({ a, b, label: l.label, blocked: l.blocked });
+  }
+
+  const touchCache = new Map<string, number[]>();
+  const touches = (id: string) => {
+    if (!touchCache.has(id)) {
+      const isNode = places[id]?.kind === "node";
+      const list: number[] = [];
+      beats.forEach((b, i) => {
+        const hit = b.place === id || (isNode && (actorNode(b.from) === id || actorNode(b.to) === id || nodeOf(b.place) === id));
+        if (hit) list.push(i);
+      });
+      touchCache.set(id, list);
+    }
+    return touchCache.get(id)!;
+  };
+
+  // Auto camera: the last beat that names a depth wins; the finding dives to the parts when there are any.
+  const autoDepth = (t: number) => {
+    let d = 1;
+    for (const b of beats) {
+      if (b.t > t) break;
+      if (typeof b.depth === "number") d = b.depth;
+      else if (b === finding && parts.length) d = 3;
+    }
+    return Math.max(1, Math.min(4, d));
+  };
+
+  return { story, places, nodes, groups, focus, focusGroup, parts, layers, chain, gate, finding, done, carryOut, links, nodeOf, actorNode, touches, autoDepth };
+}
+
+export const beatIndexAt = (story: Story, t: number) => { let k = 0; story.beats.forEach((b: any, i: number) => { if (t >= b.t) k = i; }); return k; };
+export const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+export const ease = (x: number) => 1 - Math.pow(1 - clamp01(x), 3);
+export const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
