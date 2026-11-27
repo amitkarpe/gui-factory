@@ -2,7 +2,7 @@
   import { H, WALL_R, RING_R, FOCUS_R, type Layout, type P } from "./layout";
   import { strikePath, timings, type Scene } from "./scene";
   import { readable, ICONS, STAGE_COLORS, iconFor } from "./look";
-  import { pulses, type MomentDraw } from "./moment";
+  import { pulses, swapAt, partPos, type MomentDraw } from "./moment";
   // @ts-ignore: plain JS block
   import { REQUEST_TYPES } from "../../../blocks/story/index.mjs";
 
@@ -14,27 +14,45 @@
   const oldStrike = $derived(!hasClimax || fix);
   // during the climax every label except the moment's own is hidden: at most 8 words on the stage
   const quiet = $derived(!!mo && mo.type === "climax" && !fix);
-  const pul = $derived(calm ? [] : pulses(S, L, t));
+  // the release swap on the ring (an ok climax): the part found at fault goes out, the part that comes back goes in
+  const swap = $derived(fix ? null : swapAt(S, L, t, calm));
+  const fogQ = (seen: boolean) => (quiet && !seen ? "opacity:0.2;" : "");
+  const pul = $derived(calm ? [] : pulses(S, L, t, fix));
   // colour isolation: everything outside the focus drains to grey (not a wash of red)
   const grey = (inFocus: boolean, f = 1) => (mo && !inFocus && mo.iso > 0 ? `filter:grayscale(${(mo.iso * f).toFixed(3)}) opacity(${(1 - 0.48 * mo.iso * f).toFixed(3)});` : "");
   const toneVar = $derived(mo ? (mo.tone === "ok" ? "var(--ok)" : mo.tone === "found" ? "var(--scope)" : "var(--proof)") : "var(--proof)");
   const words = (x: string, n: number) => { const w = (x || "").split(/\s+/).filter(Boolean); return w.length > n ? w.slice(0, n).join(" ") + "…" : w.join(" "); };
-  // at most 8 words on the stage during the climax: the title takes up to 3, then the effect, the actor, the target, the core, the rest of the path
-  const wc = (x: string) => x.split(/\s+/).filter(Boolean).length;
+  // at most 8 words on the stage during the climax: the title takes up to 3, then the whole effect (up to 5), the actor, the target, the core, the rest of the path
+  const wc = (x: string) => x.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   const show = $derived.by(() => {
     if (!quiet || !mo) return null;
     let room = 8 - (mo.titleO > 0.01 && mo.title ? Math.min(3, wc(mo.title)) : 0);
     const out = new Set<string>();
     const add = (key: string, text: string) => { const n = wc(text); if (n && n <= room) { room -= n; out.add(key); } };
     const parts = [...mo.parts];
-    if (mo.effect) add("effect", words(mo.effect.text, 3));
+    if (mo.effect) add("effect", words(mo.effect.text, 5));
     for (const tid of mo.tokens) add("t:" + tid, L.tokens[tid]?.name || "");
     if (parts.length) add("p:" + parts[0], L.parts[parts[0]]?.name || "");
     if (mo.core) add("focus", focusName);
     for (const id of parts.slice(1)) add("p:" + id, L.parts[id]?.name || "");
     return out;
   });
-  const lab = (key: string) => !show || show.has(key);
+  // the effect's own label wins over the core's name tag while it passes by (two labels never lie on each other;
+  // the margins cover the camera tilt, which widens a label's measured box)
+  const effLab = $derived.by(() => {
+    if (!mo?.effect) return null;
+    const at = mo.actorTok ? L.tokens[mo.actorTok] : null, ex = Math.max(60, Math.min(L.W - 60, mo.effect.x));
+    let y = at && Math.abs(ex - at.x) < 100 && mo.effect.y > at.y - 80 ? Math.min(mo.effect.y - 32, at.y - 66) : mo.effect.y - 32;
+    // never on the core's own disc (it is a control): a label that would touch it rides just above it
+    const R = L.focus.r + 14;
+    if (Math.abs(ex - L.focus.x) < R + 80 && Math.abs(y - 5 - L.focus.y) < R + 12) y = L.focus.y - R - 18;
+    return { x: ex, y };
+  });
+  const effNear = $derived(!!effLab && Math.abs(effLab.x - L.focus.x) < 150 && Math.abs(effLab.y - (L.focus.y + L.focus.r + 20)) < 52);
+  // a moving marker over the core's tag hides the tag for that moment, so a letter is never half covered
+  const tagHit = (q: { x: number; y: number } | null | undefined) => !!q && Math.abs(q.x - L.focus.x) < 62 && Math.abs(q.y - (L.focus.y + L.focus.r + 15)) < 22;
+  const tagCovered = $derived(!!mo && (tagHit(mo.effect) || tagHit(mo.cause)));
+  const lab = (key: string) => (!show || show.has(key)) && !(key === "focus" && (effNear || tagCovered));
   const ac = (actor: string | null) => readable(actor ? S.actors[actor]?.color || "#64748b" : "#64748b", dark);
   const focusActor = $derived(L.focus.actors[0] || null);
   const focusName = $derived(focusActor ? S.actors[focusActor].name : L.focus.name);
@@ -253,9 +271,17 @@
     {/if}
   </g>
 
+  <!-- the release swap: two arcs on the ring, one for the part going out, one for the part coming in -->
+  {#if swap && swap.s > 0 && swap.s < 1 && !calm}
+    {#each [swap.out, swap.into] as id, i (id)}
+      {@const q = partPos(L, swap, id)}
+      <circle class="swap-dot" class:in={i === 1} cx={q.x} cy={q.y} r="26" style="opacity:{Math.sin(Math.PI * swap.s) * 0.5}" />
+    {/each}
+  {/if}
+
   <!-- parts of the focus: fog of war until a beat touches them; after the proof every part shows, untouched ones "not tested" -->
   {#each L.partOrder as id (id)}
-    {@const p = L.parts[id]}
+    {@const p = { ...L.parts[id], ...partPos(L, swap, id) }}
     {@const seen = sc.seen.has(id)}
     {@const onPath = sc.proven && !fix && hot.has(id)}
     {@const show = true}
@@ -263,15 +289,17 @@
     {#if show}
       {@const rv = seen ? (sc.reveal[id] ?? 1) : 1}
       {@const sub = !seen ? (sc.proven ? S.impact?.untested || "not tested" : "") : depth >= 3 && p.hit === "entry" ? "way in" : depth >= 3 && p.hit === "path" ? "on the path" : depth >= 3 ? "touched " + (sc.touches[id] || 0) + "×" : ""}
-      <g class="part" class:fog={!seen} class:path={onPath || (!!mo && mo.parts.has(id) && mo.hot > 0.5)} class:sel={sel === id} transform="translate({p.x},{p.y}) scale({0.5 + 0.5 * rv},1)" style={grey(!!mo && mo.parts.has(id))}
+      <g class="part" class:fog={!seen} class:path={!swap && (onPath || (!!mo && mo.parts.has(id) && mo.hot > 0.5))} class:gone={!!swap && swap.out === id && swap.s > 0.5} class:back={!!swap && swap.into === id && swap.s > 0.5} class:sel={sel === id} transform="translate({p.x},{p.y}) scale({(0.5 + 0.5 * rv) * (swap && swap.out === id ? 1 - 0.22 * swap.s : 1)},{swap && swap.out === id ? 1 - 0.22 * swap.s : 1})" style={grey(!!mo && mo.parts.has(id)) + fogQ(seen)}
         {...btn(named ? 0 : -1)} aria-label={named ? p.name + (sub ? ", " + sub : seen ? "" : ", not looked at yet") : "A part not looked at yet"} onclick={() => onselect(id)} onkeydown={(e) => sel2(e, id)}>
         <circle r="15" />
+        {#if swap && swap.out === id && swap.s > 0.5}<path class="x" d="M-6,-6 L6,6 M6,-6 L-6,6" />{/if}
+        {#if swap && swap.into === id && swap.s > 0.5}<path class="ck" d="M-6,0 L-2,5 L7,-5" />{/if}
       </g>
-      {#if !seen}<text class="q" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true" style={grey(false)}>?</text>
+      {#if !seen && !quiet}<text class="q" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true" style={grey(false)}>?</text>
       {:else if depth >= 3}<text class="count" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true">{sc.touches[id] || 0}</text>{/if}
       {@const up = p.anchor === "middle" && p.ly < p.y && !!sub}
       {@const lb = lab("p:" + id)}
-      {#if named && lb}<text class="part-label" class:fog={!seen} class:hot={onPath} x={p.lx} y={up ? p.ly - 15 : p.ly} text-anchor={p.anchor} data-label>{p.name}</text>{/if}
+      {#if named && lb}<text class="part-label" class:fog={!seen || (!!swap && swap.out === id && swap.s > 0.5)} class:hot={onPath} x={p.lx} y={up ? p.ly - 15 : p.ly} text-anchor={p.anchor} data-label>{p.name}</text>{/if}
       {#if named && sub && lb && !mo}<text class="part-sub" class:tag={onPath} x={p.lx} y={up ? p.ly : p.ly + 15} text-anchor={p.anchor} data-label>{sub}</text>{/if}
     {/if}
   {/each}
@@ -403,7 +431,7 @@
       <circle cx={mo.target[0]} cy={mo.target[1]} r={50 + 30 * mo.hot} fill="url(#toneGlow)" style="opacity:{mo.hot}" pointer-events="none" />
     {/if}
     {#each mo.rings as r (r.i)}
-      <circle class="bloom" cx={L.focus.x} cy={L.focus.y} r={r.r} style="opacity:{r.o}" />
+      <circle class="bloom" cx={L.focus.x} cy={L.focus.y} r={r.r} style="opacity:{r.o};stroke-width:{r.w}" />
     {/each}
     {#if mo.drawn.length > 1 && mo.type === "climax" && !fix}
       <polyline class="mpath" points={mo.drawn.map((q) => q.join(",")).join(" ")} />
@@ -418,10 +446,7 @@
       <circle class="glow-dot" cx={mo.effect.x} cy={mo.effect.y} r="26" style="fill:var(--tone);opacity:0.35" />
       <circle class="mtok effect" cx={mo.effect.x} cy={mo.effect.y} r="11" />
       {#if lab("effect")}
-        {@const at = mo.actorTok ? L.tokens[mo.actorTok] : null}
-        {@const ex = Math.max(60, Math.min(L.W - 60, mo.effect.x))}
-        <!-- near the actor's token the label rides above its box, so it never sits on the token -->
-        <text class="effect-label" x={ex} y={at && Math.abs(ex - at.x) < 100 && mo.effect.y > at.y - 80 ? Math.min(mo.effect.y - 22, at.y - 66) : mo.effect.y - 22} text-anchor="middle" data-label>{words(mo.effect.text, 3)}</text>
+        <text class="effect-label" x={effLab!.x} y={effLab!.y} text-anchor="middle" data-label>{words(mo.effect.text, 5)}</text>
       {/if}
     {/if}
   {/if}
@@ -430,6 +455,15 @@
   {#if sc.live}
     <path class="live-lane" d={sc.live.d} style="stroke:{readable(sc.live.color, dark)};stroke-dashoffset:{-pt * 26}" />
     {#each sc.live.dots as q, i (i)}<circle cx={q.x} cy={q.y} r={q.r} style="fill:{readable(sc.live.color, dark)};opacity:{Math.max(0, q.o)}" />{/each}
+  {/if}
+
+  <!-- the next real step charges while this one is held: its lane fills towards the target; nothing is invented, the step comes next -->
+  {#if sc.ahead && !quiet}
+    {@const ac2 = readable(sc.ahead.color, dark)}
+    <path class="ahead-lane" d={sc.ahead.d} style="stroke:{ac2};opacity:{sc.ahead.o * 0.4};stroke-dashoffset:{-pt * 18}" />
+    {#each sc.ahead.trail as q, i (i)}<circle cx={q[0]} cy={q[1]} r={7 - i * 1.1} style="fill:{ac2};opacity:{sc.ahead.o * (0.6 - i * 0.1)}" />{/each}
+    <circle class="glow-dot" cx={sc.ahead.tip[0]} cy={sc.ahead.tip[1]} r={20 + 3 * Math.sin(pt * 5)} style="fill:{ac2};opacity:{sc.ahead.o * 0.35}" />
+    <circle class="packet" cx={sc.ahead.tip[0]} cy={sc.ahead.tip[1]} r="7" style="fill:{ac2};opacity:{sc.ahead.o}" />
   {/if}
 
   <!-- moves -->
@@ -484,6 +518,13 @@
   .pulse-link { stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
   .blast { fill: none; stroke: var(--tone); stroke-width: 2.5; stroke-dasharray: 10 9; pointer-events: none; }
   .bloom { fill: none; stroke: var(--tone); stroke-width: 3.5; pointer-events: none; }
+  .ahead-lane { fill: none; stroke-width: 2.5; stroke-dasharray: 2 8; stroke-linecap: round; pointer-events: none; }
+  .swap-dot { fill: var(--proof); pointer-events: none; }
+  .swap-dot.in { fill: var(--ok); }
+  .part.gone circle { fill: var(--paper); stroke: var(--line-strong); stroke-dasharray: 3 3; }
+  .part.back circle { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 3; }
+  .part .x { fill: none; stroke: var(--proof); stroke-width: 2.5; stroke-linecap: round; }
+  .part .ck { fill: none; stroke: var(--ok); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   .mpath { fill: none; stroke: var(--tone); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 7px var(--tone)); pointer-events: none; }
   .mnode { fill: var(--surface); stroke: var(--tone); stroke-width: 3; pointer-events: none; }
   .mtok { fill: var(--tone); stroke: var(--surface); stroke-width: 3; filter: drop-shadow(0 0 8px var(--tone)); pointer-events: none; }

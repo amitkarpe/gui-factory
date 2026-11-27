@@ -25,7 +25,7 @@ The page loads the story at run time through `blocks/story`. No story text is co
 
 | Do this | What happens |
 |---|---|
-| Watch | It plays at 1x. Each step holds long enough to read (`max(2 s, characters / 17)`) |
+| Watch | It plays at 1x. Each step holds long enough to read (shared player rule: `max(0.5 s, n / 50)` in the first stage, `max(1 s, n / 25)` after, n = characters) |
 | Space, arrows, Home, End | Play or pause, step back or forward, jump to start or end |
 | 1x 2x 4x 8x, Step | Speed, or stop at every step |
 | Drag the scrubber | Beat marks show every step; the red mark is the finding |
@@ -119,14 +119,21 @@ While the result card is open, the map behind it is a dimmed backdrop with no ta
 - No CDN, no web fonts, no analytics. The only request after the page is the story file.
 - Shows only the story's plain-English text. No code, payload or raw traffic exists in the story or the page.
 
-## The moment (goal 4, iteration 2)
+## The moment (goal 4, iterations 2 and 3)
 
 The climax and the found moments are drawn only from the moment kit (`momentAt`, `pulsesAt`, `player.freezeP`), so a seek and a play look the same.
-Anticipation: everything but the focus drains to grey, the camera pushes in and the cause travels the real path. Impact: a 300 ms freeze, one flash,
-the target turns red. Reveal: the effect travels back to the actor and the title (up to 3 words) lies on the scene over a soft scrim. Aftermath: pull-out,
-the dashed blast radius and the wall that held. The step arcs fill per real request and bloom out as rings at the impact. In quiet stretches every real
-request is a small pulse; after 3 s with none the camera drifts to the next actor to speak. Calm mode and reduced motion: no shake, tilt, rings or drift,
-a gentle zoom, colour isolation stays.
+Anticipation: everything but the focus drains to grey (unrelated labels and the "?" nodes drop to 20 %), the camera pushes in and the cause travels the real path.
+Impact: a 300 ms freeze, one flash, the target turns red. Reveal: the effect travels back to the actor and the title (up to 3 words) lies **above the ring**,
+never across the chain. Aftermath: pull-out, the dashed blast radius and the wall that held. The caption row shows the **cause**, never the title again.
+
+Iteration 3:
+- **Three rings, each fainter and wider**, timed to the impact. A bug blooms them out; a rescue closes them in and heals the node (green).
+- **The release swap and the rescue.** When an ok moment (climax or found) follows a fault, the ring shows the real swap: the faulty release leaves with a cross (2.4 out), the new one arrives with a tick (2.3 in), green rings close in and heal the node, and the state stays after the moment. A bad climax ("Release 2.4 breaks") is red, slow-mo, with rings blooming out.
+- **Light title.** A frosted white glow behind dark text in the moment colour (red bug, green rescue, amber found). Dark mode keeps its dark scrim.
+- **Something real moves from 5 s to 10 s.** The lane of the next real step fills over the real gap, with a comet; the camera drifts only inside the ring (it never cuts the ring off).
+- **At most 8 words** on the stage during the climax (measured: 8 in demo-1 and deploy-rollback).
+- Quiet stretches: every real request is a small pulse; after 3 s with none the camera drifts to the next actor to speak. Calm mode and reduced motion: no shake, tilt, rings, lane or drift,
+  a gentle zoom, colour isolation stays; the swap shows as a still state.
 
 The stage is the viewport minus a fixed 148 px caption block, so the picture never moves when the chrome folds to a thin bar (it returns on hover,
 pause, focus or a key press). During the moment the cause and effect sit in their own caption row; the Now line stays gate-locked to the story.
@@ -140,14 +147,14 @@ In Explore (the X-ray panel open) the camera holds still.
 | `src/Arena.svelte` | Draws the SVG map from one scene |
 | `src/scene.ts` | Pure: (story, layout, t, options) to everything on screen at t |
 | `src/layout.ts` | Places the core, parts, wall, groups and tokens from story data; lab groups keep clear of outside groups |
-| `src/moment.ts` | Pure: the moment kit to the five beats, the camera and the quiet-stretch drift |
+| `src/moment.ts` | Pure: the moment kit to the five beats, the 3 rings, the release swap, the camera and the quiet-stretch drift |
 | `src/Panel.svelte` | The X-ray panel, 4 depths |
 | `src/look.ts` | Readable colours, stage colours, icons |
 | `src/theme.css` | Light and dark tokens |
 
 ## Honest limits
 
-- **Words on stage:** at most 8 during the climax (title, effect, actor, target, core). In the rest state the standing name labels are not budgeted (about 11 to 14 words).
+- **Words on stage:** at most 8 during the climax (title, effect, actor, target, core); the effect label never sits on the core's disc. In the rest state the standing name labels are not budgeted (about 11 to 14 words).
 - **Kit gaps:** step mode never fires the freeze frame, and the kit has no good/bad field, so the tone comes from `beat.result`.
 
 - **Desktop only**, sized for 1440 x 900. Smaller windows scale; phones are not designed for.
