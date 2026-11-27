@@ -17,7 +17,7 @@ export function timings(S: any): Timing[] {
     const end = i + 1 < b.length ? b[i + 1].t : S.duration, gap = Math.max(0, end - x.t);
     const rate = gap <= 0 ? 1 : Math.min(1, gap / holdSeconds(S, x));
     const real = (sec: number) => Math.min(gap * 0.9, sec * rate);
-    return { t: x.t, end, rate, travel: real(1.0), ripple: real(0.9), strike: real(1.8), fence: real(1.3), entrance: real(4.2) };
+    return { t: x.t, end, rate, travel: real(1.0), ripple: real(0.9), strike: real(1.8), fence: real(1.3), entrance: real(2.0) };
   });
 }
 const prog = (t: number, t0: number, span: number) => (span <= 0 ? (t >= t0 ? 1 : 0) : clamp((t - t0) / span));
@@ -36,7 +36,7 @@ export interface Scene {
   ripples: { id: string; x: number; y: number; r: number; o: number; color: string; port: string }[];
   arrows: { id: string; d: string; color: string }[]; // calm mode: still arrow for the current beat
   seen: Set<string>; touches: Record<string, number>; reveal: Record<string, number>;
-  speaking: string | null; spin: { tok: string; a: number } | null;
+  speaking: string | null; spin: { tok: string; a: number } | null; tag: { x: number; y: number; text: string; color: string; o: number } | null;
   fence: { r: number; closed: boolean; label: string; flash: number } | null;
   strike: { u: number; chain: P[]; wave: number; flash: number; blocked: boolean; entry: P | null } | null;
   proven: boolean; clean: number; entrance: number;
@@ -75,7 +75,20 @@ export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: bool
   let speaking: string | null = null, spin: Scene["spin"] = null;
   if (beat) {
     const tok = L.actorAt[beat.actor] || null; speaking = tok;
-    if (tok && beat.from === beat.to && SELF.has(beat.type)) spin = { tok, a: o.calm ? 0 : (t - beat.t) * 240 };
+    if (tok && beat.from === beat.to && SELF.has(beat.type)) spin = { tok, a: o.calm ? 0 : ((t - beat.t) / Math.max(0.05, T[idx].rate)) * 200 };
+  }
+  // the speaker's tag: the step title over the acting actor (not over the focus: its parts sit there)
+  let tag: Scene["tag"] = null;
+  if (beat && speaking && speaking !== "focus" && L.tokens[speaking]) {
+    const k = L.tokens[speaking];
+    tag = { x: k.x, y: k.y - 40, text: beat.title, color: col(beat.actor), o: o.calm ? 1 : prog(t, beat.t, T[idx].travel * 0.35) };
+  }
+  // a start beat is a request that arrives from outside the map
+  if (!o.calm && beat && idx === 0 && beat.type === "start" && speaking && L.tokens[speaking]) {
+    const k = L.tokens[speaking], tm = T[0], t0 = beat.t + tm.entrance * 0.55, u = prog(t, t0, tm.travel);
+    if (u > 0 && u < 1) { const ln = lane([k.x - 60, 0], [k.x, k.y], 0, 34); const [x, y] = bez(ln, ease(u)); packets.push({ id: "start", x, y, d: ln.d, u, color: col(beat.actor), trail: [0.06, 0.12, 0.18].map((q) => bez(ln, Math.max(0, ease(u) - q))) }); }
+    const v = prog(t, t0 + tm.travel, tm.ripple);
+    if (v > 0 && v < 1) ripples.push({ id: "start", x: k.x, y: k.y, r: 38 + v * 36, o: 1 - v, color: col(beat.actor), port: "" });
   }
 
   // scope fence: the first scope beat closes a fence on the focus wall
@@ -119,7 +132,7 @@ export function scene(S: any, L: Layout, T: Timing[], t: number, o: { calm: bool
 
   // entrance: the first beat builds the arena
   const entrance = o.calm ? 1 : prog(t, beats[0].t, T[0].entrance);
-  return { idx, beat, packets, ripples, arrows, seen, touches, reveal, speaking, spin, fence, strike, proven, clean, entrance };
+  return { idx, beat, packets, ripples, arrows, seen, touches, reveal, speaking, spin, tag, fence, strike, proven, clean, entrance };
 }
 
 /** the parts the bug runs through, in order: the way in (hit "entry"), then impact.path */

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { W, H, WALL_R, RING_R, type Layout, type P } from "./layout";
   import { strikePath, type Scene } from "./scene";
-  import { readable, ICONS, STAGE_COLORS } from "./look";
+  import { readable, ICONS, STAGE_COLORS, iconFor } from "./look";
 
   let { S, L, sc, t, depth, calm, fix, dark, sel, onselect }: {
     S: any; L: Layout; sc: Scene; t: number; depth: number; calm: boolean; fix: boolean; dark: boolean; sel: string | null; onselect: (id: string) => void;
@@ -41,15 +41,17 @@
     if (inF(l.a) && inF(l.b)) return null;
     if (inF(l.a)) a = rim(a, b);
     if (inF(l.b)) b = rim(b, a);
-    let mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-    const vx = mx - fx, vy = my - fy, vd = Math.hypot(vx, vy);
-    if (!inF(l.a) && !inF(l.b) && vd < R + 70) {
-      const ux = vd > 1 ? vx / vd : 0, uy = vd > 1 ? vy / vd : -1;
-      mx = fx + ux * (R + 70) * 2 - (a[0] + b[0]) / 2 + (a[0] + b[0]) / 2 * 0; my = fy + uy * (R + 70) * 2 - (a[1] + b[1]) / 2 + (a[1] + b[1]) / 2 * 0;
-      mx = 2 * (fx + ux * (R + 70)) - (a[0] + b[0]) / 2; my = 2 * (fy + uy * (R + 70)) - (a[1] + b[1]) / 2;
+    // a line that would cross the wall takes the ring road around it instead
+    const RR = R + 64, ang = (p: P) => Math.atan2(p[1] - fy, p[0] - fx);
+    const segHits = (p: P, q: P) => { const dx = q[0] - p[0], dy = q[1] - p[1], L2 = dx * dx + dy * dy || 1; const u = Math.max(0, Math.min(1, ((fx - p[0]) * dx + (fy - p[1]) * dy) / L2)); return Math.hypot(p[0] + u * dx - fx, p[1] + u * dy - fy) < R + 8; };
+    if (!inF(l.a) && !inF(l.b) && segHits(a, b)) {
+      const a1 = ang(a), b1 = ang(b);
+      let d = b1 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      const p1: P = [fx + RR * Math.cos(a1), fy + RR * Math.sin(a1)], p2: P = [fx + RR * Math.cos(b1), fy + RR * Math.sin(b1)], m = a1 + d / 2;
+      return { i, d: `M${a[0]},${a[1]} L${p1[0]},${p1[1]} A${RR},${RR} 0 0 ${d > 0 ? 1 : 0} ${p2[0]},${p2[1]} L${b[0]},${b[1]}`, lx: fx + RR * Math.cos(m), ly: fy + RR * Math.sin(m), label: l.label, blocked: !!l.blocked };
     }
-    const lx = 0.25 * a[0] + 0.5 * mx + 0.25 * b[0], ly = 0.25 * a[1] + 0.5 * my + 0.25 * b[1];
-    return { i, d: `M${a[0]},${a[1]} Q${mx},${my} ${b[0]},${b[1]}`, lx, ly, label: l.label, blocked: !!l.blocked };
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    return { i, d: `M${a[0]},${a[1]} L${b[0]},${b[1]}`, lx: mx, ly: my, label: l.label, blocked: !!l.blocked };
   }).filter(Boolean));
   const sel2 = (e: KeyboardEvent, id: string) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onselect(id); } };
   const enter = (i: number, n: number) => Math.max(0, Math.min(1, sc.entrance * (n + 1) - i));
@@ -85,7 +87,7 @@
       <circle class="wall-flash" cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{Math.max(0, 1 - (sc.strike.u - 0.8) / 0.2)}" />
     {/if}
     {#if depth >= 2}
-      <text class="wall-label" x={L.focus.x} y={L.focus.y + WALL_R + (sc.fence ? 36 : 22)} text-anchor="middle" data-wow="label">{L.wall.name}{L.wall.cidr ? "  ·  " + L.wall.cidr : ""}</text>
+      <text class="wall-label" x={L.focus.x} y={L.focus.y + WALL_R - 12} text-anchor="middle" data-wow="label">{L.wall.name}{L.wall.cidr ? "  ·  " + L.wall.cidr : ""}</text>
     {/if}
   {/if}
 
@@ -152,8 +154,8 @@
     transform="translate({L.focus.x},{L.focus.y}) scale({0.4 + 0.6 * enter(0, 4)})" role="button" tabindex="0" aria-label={focusName}
     onclick={() => onselect(L.focus.id)} onkeydown={(e) => sel2(e, L.focus.id)}>
     <circle r={L.focus.r} class="focus-disc" style="stroke:{focusActor ? ac(focusActor) : 'var(--accent)'}" />
-    {#if focusActor && ICONS[S.actors[focusActor].icon]}
-      <path d={ICONS[S.actors[focusActor].icon]} transform="translate(-18,-18) scale(1.5)" class="icon" style="stroke:{ac(focusActor)}" />
+    {#if focusActor && iconFor(S.actors[focusActor])}
+      <path d={ICONS[iconFor(S.actors[focusActor])]} transform="translate(-18,-18) scale(1.5)" class="icon" style="stroke:{ac(focusActor)}" />
     {:else}
       <text class="initial" y="8" text-anchor="middle">{focusName.slice(0, 1)}</text>
     {/if}
@@ -206,6 +208,16 @@
     {/each}
   {/if}
 
+  <!-- the speaker's tag: the current step's title over the actor who acts -->
+  {#if sc.tag}
+    {@const tw = Math.min(260, 24 + sc.tag.text.length * 7.6)}
+    <g class="tag" transform="translate({sc.tag.x},{sc.tag.y})" style="opacity:{sc.tag.o}">
+      <rect x={-tw / 2} y="-30" width={tw} height="28" rx="14" style="stroke:{readable(sc.tag.color, dark)}" />
+      <path d="M-6,-2 L0,6 L6,-2 z" class="tag-tip" style="stroke:{readable(sc.tag.color, dark)}" />
+      <text y="-11" text-anchor="middle" data-wow="label">{sc.tag.text}</text>
+    </g>
+  {/if}
+
   <!-- moves -->
   {#each sc.arrows as a (a.id)}
     <path d={a.d} class="arrow" style="stroke:{readable(a.color, dark)}" marker-end="url(#arrowhead)" />
@@ -237,7 +249,7 @@
   .wall { fill: var(--wall-fill); stroke: var(--wall); stroke-width: 2; }
   .wall.hit { stroke: var(--proof); }
   .wall-flash { fill: none; stroke: var(--proof); stroke-width: 10; }
-  .wall-label { font-size: 12px; font-weight: 600; fill: var(--wall-ink); paint-order: stroke; stroke: var(--paper); stroke-width: 4px; }
+  .wall-label { font-size: 12px; font-weight: 600; fill: var(--wall-ink); paint-order: stroke; stroke: var(--wall-bg); stroke-width: 4px; }
   .fence { fill: none; stroke: var(--scope); stroke-dasharray: 14 8; }
   .fence.closing { stroke-dasharray: 6 6; }
   .lock { fill: var(--scope); }
@@ -285,5 +297,8 @@
   .packet { stroke: var(--surface); stroke-width: 2.5; }
   .arrow { fill: none; stroke-width: 2.5; stroke-dasharray: 6 5; }
   .ripple { fill: none; stroke-width: 2.5; }
+  .tag rect { fill: var(--surface); stroke-width: 2; filter: drop-shadow(0 2px 6px var(--shadow)); }
+  .tag-tip { fill: var(--surface); stroke-width: 2; stroke-linejoin: round; }
+  .tag text { font-size: 13px; font-weight: 700; fill: var(--ink); }
   .port { font-size: 14px; font-weight: 800; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 4px; }
 </style>

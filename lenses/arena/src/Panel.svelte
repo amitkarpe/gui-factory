@@ -85,11 +85,8 @@
             {@const p = P[id]}
             {@const s = seen.has(id)}
             <li class:fog={!s} class:hot={proven && (p.hit === "entry" || p.hit === "path")}>
-              <div class="pn"><b>{p.name}</b>{#if p.note}<span> {p.note}</span>{/if}</div>
-              <div class="ps">
-                {#if !s}{proven && S.impact?.untested ? S.impact.untested : "not looked at yet"}
-                {:else}touched {touches[id] || 0}×{#if p.hit === "entry"} · way in{:else if p.hit === "path"} · on the path{/if}{/if}
-              </div>
+              <div class="pn"><b>{p.name}</b><span class="ps">{!s ? (proven && S.impact?.untested ? S.impact.untested : "not looked at yet") : "touched " + (touches[id] || 0) + "×" + (p.hit === "entry" ? " · way in" : p.hit === "path" ? " · on the path" : "")}</span></div>
+              {#if p.note}<div class="note">{p.note}</div>{/if}
             </li>
           {/each}
         </ul>
@@ -148,11 +145,12 @@
   .links { padding-left: 18px; margin: 0; }
   .links li.blocked { color: var(--proof-ink); }
   .parts { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-  .parts li { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .parts li { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
   .parts li.fog { border-style: dashed; color: var(--muted); }
   .parts li.hot { border-color: var(--proof); background: var(--proof-soft); }
-  .pn span { color: var(--muted); }
-  .ps { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .pn { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .note { font-size: 13px; color: var(--muted); }
+  .ps { font-size: 13px; color: var(--muted); white-space: nowrap; }
   .hot .ps { color: var(--proof-ink); font-weight: 600; }
   .small { font-size: 13px; color: var(--muted); margin-top: 10px; }
 </style>

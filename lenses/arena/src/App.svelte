@@ -82,8 +82,8 @@
       </div>
       <div class="counters" aria-label="Counters">
         <div class="ctr"><span class="k">Step</span><span class="v" data-wow="total">{st.index + 1}<small>/{S.beats.length}</small></span></div>
-        <div class="ctr"><span class="k">Requests</span><span class="v">{st.requests}</span></div>
-        {#if totalFindings}<div class="ctr" class:hot={st.findings > 0}><span class="k">Findings</span><span class="v">{st.findings}</span></div>{/if}
+        <div class="ctr"><span class="k">Requests</span>{#key st.requests}<span class="v pop" class:still={calm || st.requests === 0}>{st.requests}</span>{/key}</div>
+        {#if totalFindings}<div class="ctr" class:hot={st.findings > 0}><span class="k">Findings</span>{#key st.findings}<span class="v pop" class:still={calm || st.findings === 0}>{st.findings}</span>{/key}</div>{/if}
       </div>
       <div class="toggles">
         <button class="chip" data-wow="theme" aria-pressed={dark} onclick={() => setTheme(!dark)}>{dark ? "Light" : "Dark"}</button>
@@ -116,7 +116,7 @@
         {#if fState !== "none" && fBeat}
           <div class="finding" class:big={fState === "big"} class:fixed={fix} data-wow={fState === "big" ? "signature" : "finding"} role="status">
             {#if fix}
-              <div class="f-kick ok">With the fix{S.lesson.fix.after ? " · " + S.lesson.fix.after : ""}</div>
+              <div class="f-kick ok">What if it was fixed{S.lesson.fix.after ? " · " + S.lesson.fix.after : ""}</div>
               <div class="f-title">Stopped at {gateName}</div>
               <div class="f-sub">{S.lesson.fix.afterNote || S.lesson.fix.text}</div>
             {:else}
@@ -168,6 +168,9 @@
   .ctr .v { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .ctr .v small { font-size: 14px; color: var(--muted); font-weight: 600; }
   .ctr.hot .v { color: var(--proof-ink); }
+  .pop { display: inline-block; animation: pop 320ms ease-out; }
+  .pop.still { animation: none; }
+  @keyframes pop { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
   .toggles { display: flex; gap: 8px; }
   .chip { font: 600 13px var(--font); padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; min-height: 32px; }
   .chip[aria-pressed="true"] { background: var(--chip); }
@@ -192,7 +195,7 @@
   .fix.on .sw span { transform: translateX(14px); }
 
   .finding { position: absolute; z-index: 2; left: 16px; top: 14px; background: var(--surface); border: 2px solid var(--proof); border-radius: 14px; padding: 8px 14px; box-shadow: 0 6px 20px var(--shadow); transition: all 220ms ease-out; max-width: 300px; }
-  .finding.big { left: 50%; transform: translateX(-60%); top: 18px; padding: 14px 28px 16px; max-width: 560px; text-align: center; border-width: 3px; }
+  .finding.big { left: 39%; transform: translateX(-50%); top: 18px; padding: 12px 24px 14px; width: max-content; max-width: 470px; text-align: center; border-width: 3px; }
   .finding.fixed { border-color: var(--ok); }
   .f-kick { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--proof-ink); }
   .f-kick.ok { color: var(--ok-ink); }

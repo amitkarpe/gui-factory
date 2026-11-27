@@ -1,3 +1,4 @@
+import { iconFor } from "./look";
 // Arena layout from story data alone: no fixed ids, any number of actors, places and parts.
 // The focus place sits in the middle, its parts orbit it, its network is the wall, other actors stand on a ring.
 export const W = 1040, H = 620;
@@ -16,7 +17,7 @@ export interface Layout {
   pos(id: string): P;
 }
 
-export const PART_R = 118, WALL_R = 186, RING_R = 74, FOCUS_R = 40;
+export const PART_R = 112, WALL_R = 192, RING_R = 72, FOCUS_R = 40;
 
 export function layout(S: any): Layout {
   const places: Record<string, any> = S.places, actors: Record<string, any> = S.actors, F: string = S.focus;
@@ -54,7 +55,7 @@ export function layout(S: any): Layout {
     const grp: Group = { id: g, name: place ? place.name : "", caption: place ? (place.where || place.caption || "") : "", x: gx, y: gy, w, h, outside, tokens: [] };
     members.forEach((aid, i) => {
       const tid = aid ? "a:" + aid : "p:" + g, a = aid ? actors[aid] : null;
-      tokens[tid] = { id: tid, actor: aid, x: gx - (members.length - 1) * TOK_W / 2 + i * TOK_W, y: gy - 6, name: a ? a.name : place.name, color: (a && a.color) || "#64748b", icon: (a && a.icon) || (aid ? "" : "box"), group: g };
+      tokens[tid] = { id: tid, actor: aid, x: gx - (members.length - 1) * TOK_W / 2 + i * TOK_W, y: gy - 6, name: a ? a.name : place.name, color: (a && a.color) || "#64748b", icon: a ? iconFor(a) : "box", group: g };
       grp.tokens.push(tid); if (aid) actorAt[aid] = tid;
     });
     groups.push(grp);
@@ -67,20 +68,20 @@ export function layout(S: any): Layout {
   };
   const span = Math.min(330, (limitX - fx) - 90);
   col(left, fx - span);
-  // a lone group on the right sits high, so lines from the focus to the outside zone pass under it
-  if (hasOut && right.length === 1) mk(right[0], fx + span, fy - 150, false); else col(right, fx + span);
+  // a lone group on the right sits low, so lines from the focus to the outside zone pass under it
+  if (hasOut && right.length === 1) mk(right[0], fx + span, fy + 150, false); else col(right, fx + span);
   outIds.forEach((g, i) => mk(g, 920, fy + (i - (outIds.length - 1) / 2) * 160, true));
   for (const a of focusActors) actorAt[a] = "focus";
 
   const partIds = Object.keys(places).filter((id) => id !== F && places[id].kind === "part" && inFocus(id));
   const parts: Record<string, Part> = {};
   partIds.forEach((id, i) => {
-    const r = -Math.PI / 2 + ((i + 0.5) * 2 * Math.PI) / Math.max(1, partIds.length);
+    const r = -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, partIds.length);
     const p = places[id];
     const c = Math.cos(r), sn = Math.sin(r), anchor = Math.abs(c) < 0.35 ? "middle" : c > 0 ? "start" : "end";
     // the label sits outside the dot, away from the focus, so lines between parts never cross it
     parts[id] = { id, name: p.short || p.name, x: fx + PART_R * c, y: fy + PART_R * sn, hit: p.hit || "", note: p.note || "",
-      lx: fx + (PART_R + 26) * c, ly: fy + (PART_R + 26) * sn + 4 + (anchor === "middle" ? (sn > 0 ? 10 : -10) : 0), anchor };
+      lx: fx + (PART_R + 22) * c, ly: fy + (PART_R + 22) * sn + 4 + (anchor === "middle" ? (sn > 0 ? 12 : -12) : 0), anchor };
   });
 
   const L: Layout = {

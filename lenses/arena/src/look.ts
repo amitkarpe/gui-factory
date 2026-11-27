@@ -12,7 +12,8 @@ export function readable(color: string, dark: boolean): string {
   return toHex(c);
 }
 
-export const STAGE_COLORS = ["#2563eb", "#0891b2", "#b45309", "#dc2626", "#047857", "#7c3aed", "#db2777", "#4d7c0f"];
+// no red here: red means "proven" in this lens
+export const STAGE_COLORS = ["#2563eb", "#0891b2", "#d97706", "#7c3aed", "#059669", "#db2777", "#4d7c0f", "#0369a1"];
 
 // 24x24 stroke icons by story icon word; unknown words fall back to the first letter of the name
 export const ICONS: Record<string, string> = {
@@ -26,4 +27,12 @@ export const ICONS: Record<string, string> = {
   shield: "M12 3l8 3v6c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V6z",
   check: "M5 12.5l4.5 4.5L19 7.5",
   flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+  bot: "M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM12 4v4M9 13v1M15 13v1M9 17h6",
+  server: "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01",
 };
+
+/** icon word for an actor: its own icon when known, else one by kind */
+export function iconFor(a: any): string {
+  if (a?.icon && ICONS[a.icon]) return a.icon;
+  return a?.kind === "person" ? "person" : a?.kind === "agent" ? "bot" : a?.kind === "system" ? "server" : "";
+}
