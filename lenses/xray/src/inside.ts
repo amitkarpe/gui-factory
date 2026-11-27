@@ -79,7 +79,10 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
   // Geometry (after layout): chain arrows and the carry route.
   let route: { x: number; y: number }[] = [];
   let gateIdx = -1;
-  let chainPts: { x: number; y: number }[] = [];
+  // The red beam runs only through the gaps between the parts (a lead-in, then card to card), so it never crosses a word.
+  let segs: { a: { x: number; y: number }; b: { x: number; y: number } }[] = [];
+  let segEnd: number[] = [];
+  let segTotal = 0;
   let ringC = { x: 0, y: 0, r: 0 };
   // Layout boxes relative to the scene, without its zoom transform (offsets, not client rects).
   const rel = (el: HTMLElement) => {
@@ -95,15 +98,20 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     svg.setAttribute("width", String(R.width)); svg.setAttribute("height", String(R.height));
     svg.append(s("defs", {}, s("marker", { id: "arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, s("path", { d: "M0 0 L10 5 L0 10 z", class: "arrow-head" }))));
     const boxes = world.chain.map((id) => rel(partEls[id]));
-    chainPts = boxes.map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 }));
+    segs = [];
+    if (boxes[0]) segs.push({ a: { x: boxes[0].x - 22, y: boxes[0].y + boxes[0].h / 2 }, b: { x: boxes[0].x, y: boxes[0].y + boxes[0].h / 2 } });
     for (let i = 1; i < boxes.length; i++) {
       const a = boxes[i - 1], b = boxes[i];
       const sameRow = Math.abs(a.y - b.y) < 4;
       const p1 = sameRow ? { x: a.x + a.w, y: a.y + a.h / 2 } : { x: a.x + a.w / 2, y: a.y + a.h };
       const p2 = sameRow ? { x: b.x, y: b.y + b.h / 2 } : { x: b.x + b.w / 2, y: b.y };
       svg.append(s("line", { x1: p1.x + 3, y1: p1.y, x2: p2.x - 3, y2: p2.y, class: "chain-arrow", "data-i": i, "marker-end": "url(#arrow)" }));
+      segs.push({ a: p1, b: p2 });
     }
-    svg.append(s("polyline", { class: "chain-hot", points: "", visibility: "hidden" }), s("circle", { class: "chain-comet", r: 9, cx: 0, cy: 0, visibility: "hidden" }));
+    let acc = 0;
+    segEnd = segs.map((g) => (acc += Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y)));
+    segTotal = acc;
+    svg.append(s("path", { class: "chain-hot", d: "", visibility: "hidden" }), s("circle", { class: "chain-comet", r: 9, cx: 0, cy: 0, visibility: "hidden" }));
     // Carry route: from outside the wall, up through the layers, into the entry, along the path.
     const w = rel(wall);
     const pts: { x: number; y: number }[] = [];
@@ -132,13 +140,36 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     return pts[0];
   };
 
+  // A point d along the beam's gap segments, and the path drawn up to it.
+  const beamAt = (d: number) => {
+    let path = "", x = 0, y = 0, left = d;
+    for (let i = 0; i < segs.length; i++) {
+      const g = segs[i], len = Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y), k = len ? clamp01(left / len) : 1;
+      x = g.a.x + (g.b.x - g.a.x) * k; y = g.a.y + (g.b.y - g.a.y) * k;
+      path += `M${g.a.x.toFixed(1)} ${g.a.y.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`;
+      if (left <= len) break;
+      left -= len;
+    }
+    return { x, y, path };
+  };
+  const smooth = (x: number) => x * x * (3 - 2 * x);
   const F = world.finding, C = world.carryOut;
   let lastKey = "";
   function update(f: Frame) {
     const blocked = f.fix && !!world.gate;
     const FT = f.sigAt;
     const sp = F && f.t >= FT ? (f.calm || f.still ? 1 : clamp01((f.t - FT) / world.sig)) : -1;
-    const key = [f.bi, f.sel, blocked, Math.round(sp * 20)].join("|");
+    // The proof is one moment: the red beam runs ENTRY -> PATH (sp .22-.72), then the wall is hit and STOPS HERE slams in (sp .72).
+    // Every value below is a function of t, so a seek shows the same frame. Calm mode and 2x and up show the end state only.
+    const gk = world.gate ? world.chain.indexOf(world.gate) : -1;
+    const raw = sp < 0 ? -1 : f.calm || f.still ? 1 : (sp - 0.22) / 0.5;
+    const stopAt = blocked && gk >= 0 && segTotal ? segEnd[gk] / segTotal : 1;
+    const dist = raw < 0 ? -1 : smooth(clamp01(raw)) * stopAt * segTotal;
+    // Cards the beam has reached (card k sits at the end of segment k).
+    let litN = 0;
+    if (dist >= 0) for (let k = 0; k < world.chain.length; k++) if (dist >= segEnd[k] - 0.5) litN = k + 1;
+    const SLAM = 0.72;
+    const key = [f.bi, f.sel, blocked, litN, Math.round(sp * 40)].join("|");
     if (key !== lastKey) {
       lastKey = key;
       const place = f.beat.place;
@@ -147,44 +178,38 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
         const k = world.chain.indexOf(id);
         toggle(el, "now", id === place);
         toggle(el, "sel", id === f.sel);
-        toggle(el, "lit", sp >= 0 && k >= 0 && sp >= 0.1 + k * 0.1 && !(blocked && k > world.chain.indexOf(world.gate!)));
-        toggle(el, "cut", blocked && k > world.chain.indexOf(world.gate!));
+        toggle(el, "lit", k >= 0 && k < litN && !(blocked && k > gk));
+        toggle(el, "cut", blocked && k > gk);
         toggle(el, "gate", blocked && id === world.gate);
       }
       for (const l of world.layers) toggle(layerEls[l.id], "sel", f.sel === "layer:" + l.id);
       svg.querySelectorAll(".chain-arrow").forEach((a) => {
         const i = +(a.getAttribute("data-i") || 0);
-        const g = world.gate ? world.chain.indexOf(world.gate) : 99;
-        toggle(a, "cut", blocked && i > g);
-        toggle(a, "lit", sp >= 0.1 + i * 0.1 && !(blocked && i > g));
+        toggle(a, "cut", blocked && i > gk);
+        toggle(a, "lit", litN > i && !(blocked && i > gk));
       });
-      const hit = sp >= 0.6 && !blocked;
-      reachEls.forEach((el, i) => { toggle(el, "lit", !blocked && sp >= 0.45 + i * 0.08); toggle(el, "cut", blocked); });
+      const hit = sp >= SLAM && !blocked;
+      reachEls.forEach((el, i) => { toggle(el, "lit", !blocked && sp >= SLAM + 0.02 + i * 0.07); toggle(el, "cut", blocked); });
       toggle(wall, "hit", hit);
-      toggle(wall, "flash", hit && sp < 0.85 && !f.calm && !f.still);
+      toggle(wall, "flash", hit && sp < SLAM + 0.16 && !f.calm && !f.still);
       if (limit) toggle(limit, "on", hit);
       toggle(root, "blocked", blocked);
     }
-    // Beam and ring: functions of t, so a scrub shows the same frame.
-    const beamP = sp < 0 ? -1 : clamp01(sp / 0.45);
+    // The wash that sweeps the wall first (while the camera dives in), then the beam itself.
+    const beamP = sp < 0 || f.calm || f.still ? -1 : clamp01((sp - 0.04) / 0.3);
     beam.style.visibility = beamP >= 0 && beamP < 1 ? "inherit" : "hidden";
     if (beamP >= 0) beam.style.transform = `translateX(${(-15 + 130 * ease(beamP)).toFixed(1)}%)`;
-    // The proof runs down the chain: a red comet from the entry along the path, a hot line behind it.
     const hot = svg.querySelector(".chain-hot"), comet = svg.querySelector(".chain-comet");
-    if (hot && comet && chainPts.length > 1) {
-      const cp = sp < 0 || f.calm || f.still ? -1 : clamp01((sp - 0.05) / 0.5);
-      const stopAt = blocked && gateIdx >= 0 ? (world.chain.indexOf(world.gate!)) / (chainPts.length - 1) : 1;
-      const on = cp >= 0 && cp < 1;
+    if (hot && comet && segTotal > 0) {
+      const on = !f.calm && !f.still && raw >= 0 && raw < 1.2;
       if (on) {
-        const k = ease(cp) * stopAt;
-        const at = along(chainPts, k);
-        const upto = chainPts.slice(0, Math.floor(k * (chainPts.length - 1)) + 1);
-        hot.setAttribute("points", [...upto, at].map((u) => u.x.toFixed(1) + "," + u.y.toFixed(1)).join(" "));
+        const at = beamAt(dist);
+        hot.setAttribute("d", at.path);
         comet.setAttribute("cx", at.x.toFixed(1)); comet.setAttribute("cy", at.y.toFixed(1));
       }
       hot.setAttribute("visibility", on ? "inherit" : "hidden"); comet.setAttribute("visibility", on ? "inherit" : "hidden");
     }
-    const rp = sp < 0 || blocked ? 0 : ease(clamp01((sp - 0.25) / 0.5));
+    const rp = sp < 0 || blocked ? 0 : ease(clamp01((sp - SLAM + 0.05) / 0.28));
     ring.style.transform = `scale(${rp.toFixed(3)})`;
     toggle(ring, "settled", sp >= 1);
 

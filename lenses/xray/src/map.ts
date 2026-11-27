@@ -21,7 +21,8 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     const p = places[id];
     const name = wrap(p.name, F_NAME, inner, 2);
     const cap = wrap(p.caption || p.note || "", F_SMALL, inner, 2);
-    const detail = wrap([p.port != null ? `port ${p.port}` : "", p.ip || "", p.service || ""].filter(Boolean).join(" · "), F_MONO, inner, 2);
+    // Real detail from the story: the IP on one line, the software on the next (the port is a badge on the box edge).
+    const detail = [...(p.ip ? wrap(String(p.ip), F_MONO, inner, 1) : []), ...(p.service ? wrap(String(p.service), F_MONO, inner, 2) : [])].slice(0, 3);
     // Actor chips: a dot and a name, wrapped in rows.
     const acts = Object.keys(story.actors || {}).filter((a) => world.actorNode(a) === id);
     const chips: { id: string; x: number; y: number }[] = [];
@@ -114,7 +115,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const curve = (pts: { x: number; y: number }[]) => pts.map((p, i) => (i ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1)).join(" ");
   // Labels sit on their line, in a spot that covers no box and no other label.
   const hit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  const taken: Box[] = Object.values(nodeBox).map((b) => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 }));
+  const taken: Box[] = Object.values(nodeBox).map((b) => ({ x: b.x - 6, y: b.y - 12, w: b.w + 12, h: b.h + 18 }));
   for (const id of liveGroups) { const b = groupBox[id]; taken.push({ x: b.x, y: b.y, w: Math.min(b.w, measure(places[id].name, F_GROUP) + 40), h: 34 }); }
   const pointAt = (pts: { x: number; y: number }[], f: number) => {
     const len = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
@@ -167,6 +168,13 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     const b = nodeBox[id], c = content[id], p = places[id];
     const el = s("g", { class: "node" + (id === world.focus ? " focus" : ""), "data-id": id, "data-wow": "part", tabindex: 0, role: "button", "aria-describedby": "hint-trace" });
     el.append(s("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 10, class: "node-box" }));
+    // A port badge sits on the top edge, like a socket on a real drawing.
+    if (p.port != null) {
+      const label = ":" + p.port, bw = measure(label, F_MONO) + 14;
+      el.append(s("g", { class: "port-badge" },
+        s("rect", { x: b.x + b.w - bw - 10, y: b.y - 6, width: bw, height: 20, rx: 6 }),
+        s("text", { x: b.x + b.w - bw - 3, y: b.y + 8.5 }, label)));
+    }
     let y = b.y + PAD + 15;
     for (const line of c.name) { el.append(s("text", { x: b.x + PAD, y, class: "n-name" }, line)); y += 21; }
     if (c.cap.length) { y += 2; for (const line of c.cap) { el.append(s("text", { x: b.x + PAD, y, class: "n-cap" }, line)); y += 18; } }
