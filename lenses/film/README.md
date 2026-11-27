@@ -90,6 +90,8 @@ Drawn only from `momentAt(story, t)` and `pulsesAt(story, t)` (`blocks/story/mom
 
 The caption keeps the exact `stateAt(t).now` text: the cause before the climax beat, then the effect. The beat title is hidden from the eyebrow during the moment, so the title is not said twice. Calm and reduced motion: no flash, no zoom, no drift (a cut); colour isolation stays.
 
+Flash safety (WCAG 2.3.1) at any speed, in wall time: the colour fade takes at least 0.4 s (`ISO_WALL`), flashes are at least 0.6 s apart and found-moment flashes are skipped at 4x and 8x, and at 2x-8x the camera follows the film through a low-pass (time constant 0.08 s x speed). Paused, everything lands at once.
+
 **Chrome.** The stage fills the whole window. The top bar, the "what if" panel and the dock controls fade out while the film plays; the phase and the caption stay. They come back at once on pointer move, pause, keyboard focus or any key (a Tab lands on a shown control), and stay in Explore and at depth 2 to 4. The stage text is capped: moment title 3 words, effect 5, aftermath 8; labels are hidden while a moment plays.
 
 **Known limit.** Colour isolation greys materials by owner (the place they belong to); sprites (glows, halos, comet beads) are dimmed, not recoloured.

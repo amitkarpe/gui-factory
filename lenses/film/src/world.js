@@ -427,7 +427,8 @@ export function createWorld(model, canvas, bloomCanvas) {
       }
     }
   }
-  let pulseList = [], lastMo = null, lastIso = 0;
+  let pulseList = [], lastMo = null, lastIso = 0, isoWall = 0, isoNow = 0, isoPending = false, smoothShot = null, smoothWall = 0;
+  const ISO_WALL = 0.4; // seconds on the wall for a full colour fade
   const view_pulses = () => pulseList;
 
   function setExplore(on) {
@@ -470,7 +471,12 @@ export function createWorld(model, canvas, bloomCanvas) {
     const mo = !explore && depth === 1 && !fixOn ? momentAt(story, t) : null, rig = mo ? rigFor(mo) : null; lastMo = mo;
     const climax = !!mo && mo.type === "climax", mp = mo ? mo.phase : "", fp = view.freezeP == null ? null : view.freezeP;
     const hot = rig && rig.tone === "bad" ? pal.find : pal.fix;
-    const iso = !mo ? 0 : (climax ? 1 : 0.55) * mo.k; lastIso = iso;
+    // colour isolation: a fade never takes less than ISO_WALL seconds on the wall, at any speed (WCAG 2.3.1: no fast large-area change). Paused, a seek lands at once.
+    const isoTo = !mo ? 0 : (climax ? 1 : 0.55) * mo.k;
+    let iso = isoTo;
+    if (view.playing && !calm && isoWall > 0 && wall > isoWall) { const step = Math.min(0.25, (wall - isoWall) / 1000) / ISO_WALL; iso = isoNow + Math.max(-step, Math.min(step, isoTo - isoNow)); }
+    isoWall = wall; isoNow = iso; lastIso = iso;
+    isoPending = Math.abs(iso - isoTo) > 1e-4;
 
     // camera
     if (!explore) {
@@ -490,6 +496,9 @@ export function createWorld(model, canvas, bloomCanvas) {
       if (want) shot = depthShot.from && dk < 1 ? blendShot(depthShot.from, want, dk) : want;
       else if (depthShot.from && dk < 1) shot = blendShot(depthShot.from, shot, dk);
       animating = dk < 1;
+      // fast-forward (2x-8x): the camera follows the film through a wall-clock low-pass, so a quick sweep never reads as a flash (WCAG 2.3.1). Paused, it lands at once.
+      if (view.playing && view.speed > 1 && !calm && smoothShot && wall > smoothWall) shot = blendShot(smoothShot, shot, 1 - Math.exp(-Math.min(0.25, (wall - smoothWall) / 1000) / (0.08 * view.speed)));
+      smoothShot = shot; smoothWall = wall;
       lastShot = shot;
       applyShot(shot);
     } else controls.update();
@@ -663,7 +672,7 @@ export function createWorld(model, canvas, bloomCanvas) {
     momentVisuals(mo, rig, calm, fp, hot, iso);
     renderer.render(scene, camera);
     if (bctx) { bctx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height); bctx.drawImage(canvas, 0, 0, bloomCanvas.width, bloomCanvas.height); }
-    return animating;
+    return animating || isoPending;
   }
 
   // ---- screen anchors for DOM labels (CSS pixels of the canvas); "hidden" when a solid box stands in front

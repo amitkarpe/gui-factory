@@ -278,7 +278,11 @@ async function start() {
     // one flash per moment, at the freeze frame (the player holds story time for 0.3 s: player.freezeP 0..1). Never in calm.
     const fp = player.freezeP;
     let fl = 0;
-    if (show && !view.calm && mp === "impact") fl = mo.type === "climax" ? (fp == null ? 0 : 0.6 * Math.pow(1 - fp, 2)) : 0.35 * Math.pow(1 - mo.p, 2);
+    if (show && !view.calm && mp === "impact") fl = mo.type === "climax" ? (fp == null ? 0 : 0.6 * Math.pow(1 - fp, 2)) : (player.speed >= 4 ? 0 : 0.35 * Math.pow(1 - mo.p, 2)); // found moments skip the flash at 4x and 8x
+    // WCAG 2.3.1: flashes are at least FLASH_GAP ms apart on the wall, at any speed
+    if (fl > 0 && flashOn === 0) { if (performance.now() - flashAt >= FLASH_GAP) { flashOn = 1; flashAt = performance.now(); } else flashOn = -1; }
+    if (fl === 0) flashOn = 0;
+    if (flashOn < 0) fl = 0;
     $("flash").style.opacity = fl.toFixed(3);
     // the request counter ticks with each real request (the quiet stretches are never empty)
     const endOn = (M.key.done ? t >= M.key.done.t : st.ended) && !view.fixOn;
@@ -320,7 +324,8 @@ async function start() {
     dirty = true;
   }
   addEventListener("resize", layoutStage);
-  let lastT = -1, moving = false;
+  let lastT = -1, moving = false, flashOn = 0, flashAt = -1e9;
+  const FLASH_GAP = 600;
   // chrome: while the film plays it fades to a thin bar (the caption stays); it returns on hover, pause, keyboard focus or a key, and stays in Explore and at the deeper levels
   let lastAct = -1e9;
   for (const ev of ["pointermove", "pointerdown", "keydown", "wheel"]) addEventListener(ev, () => { lastAct = performance.now(); $("app").classList.remove("thin"); }, { passive: true, capture: true }); // at once, so a Tab lands on a shown control
@@ -330,7 +335,7 @@ async function start() {
     $("app").classList.toggle("thin", player.playing && !world.explore && view.depth === 1 && performance.now() - lastAct > 2500 && !focusVisible());
     if (player.freezeP != null) dirty = true;
     if (t !== lastT || dirty || moving || world.explore) {
-      view.freezeP = player.freezeP; moving = world.update(t, view, now);
+      view.freezeP = player.freezeP; view.playing = player.playing; view.speed = player.speed; moving = world.update(t, view, now);
       drawDom(t); drawDrawer(t); placeLabels(t);
       lastT = t; dirty = false;
     }
