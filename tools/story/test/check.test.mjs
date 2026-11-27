@@ -155,7 +155,11 @@ test("scan catches a 12-digit account id and a key split by a zero-width space",
 const VALIDATOR = {
   "aws secret-key line": ["aws_secret_" + "access_key=" + "wJalrXUtnFEMI/K7MDENG/" + "bPxRfiCYEXAMPLEKEY", "secret value"],
   "s3 arn": ["arn:aws:s3:::" + "demo-bucket", "aws arn"],
+  "SecretAccessKey in JSON": ['"SecretAccessKey": "' + "wJalrXUtnFEMI/K7MDENG/" + "bPxRfiCYEXAMPLEKEY" + '"', "secret value"],
+  "awsSecretAccessKey in YAML": ["awsSecretAccessKey: " + "wJalrXUtnFEMI/K7MDENG/" + "bPxRfiCYEXAMPLEKEY", "secret value"],
   "bearer line": ["Authorization: Bearer " + "abcdefgh" + "0123456789XYZ", "bearer token"],
+  "bearer with a colon": ["bearer:" + "abcdefgh" + "0123456789XYZ", "bearer token"],
+  "bearer in a URL": ["?auth=Bearer%20" + "abcdefgh" + "0123456789XYZ", "bearer token"],
   "account id with dashes": ["Account " + "1234-5678" + "-9012 owns it", "account id with dashes or spaces"],
   "account id with spaces": ["Account " + "1234 5678" + " 9012 owns it", "account id with dashes or spaces"],
   "public ipv4 in text": ["It then called " + "54.239." + "28.85.", "public ipv4 address"],
@@ -167,6 +171,16 @@ test("scan catches the validator's samples", () => {
 test("scan leaves private and documentation addresses and version numbers alone", () => {
   for (const s of ["The node 172.20.0.5 and 10.20.1.15", "See 192.0.2.10 and 203.0.113.9", "Drupal 8.5.0 and Apache 2.4.25", "On 2026-11-27 at 10:00"]) {
     assert.deepEqual(scanText(s), [], s);
+  }
+});
+
+test("scan keeps a plain sentence about a secret clean", () => {
+  assert.deepEqual(scanText("The secret is kept in a vault"), []);
+});
+
+test("scan catches the zero-width and invisible characters", () => {
+  for (const ch of ["­", "᠎", "​", "⁠", "⁡", "⁤", "ㅤ", "﻿", "‮", "⁦"]) {
+    assert.ok(scanText("AKIA" + ch + "IOSFODNN7").includes("zero-width or bidi character"), "U+" + ch.charCodeAt(0).toString(16));
   }
 });
 

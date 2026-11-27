@@ -98,7 +98,7 @@ One rule set, so all lenses agree (lane 0 puts it in `blocks/story` as `stateAt(
 | `tools/story/convert-demo1.mjs` | demo-1 schema 1 → 1.0 (and back, for the round trip) |
 | `tools/story/shuffle.mjs` | makes `stories/test/demo-1-shuffled.story.js` |
 
-Rule codes: `WRAPPER JSON DUP_KEY VERSION PATH READ` (loader), `UNKNOWN_FIELD MISSING_FIELD MULTILINE UNSAFE_CHAR HREF ID ENUM LENGTH TYPE FORMAT RANGE COUNT` (schema), `REF LOOP DUP_ID RESERVED_ID TIME_ORDER TIME_RANGE CLOCK IP_RANGE LINK_END PLACE_KIND DEPTH FILE_NAME` (rules), `SCAN` (patterns). The scan is a second net: it **cannot** prove a text is safe, so a person reads every line.
+Rule codes: `WRAPPER JSON DUP_KEY VERSION PATH READ` (loader), `UNKNOWN_FIELD MISSING_FIELD MULTILINE UNSAFE_CHAR HREF ID ENUM LENGTH TYPE FORMAT RANGE COUNT` (schema), `REF LOOP DUP_ID RESERVED_ID TIME_ORDER TIME_RANGE CLOCK IP_RANGE LINK_END PLACE_KIND DEPTH FILE_NAME` (rules), `SCAN` (patterns). The scan is a second net of per-string patterns with known limits (a secret can be reworded past any regex): it **cannot** prove a text is safe, so **a person reads every text line** of each story; that read is the other net.
 
 ## Stories
 

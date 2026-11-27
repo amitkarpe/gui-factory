@@ -23,8 +23,8 @@
   },
   {
    "name": "secret value",
-   "re": "(?<![a-z0-9])(password|passwd|pwd|secret(?:[_ -]?access)?(?:[_ -]?key)?|token|api[ _-]?key)\\b\\s*(is\\s+|=\\s*|:\\s*)?(?=\\S*[A-Za-z])(?=\\S*(\\d|[!@#$%^&*+=]\\S*\\w))\\S{6,}",
-   "from": "R2; opening widened by the M5 validator (catches aws_secret_access_key=)"
+   "re": "((?<![a-z0-9])(password|passwd|pwd|token|api[ _-]?key)|secret(?:[_ -]?access)?(?:[_ -]?key)?)\\b[\"']?\\s*(is\\s+|=\\s*|:\\s*)?[\"']?(?=\\S*[A-Za-z])(?=\\S*(\\d|[!@#$%^&*+=]\\S*\\w))\\S{6,}",
+   "from": "R2; replaced by the M5 validator's tested pattern (round 2)"
   },
   {
    "name": "network device path",
@@ -168,8 +168,8 @@
   },
   {
    "name": "bearer token",
-   "re": "\\bbearer\\s+[A-Za-z0-9._~+/=-]{16,}",
-   "from": "M5 validator"
+   "re": "\\bbearer(?:[\\s:=]+|%20)[A-Za-z0-9._~+/=-]{16,}",
+   "from": "M5 validator; separators widened in round 2"
   },
   {
    "name": "account id with dashes or spaces",
