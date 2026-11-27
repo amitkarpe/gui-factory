@@ -79,6 +79,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
   // Geometry (after layout): chain arrows and the carry route.
   let route: { x: number; y: number }[] = [];
   let gateIdx = -1;
+  let chainPts: { x: number; y: number }[] = [];
   let ringC = { x: 0, y: 0, r: 0 };
   // Layout boxes relative to the scene, without its zoom transform (offsets, not client rects).
   const rel = (el: HTMLElement) => {
@@ -94,6 +95,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     svg.setAttribute("width", String(R.width)); svg.setAttribute("height", String(R.height));
     svg.append(s("defs", {}, s("marker", { id: "arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, s("path", { d: "M0 0 L10 5 L0 10 z", class: "arrow-head" }))));
     const boxes = world.chain.map((id) => rel(partEls[id]));
+    chainPts = boxes.map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 }));
     for (let i = 1; i < boxes.length; i++) {
       const a = boxes[i - 1], b = boxes[i];
       const sameRow = Math.abs(a.y - b.y) < 4;
@@ -101,6 +103,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
       const p2 = sameRow ? { x: b.x, y: b.y + b.h / 2 } : { x: b.x + b.w / 2, y: b.y };
       svg.append(s("line", { x1: p1.x + 3, y1: p1.y, x2: p2.x - 3, y2: p2.y, class: "chain-arrow", "data-i": i, "marker-end": "url(#arrow)" }));
     }
+    svg.append(s("polyline", { class: "chain-hot", points: "", visibility: "hidden" }), s("circle", { class: "chain-comet", r: 9, cx: 0, cy: 0, visibility: "hidden" }));
     // Carry route: from outside the wall, up through the layers, into the entry, along the path.
     const w = rel(wall);
     const pts: { x: number; y: number }[] = [];
@@ -166,6 +169,21 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     const beamP = sp < 0 ? -1 : clamp01(sp / 0.45);
     beam.style.visibility = beamP >= 0 && beamP < 1 ? "inherit" : "hidden";
     if (beamP >= 0) beam.style.transform = `translateX(${(-15 + 130 * ease(beamP)).toFixed(1)}%)`;
+    // The proof runs down the chain: a red comet from the entry along the path, a hot line behind it.
+    const hot = svg.querySelector(".chain-hot"), comet = svg.querySelector(".chain-comet");
+    if (hot && comet && chainPts.length > 1) {
+      const cp = sp < 0 || f.calm || f.still ? -1 : clamp01((sp - 0.05) / 0.5);
+      const stopAt = blocked && gateIdx >= 0 ? (world.chain.indexOf(world.gate!)) / (chainPts.length - 1) : 1;
+      const on = cp >= 0 && cp < 1;
+      if (on) {
+        const k = ease(cp) * stopAt;
+        const at = along(chainPts, k);
+        const upto = chainPts.slice(0, Math.floor(k * (chainPts.length - 1)) + 1);
+        hot.setAttribute("points", [...upto, at].map((u) => u.x.toFixed(1) + "," + u.y.toFixed(1)).join(" "));
+        comet.setAttribute("cx", at.x.toFixed(1)); comet.setAttribute("cy", at.y.toFixed(1));
+      }
+      hot.setAttribute("visibility", on ? "inherit" : "hidden"); comet.setAttribute("visibility", on ? "inherit" : "hidden");
+    }
     const rp = sp < 0 || blocked ? 0 : ease(clamp01((sp - 0.25) / 0.5));
     ring.style.transform = `scale(${rp.toFixed(3)})`;
     toggle(ring, "settled", sp >= 1);

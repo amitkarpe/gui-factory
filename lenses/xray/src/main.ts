@@ -57,9 +57,14 @@ function start(story: any) {
   const sWhy = h("div", { class: "scene s-why" });
   const banner = h("div", { class: "finding-banner", "data-wow": "finding", role: "status" });
   const depthTag = h("p", { class: "depth-tag", "data-wow": "level" });
+  // Step counter and a bar that fills toward the next step: the wait between two steps is never a still picture.
+  const nextFill = h("i", { class: "nx-fill" });
+  const nextTxt = h("span", { class: "nx-txt" });
+  const nextChip = h("p", { class: "next-chip", "aria-hidden": "true" }, nextTxt, h("span", { class: "nx-bar" }, nextFill));
+  const slam = h("div", { class: "slam", "aria-hidden": "true" });
   const endWrap = h("div", { class: "end-wrap" });
   const scan = h("div", { class: "scan", "aria-hidden": "true" });
-  const stage = h("main", { class: "stage", "data-wow": "stage" }, scan, h("div", { class: "stage-head" }, depthTag, banner), sMap, sInside, sWhy, endWrap);
+  const stage = h("main", { class: "stage", "data-wow": "stage" }, scan, slam, h("div", { class: "stage-head" }, depthTag, nextChip, banner), sMap, sInside, sWhy, endWrap);
 
   // Side panel
   const depthBtns = DEPTHS.map((d, i) => {
@@ -79,6 +84,7 @@ function start(story: any) {
     h("ul", {},
       h("li", {}, h("i", { class: "k k-line" }), "Line: a connection"),
       h("li", {}, h("i", { class: "k k-now" }), "Amber outline: the step now"),
+      h("li", {}, h("i", { class: "k k-asleep" }), "Dashed box: not used yet"),
       h("li", {}, h("i", { class: "k k-reach" }), "Red dashes: where it could reach"),
       fixSwitch ? h("li", {}, h("i", { class: "k k-fix" }), "Green: stopped by the fix") : null));
   const side = h("aside", { class: "side" },
@@ -167,10 +173,22 @@ function start(story: any) {
     inside.update(f);
     why.update(ui.fix);
 
-    // Signature glow on the stage edge: a function of t, 2 s at the finding, then calm.
+    // Signature glow on the stage edge: a function of t, 1 s at the finding, then calm.
     const sg = world.finding && !ui.calm && !still ? clamp01((t - world.finding.t) / world.sig) : 0;
     stage.style.setProperty("--sig", (t >= (world.finding?.t ?? Infinity) && sg < 1 ? Math.sin(Math.PI * sg) : 0).toFixed(3));
     toggle(document.documentElement, "playing", clock.playing);
+    // The proof lands as one red flash (a single pulse, under 0.5 s), at the finding only. Not at 2x and up, not in calm mode.
+    const slamV = world.finding && !ui.calm && !still && t >= world.finding.t ? Math.pow(1 - clamp01((t - world.finding.t) / (world.sig * 0.25)), 2) : 0;
+    stage.style.setProperty("--slam", slamV.toFixed(3));
+
+    // Step counter and the bar toward the next step.
+    const nb = next;
+    const findingOn = !!world.finding && t >= world.finding.t && t < (story.stages.find((x: any) => x.t > world.finding.t)?.t ?? world.finding.t + 12);
+    toggle(nextChip, "on", !!nb && !findingOn && depth <= 3);
+    if (nb) {
+      setText(nextTxt, `Step ${bi + 1} of ${story.beats.length} · next: ${nb.title}`);
+      nextFill.style.transform = `scaleX(${clamp01((t - beat.t) / Math.max(0.01, nb.t - beat.t)).toFixed(3)})`;
+    }
 
     // Finding banner: from the finding until the next stage starts.
     const F = world.finding;

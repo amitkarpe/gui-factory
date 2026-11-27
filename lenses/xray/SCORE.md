@@ -2,7 +2,7 @@
 
 | # | Line | Score | Reason |
 |---|---|---|---|
-| 1 | Alive in 5 seconds | 4 | The blueprint draws itself and the first packet moves at once; the first beat's hold makes step 2 come at about 6 s. |
+| 1 | Alive in 5 seconds | 4.5 | Draw-in, first packet, three places wake (0 s, 1 s, 3.8 s), a next-step bar fills and the next link draws itself; step 2 now comes at about 3.8 s (self-score; the story has only 2 steps by 5 s). |
 | 2 | "Now" sentence + phase | 5 | Always visible, 26 px, from `stateAt(t)`; the gate checks it after a seek and it matches natural play. |
 | 3 | X-ray depth | 5 | 4 depths by click or keys 1-4: story, connections, parts and what is touched, why it matters and the fix. |
 | 4 | Motion means something | 5 | Packet = a beat's message, beam and wave = the finding, carried item = `carry`; no decorative grid, logo or drift. |
@@ -14,5 +14,5 @@
 | 10 | Reuse (Lego) | 4 | Story-driven layout with no hand-placed positions; shared blocks loaded at run time; the views are not yet blocks. |
 | 11 | Learner choice | 5 | Depth, speed 1x-8x, step mode, theme, calm, fix on or off, trace any place. |
 
-Total: 48 / 55. Gate: the contract gate passes on demo-1, the shuffled story, the Ops story and the three fixtures;
+Total: 48.5 / 55. Gate: the contract gate passes on demo-1, the shuffled story, the Ops story and the three fixtures;
 the stricter gate on `lane0/gate-pr` (PR 19, not yet on main) passes on the three stories, headless. Headed: not run (headless-only rule).

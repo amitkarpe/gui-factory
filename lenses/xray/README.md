@@ -40,9 +40,23 @@ target, and the reach wave stops at the wall.
 - **Atmosphere.** Blueprint grid, soft depth and glow in the light theme; dark is richer (cyan glow, deep navy).
 - **The finding (2 s at 1x, then calm).** On the map first: the X-ray beam sweeps the target, a red wave grows to the
   wall and stops there with "Stops here", the stage edge glows red and the banner pops. Then the camera dives to the
-  parts, which light in order. All of it is drawn from `t` (the span is 2 s at 1x: the clock slows inside a held beat, and
+  parts, which light in order and run the red comet (1 s on the map, then 1 s inside: 2 s in all). All of it is drawn from `t` (the span is 2 s at 1x: the clock slows inside a held beat, and
   the lens scales the span by the same rate). A seek shows the same frame as natural play. In calm mode
   (`prefers-reduced-motion`, or the Calm button) the end state shows at once, with the same meaning, and nothing moves.
+
+## Wow round 3: the story moves in the first 5 seconds
+
+- **Places wake up.** A place that no step has touched yet is a dashed box ("Dashed box: not used yet"). It wakes (pop and
+  a ring that spreads) at its first step. On demo-1 at 1x: Wizard GUI at 0 s, Lab runner when the first packet lands
+  (about 1 s), the practice copy at the second step (about 3.8 s, with the new hold). Text stays full contrast.
+- **The wait is never a still picture.** A pill reads "Step 2 of 18 · next: ..." with a bar that fills to the next step,
+  and the next link draws itself toward the next step, ending exactly when the next packet starts.
+- **The proof is a moment, not a state.** One red flash (a single pulse under 0.5 s) at the finding, "Stops here" slams
+  in (big, then settles), and inside the parts a red comet runs ENTRY to PATH down the chain with a hot line behind it.
+  The whole signature is still 2 s or less at 1x and drawn from `t`. From 2x up and in calm mode there is no flash, no
+  slam and no comet (end state only).
+- **Ports and addresses on the first view.** Each box shows `port` / IP / service in mono text at every depth, not only
+  at depth 2.
 
 ## Stack and why
 
@@ -80,6 +94,9 @@ places, actors, links, `focus`, `impact`, `lesson`, `outcome` and beat flags (`f
   below. The smallest map text is about 12 px on screen.
 - Frame rate: an earlier headed run (GPU on, this Mac only) gave a median of 60 fps over the 8x run; it was not re-run for this head (headless-only rule). Depth 3 alone dropped to
   about 41 fps in headless Chrome while the signature played. Other machines: not checked.
+- **Beats by 5 s at 1x (demo-1):** 2 story steps (the second at about 3.8 s with lane 0's hold of `max(1 s, chars/25)`; the
+  first sentence has 92 characters, so it is held 3.7 s). A third step cannot come before about 7.6 s without breaking the
+  gate's R5 hold, so the first 5 s also show 3 places waking and the "next step" bar instead.
 - Two small motions are not drawn from `t` alone: the Now line slides up 4 px for 200 ms on a new step, and a new
   depth grows in for 380 ms. Both are off in calm mode, and neither fades text.
 - Visual review was done by the builder only (3 rounds, shots in `rounds/`). There is no cold-newcomer test yet.
