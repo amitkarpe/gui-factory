@@ -31,21 +31,32 @@ your process  ->  one story file (data, no code)  ->  any lens plays it
 You write **one story file**. You write no lens code.
 
 1. **Clone** this repo (read only for you): `git clone https://github.com/amitkarpe/gui-factory`.
-2. **Write** `stories/<your-name>.story.js`: start from [`stories/ops-change.story.js`](stories/ops-change.story.js)
-   (short, no security finding) or [`stories/demo-1.story.js`](stories/demo-1.story.js) (full). Fields: [docs/STORY-FORMAT.md](docs/STORY-FORMAT.md).
+2. **Write** `stories/<your-name>.story.js`. Copy [`stories/nextflow-run.story.js`](stories/nextflow-run.story.js)
+   (a pipeline run: 4 actors, 3 steps, one retry, no security finding) and change it. The full example is
+   [`stories/demo-1.story.js`](stories/demo-1.story.js). Fields and allowed values: [docs/STORY-FORMAT.md](docs/STORY-FORMAT.md).
+   - The big **Now** line is `beat.plain`; `beat.title` is the short step name.
+   - `from` and `to` different = a message between two actors; `beat.place` lights that node or part; a part shows only
+     with `kind: "part"` and `in` = its node.
+   - No `finding` and no `done` beat is fine: the lens hides that panel.
 3. **Check** it: `cd tools && npm ci && node story-check.mjs ../stories/<your-name>.story.js` (exit 0 = valid; it also
-   scans for secrets; a human still reads every text line).
+   scans for secrets; a human still reads every text line). An `ENUM` error: see "Allowed values" in STORY-FORMAT.
+   Needs Node (tested with 26) and, for step 4's check, Google Chrome installed.
 4. **Play** it: from the repo root run any local static server, for example `python3 -m http.server 8000 --bind 127.0.0.1`,
    and open `http://127.0.0.1:8000/lenses/arena/dist/index.html?story=/stories/<your-name>.story.js`
    (swap `arena` for `xray` or `film`). The story must be served under `/stories/` on the same origin.
+   **Check it with no window** (headless, about 30 s): from `tools/`, run
+   `node gate.mjs --lens lenses/arena/dist --stories /stories/<your-name>.story.js` (exit 0 = PASS: 0 console errors,
+   nothing sent out, accessibility clean).
 5. **Ship** it in your repo: copy `lenses/<lens>/dist/` and your story into a static site, keeping the `/stories/` path.
-   Keep the lens's `THIRD-PARTY-NOTICES`. Do not change files in `dist/`.
+   Keep the lens's `THIRD-PARTY-NOTICES`. Do not change files in `dist/`. Keep your story in **your** repo.
 
-**Rules for a story:** no secrets, real hosts or customer data (private or documentation IPs only); one line per text;
-times are play-clock seconds. The checker enforces most of this; a human read is the other net.
+**Rules for a story:** no secrets, real hosts or customer data. IPs only from private ranges (10.x, 172.16-31.x,
+192.168.x) or documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24). One line per text. Times are
+play-clock seconds. The checker enforces most of this; a human read is the other net.
 
-**Stuck, or something is missing?** Open an Issue here titled `adopter: <your repo>: <question>`. Say what you tried and
-what you expected. That is how this factory learns. Do not send PRs to `lenses/` or `blocks/`; the owning lane does that.
+**Stuck, or something is missing?** Open an Issue here with the label `adopter`, titled
+`adopter: <your repo>: <question>`. Say what you tried, what you expected and what you saw. The GUI factory manager
+answers on the Issue. Do not push or send PRs here; that is how this factory learns and stays safe.
 
 ## Patterns we follow
 

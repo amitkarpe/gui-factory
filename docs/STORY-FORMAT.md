@@ -37,6 +37,21 @@ PROOF   beat.finding / result / evidence   outcome (result, points, next)
 
 **Not in 1.0** (Quest and Storybook fields wait for 1.1, when those lenses move in): `reward badge check say glossary note intro subtitle stages.places stages.icon places.why partsNote outcome.text lesson.next`, `beat.technique` (Storylines). Also not: dependency graph, branches, metrics, free attributes, several runs in one file.
 
+**Allowed values** (an `ENUM` error from the checker means a value is not in this list; the source is `schema/story-1.0.schema.json`):
+
+| Field | Values |
+|---|---|
+| `actor.kind` | person, agent, system |
+| `place.kind` | area, network, outside, node, part |
+| `place.hit` | entry, path |
+| `beat.type` | start, connect, scope, plan, handoff, think, look, probe, prepare, try, proof, record, stop, review, judge, done, cleanup |
+| `beat.result` | ok, fail, wait, skip |
+| `severity` | info, low, medium, high, critical |
+| `outcome.result` | ok, fail, partial |
+| `points[].count` | requests, findTime |
+
+A process with no `finding` and no `done` beat is valid; lenses hide those panels.
+
 ## The 4 X-ray depths
 
 | Depth | Shows | Fields |
