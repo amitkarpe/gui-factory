@@ -48,7 +48,7 @@ function start(story: any) {
   const phaseNow = h("span", { class: "phase-now", "data-wow": "phase" });
   const nowLine = h("p", { class: "now-line", "data-wow": "now" });
   let lastNowId: string | null | undefined;
-  const nowBand = h("section", { class: "now-band", "aria-live": "polite", "aria-label": "What happens now" }, phases, h("div", { class: "now-row" }, h("span", { class: "now-k" }, "Now"), phaseNow, nowLine));
+  const nowBand = h("section", { class: "now-band", "aria-live": "polite", "aria-label": "What happens now" }, phases, h("div", { class: "now-row" }, h("div", { class: "now-meta" }, h("span", { class: "now-k" }, "Now"), phaseNow), nowLine));
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg") as SVGSVGElement;
   svg.setAttribute("class", "map"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", "Blueprint map of the places and links");
@@ -88,7 +88,9 @@ function start(story: any) {
   // Player bar: the shared controls (play, previous, next, scrubber with beat marks, speeds, step, keys).
   const bar = h("footer", { class: "bar" });
   sMap.append(legend);
-  app.replaceChildren(top, nowBand, h("div", { class: "main" }, stage, side), bar);
+  // Boxes and parts are named by their own visible words; this shared hint says what a click does.
+  const hint = h("p", { id: "hint-trace", hidden: true }, "Show what touched it.");
+  app.replaceChildren(top, nowBand, h("div", { class: "main" }, stage, side), bar, hint);
   mountControls(bar, clock);
   const markEls = [...bar.querySelectorAll<HTMLElement>(".pl-mark")];
 

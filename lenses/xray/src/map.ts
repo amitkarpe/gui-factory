@@ -82,8 +82,8 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const liveGroups = groups.filter((id) => groupBox[id]).sort((a, b) => depthOf(b) - depthOf(a));
 
   // ---- draw ----
-  // Labels sit above the moving packet, so no line or trail ever runs through their words.
-  const L = { groups: s("g"), ring: s("g"), edges: s("g"), nodes: s("g"), titles: s("g"), beam: s("g"), pulse: s("g"), labels: s("g"), tags: s("g") };
+  // Group titles and labels sit above the moving packet, so no line or trail ever runs through their words.
+  const L = { groups: s("g"), ring: s("g"), edges: s("g"), nodes: s("g"), beam: s("g"), pulse: s("g"), titles: s("g"), labels: s("g"), tags: s("g") };
   const defs = s("defs");
   svg.append(defs, ...Object.values(L));
 
@@ -149,9 +149,11 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       if (!best) { const c = pointAt(pts, 0.5); best = { x: c.x - w / 2, y: c.y - h / 2, w, h }; }
       taken.push(best);
       const lead = anchor ? s("line", { x1: anchor.x, y1: anchor.y, x2: Math.max(best.x, Math.min(best.x + w, anchor.x)), y2: anchor.y < best.y ? best.y : best.y + h, class: "leader" }) : null;
-      lab = s("g", { class: "elabel", "data-wow": "label" }, lead,
-        s("rect", { x: best.x, y: best.y, width: w, height: h, rx: 12 }),
-        s("text", { x: best.x + w / 2, y: best.y + 16.5, "text-anchor": "middle" }, text));
+      // The label box is the plate and its words; the thin leader line is not part of it.
+      lab = s("g", { class: "elabel" }, lead,
+        s("g", { "data-wow": "label" },
+          s("rect", { x: best.x, y: best.y, width: w, height: h, rx: 12 }),
+          s("text", { x: best.x + w / 2, y: best.y + 16.5, "text-anchor": "middle" }, text)));
       L.labels.append(lab);
     }
     edgeEls.push({ el: path, a: l.a, b: l.b, d, pts, label: lab });
@@ -161,7 +163,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const chipEls: Record<string, SVGElement> = {};
   for (const id of world.nodes) {
     const b = nodeBox[id], c = content[id], p = places[id];
-    const el = s("g", { class: "node" + (id === world.focus ? " focus" : ""), "data-id": id, "data-wow": "part", tabindex: 0, role: "button", "aria-label": `${p.name}. Show what touched it.` });
+    const el = s("g", { class: "node" + (id === world.focus ? " focus" : ""), "data-id": id, "data-wow": "part", tabindex: 0, role: "button", "aria-describedby": "hint-trace" });
     el.append(s("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 10, class: "node-box" }));
     let y = b.y + PAD + 15;
     for (const line of c.name) { el.append(s("text", { x: b.x + PAD, y, class: "n-name" }, line)); y += 21; }
@@ -297,7 +299,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       const r = route(fromN, toN);
       const at = along(r, ease(p));
       dot.setAttribute("cx", at.x.toFixed(1)); dot.setAttribute("cy", at.y.toFixed(1));
-      dot.setAttribute("visibility", "visible");
+      dot.setAttribute("visibility", "inherit");
       const pts = [...r.pts.slice(0, at.i + 1), at];
       trail.setAttribute("d", pts.map((q, i) => (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1)).join(" "));
       selfRing.setAttribute("visibility", "hidden");
@@ -307,7 +309,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       selfRing.setAttribute("x", String(n.x - grow)); selfRing.setAttribute("y", String(n.y - grow));
       selfRing.setAttribute("width", String(n.w + grow * 2)); selfRing.setAttribute("height", String(n.h + grow * 2));
       selfRing.setAttribute("opacity", String(0.35 + 0.65 * ease(p)));
-      selfRing.setAttribute("visibility", "visible");
+      selfRing.setAttribute("visibility", "inherit");
       dot.setAttribute("visibility", "hidden"); trail.setAttribute("d", "");
     } else { dot.setAttribute("visibility", "hidden"); trail.setAttribute("d", ""); selfRing.setAttribute("visibility", "hidden"); }
 
@@ -316,7 +318,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       const F = world.finding;
       const sp = F && f.t >= F.t ? (f.calm ? 1 : clamp01((f.t - F.t) / 2)) : -1;
       const beamP = sp < 0 ? -1 : clamp01(sp / 0.45);
-      beam.setAttribute("visibility", beamP >= 0 && beamP < 1 ? "visible" : "hidden");
+      beam.setAttribute("visibility", beamP >= 0 && beamP < 1 ? "inherit" : "hidden");
       if (beamP >= 0) beam.setAttribute("x", (fb.x - 60 + (fb.w + 60) * ease(beamP)).toFixed(1));
       toggle(nodeEls[world.focus!], "revealed", sp >= 0.3);
       const blocked = f.fix && !!world.gate;
@@ -330,9 +332,9 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
           toggle(groupEls[world.focusGroup], "hit", hit);
           toggle(groupEls[world.focusGroup], "flash", hit && sp < 0.85 && !f.calm);
         }
-        stopTag?.setAttribute("visibility", hit ? "visible" : "hidden");
+        stopTag?.setAttribute("visibility", hit ? "inherit" : "hidden");
       }
-      fixTag?.setAttribute("visibility", blocked && sp >= 0.4 ? "visible" : "hidden");
+      fixTag?.setAttribute("visibility", blocked && sp >= 0.4 ? "inherit" : "hidden");
     }
   }
 

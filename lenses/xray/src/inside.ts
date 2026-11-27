@@ -29,7 +29,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
   const layerEls: Record<string, HTMLElement> = {};
   const layersCol = world.layers.length ? h("div", { class: "layers" }, h("h3", { class: "col-title" }, "Layers")) : null;
   for (const l of world.layers) {
-    const el = h("button", { class: "layer", type: "button", "data-wow": "part", "aria-label": `${l.name}. ${l.note || ""}` },
+    const el = h("button", { class: "layer", type: "button", "data-wow": "part" },
       h("span", { class: "l-name" }, l.name), l.note ? h("span", { class: "l-note" }, l.note) : null);
     el.addEventListener("click", () => onSelect("layer:" + l.id));
     layerEls[l.id] = el;
@@ -42,7 +42,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     const p = places[id];
     const k = world.chain.indexOf(id);
     const tag = p.hit === "entry" ? "Entry" : k >= 0 ? "Path" : "";
-    const el = h("button", { class: "part" + (k >= 0 ? " on-chain" : ""), type: "button", "data-id": id, "data-wow": "part", "aria-label": `${p.name}${tag ? ", " + tag.toLowerCase() : ""}. Show what touched it.` },
+    const el = h("button", { class: "part" + (k >= 0 ? " on-chain" : ""), type: "button", "data-id": id, "data-wow": "part", "aria-describedby": "hint-trace" },
       tag ? h("span", { class: "p-tag" }, tag) : null,
       h("span", { class: "p-name" }, p.name),
       p.note ? h("span", { class: "p-note" }, p.note) : null,
@@ -163,7 +163,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     }
     // Beam and ring: functions of t, so a scrub shows the same frame.
     const beamP = sp < 0 ? -1 : clamp01(sp / 0.45);
-    beam.style.visibility = beamP >= 0 && beamP < 1 ? "visible" : "hidden";
+    beam.style.visibility = beamP >= 0 && beamP < 1 ? "inherit" : "hidden";
     if (beamP >= 0) beam.style.transform = `translateX(${(-15 + 130 * ease(beamP)).toFixed(1)}%)`;
     const rp = sp < 0 || blocked ? 0 : ease(clamp01((sp - 0.25) / 0.5));
     ring.style.transform = `scale(${rp.toFixed(3)})`;
@@ -187,7 +187,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
       if (F && f.t >= F.t && f.t < after) status = blocked ? `${C.carry}: stopped here` : `${F.carry || C.carry} came back`;
       if (pos >= 0 && !resting && !(F && f.t >= F.t)) {
         const at = along(route.slice(0, Math.max(2, Math.ceil(stop * (route.length - 1)) + 1)), stop ? pos / stop : 0);
-        marker.style.visibility = "visible";
+        marker.style.visibility = "inherit";
         marker.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
         setText(marker.firstChild as Element, C.carry);
       } else marker.style.visibility = "hidden";

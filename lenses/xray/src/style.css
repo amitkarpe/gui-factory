@@ -88,33 +88,33 @@ button { font: inherit; color: inherit; }
 .phases li.cur { background: var(--line); color: #fff; }
 :root[data-theme="dark"] .phases li.cur { color: #071224; }
 .phases li.cur .ph-n { background: #fff; color: var(--line); }
-.now-row { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-.now-k { font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--now); flex: none; }
-.phase-now { font-size: 15px; font-weight: 800; color: var(--line); flex: none; }
-.phase-now::after { content: "·"; margin-left: 12px; color: var(--muted); }
+/* The sentence always starts at the same spot: "Now" and the phase sit in a fixed column on its left. */
+.now-row { display: grid; grid-template-columns: 168px minmax(0, 1fr); align-items: center; gap: 12px; min-width: 0; }
+.now-meta { display: flex; flex-direction: column; border-right: 2px solid var(--line-soft); padding-right: 12px; min-width: 0; }
+.now-k { font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--now); }
+.phase-now { font-size: 15px; font-weight: 800; color: var(--line); line-height: 1.2; overflow-wrap: anywhere; }
 .now-line { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 600; min-height: 33px; }
 .now-line.fresh { animation: now-in .2s ease-out; }
-@keyframes now-in { from { opacity: .25; transform: translateY(4px); } }
+@keyframes now-in { from { transform: translateY(4px); } }
 
 /* Main area */
 .main { display: grid; grid-template-columns: 1fr 340px; gap: 16px; min-height: 0; }
 .stage { position: relative; background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; min-height: 0; }
 .stage-head { position: absolute; inset: 0 0 auto 0; height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; z-index: 5; pointer-events: none; }
 .depth-tag { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.finding-banner { opacity: 0; transform: translateY(-6px); transition: opacity .25s, transform .25s; background: var(--reach); color: #fff; font-weight: 800; font-size: 15px; letter-spacing: .04em; padding: 8px 18px; border-radius: 999px; max-width: 70%; text-align: center; }
+.finding-banner { visibility: hidden; transform: translateY(-6px); transition: transform .25s; background: var(--reach); color: #fff; font-weight: 800; font-size: 15px; letter-spacing: .04em; padding: 8px 18px; border-radius: 999px; max-width: 70%; text-align: center; }
 :root[data-theme="dark"] .finding-banner { color: #1a0507; }
-.finding-banner.on { opacity: 1; transform: none; }
+.finding-banner.on { visibility: visible; transform: none; }
 .finding-banner.blocked { background: var(--fix); }
 
-.scene { position: absolute; inset: 48px 0 0 0; transition: transform .38s cubic-bezier(.2, .7, .2, 1), opacity .3s; will-change: transform, opacity; }
-.s-map { transform-origin: var(--ox, 50%) var(--oy, 50%); }
-.s-inside, .s-why { transform-origin: var(--ox, 50%) var(--oy, 50%); }
-.stage.at-3 .s-map, .stage.at-4 .s-map { transform: scale(2.6); opacity: 0; pointer-events: none; }
-.stage .s-inside { transform: scale(.3); opacity: 0; pointer-events: none; }
-.stage.at-3 .s-inside { transform: none; opacity: 1; pointer-events: auto; }
-.stage.at-4 .s-inside { transform: scale(1.4); opacity: 0; }
-.stage .s-why { transform: translateY(24px); opacity: 0; pointer-events: none; }
-.stage.at-4 .s-why { transform: none; opacity: 1; pointer-events: auto; }
+/* A scene that is not shown is hidden at once (nothing half-faded to read or to click).
+   The scene that comes in grows out of the target: the camera dives in. Only transform moves, so text keeps full contrast. */
+.scene { position: absolute; inset: 48px 0 0 0; visibility: hidden; pointer-events: none; transform-origin: var(--ox, 50%) var(--oy, 50%); }
+.stage .s-map { transform: scale(.85); }
+.stage .s-inside { transform: scale(.35); }
+.stage .s-why { transform: scale(.94); }
+.stage.at-1 .s-map, .stage.at-2 .s-map, .stage.at-3 .s-inside, .stage.at-4 .s-why {
+  visibility: visible; pointer-events: auto; transform: none; transition: transform .38s cubic-bezier(.2, .7, .2, 1); }
 :root.calm .scene, :root.calm .finding-banner { transition: none; }
 
 /* Map */
@@ -198,7 +198,9 @@ svg.map.depth2 .d1 { display: none; }
 .part.now { border-color: var(--now); border-width: 3px; background: var(--now-bg); }
 .part.sel { outline: 3px solid var(--line); outline-offset: 2px; }
 .part.lit { border-color: var(--reach); border-width: 3px; background: var(--reach-bg); }
-.part.cut { opacity: .45; border-style: dashed; }
+/* Cut by the fix: dashed and grey, but the words keep full contrast. */
+.part.cut { border-style: dashed; border-color: var(--muted); background: var(--panel-2); }
+.part.cut .p-name { color: var(--muted); text-decoration: line-through; }
 .part.gate { border-color: var(--fix); border-width: 3px; background: var(--fix-bg); }
 .p-tag { position: absolute; top: -10px; left: 10px; background: var(--line); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 0 8px; border-radius: 6px; line-height: 20px; }
 :root[data-theme="dark"] .p-tag { color: #071224; }
@@ -213,7 +215,7 @@ svg.map.depth2 .d1 { display: none; }
 .reach-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .reach-card { border: 1.5px dashed var(--reach); border-radius: 10px; padding: 8px 12px; font-size: 14px; color: var(--ink); background: var(--panel); transition: background-color .2s; }
 .reach-card.lit { background: var(--reach-bg); border-style: solid; }
-.reach-card.cut { opacity: .45; border-color: var(--muted); }
+.reach-card.cut { border-color: var(--muted); background: var(--panel-2); color: var(--muted); text-decoration: line-through; }
 .reach-note { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 .limit { align-self: center; border-left: 4px solid var(--line-soft); padding: 4px 0 4px 14px; transition: border-color .2s; }
 .limit-title { margin: 0 0 4px; font-size: 15px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
@@ -257,9 +259,9 @@ svg.map.depth2 .d1 { display: none; }
 .fixed .fc-gate::after { content: "✕"; color: var(--fix); }
 .fc-step.cut { border-color: var(--muted); border-style: dashed; background: none; color: var(--muted); }
 .fc-step.cut::after { color: var(--muted); }
-.fix-note { padding-left: 10px; border-left: 4px solid var(--reach); transition: opacity .2s; }
+.fix-note { padding-left: 10px; border-left: 4px solid var(--reach); }
 .fix-note.after { border-color: var(--fix); }
-.fix-note.dim { opacity: .45; }
+.fix-note.dim { border-left-style: dashed; border-left-color: var(--line-soft); color: var(--muted); }
 .steps { margin: 4px 0 0; padding-left: 20px; }
 .steps li { margin: 2px 0; }
 .outcome .o-head { font-size: 24px; margin: 0 0 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
