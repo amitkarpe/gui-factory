@@ -110,10 +110,13 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     const subOk = !!sub && tw + 40 + measure(sub, F_SMALL) < b.w - 24;
     const plate = s("g", { class: `grp-plate k-${p.kind}` },
       s("rect", { x: b.x + 8, y: b.y + 7, width: tw + 16, height: 24, rx: 8, class: "plate" }),
-      s("text", { x: b.x + 16, y: b.y + 24, class: "grp-title", "data-wow": "label" }, title));
+      s("text", { x: b.x + 16, y: b.y + 24, class: "grp-title" }, title),
+      // The label box for the R14 checks is a plain rect: an SVG <text> reports a wrong scrollWidth once the map is drawn bigger than 1:1.
+      s("rect", { x: b.x + 16, y: b.y + 10, width: tw, height: 18, fill: "none", "pointer-events": "none", "data-wow": "label" }));
     if (subOk) plate.append(s("g", { class: "d2" },
       s("rect", { x: b.x + 16 + tw + 8, y: b.y + 7, width: measure(sub, F_SMALL) + 12, height: 24, rx: 8, class: "plate" }),
-      s("text", { x: b.x + 16 + tw + 14, y: b.y + 24, class: "grp-sub", "data-wow": "label" }, sub)));
+      s("text", { x: b.x + 16 + tw + 14, y: b.y + 24, class: "grp-sub" }, sub),
+      s("rect", { x: b.x + 16 + tw + 14, y: b.y + 10, width: measure(sub, F_SMALL), height: 18, fill: "none", "pointer-events": "none", "data-wow": "label" })));
     groupEls[id] = el;
     L.groups.append(el);
     L.titles.append(plate);
@@ -228,16 +231,16 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       const tag = "STOPS HERE";
       const tw = measure(tag, `700 13px ${FONT}`) + tag.length * 0.8 + 22;
       stopTag = s("g", { class: "stop-tag", visibility: "hidden", "data-wow": "label" },
-        s("rect", { x: wall.x + wall.w / 2 - tw / 2, y: wall.y + wall.h - 12, width: tw, height: 24, rx: 12 }),
-        s("text", { x: wall.x + wall.w / 2, y: wall.y + wall.h + 4.5, "text-anchor": "middle" }, tag));
+        s("rect", { x: wall.x + wall.w / 2 - tw / 2, y: wall.y + wall.h - 7, width: tw, height: 24, rx: 12 }),
+        s("text", { x: wall.x + wall.w / 2, y: wall.y + wall.h + 9.5, "text-anchor": "middle" }, tag));
       L.tags.append(stopTag);
     }
     if (world.gate) {
       const tag = "Blocked by the fix";
       const tw = measure(tag, `700 13px ${FONT}`) + tag.length * 0.8 + 22;
       fixTag = s("g", { class: "fix-tag", visibility: "hidden", "data-wow": "label" },
-        s("rect", { x: fb.x + fb.w / 2 - tw / 2, y: fb.y + fb.h - 12, width: tw, height: 24, rx: 12 }),
-        s("text", { x: fb.x + fb.w / 2, y: fb.y + fb.h + 4.5, "text-anchor": "middle" }, tag));
+        s("rect", { x: fb.x + fb.w / 2 - tw / 2, y: fb.y + fb.h - 7, width: tw, height: 24, rx: 12 }),
+        s("text", { x: fb.x + fb.w / 2, y: fb.y + fb.h + 9.5, "text-anchor": "middle" }, tag));
       L.tags.append(fixTag);
     }
   }

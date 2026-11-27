@@ -141,7 +141,7 @@ function start(story: any) {
   function applyChrome() {
     const chrome = !clock.playing || ui.explore || ui.hover || ui.focusIn || performance.now() < ui.keyUntil;
     toggle(rootEl, "chrome", chrome);
-    toggle(rootEl, "drawer", !clock.playing || ui.explore);
+    toggle(rootEl, "drawer", ui.explore);
     toggle(rootEl, "explore", ui.explore);
   }
   app.addEventListener("pointermove", (e) => {
@@ -158,23 +158,26 @@ function start(story: any) {
   function camera(t: number, beat: any, next: any, mx: ReturnType<typeof momentFrame>) {
     if (ui.calm) return "none";
     const W = sMap.clientWidth, H = sMap.clientHeight, cx = W / 2, cy = H / 2;
-    let zb = 1.012 + 0.012 * Math.sin(t * 0.55), dx = 0, dy = 0;
+    // Inside the box (the dive) the camera stays near the centre: the wall must never be cropped.
+    const kd = smoothS((mx.d - 0.3) / 0.2);
+    let zb = 1.006 + 0.006 * Math.sin(t * 0.55), dx = 0, dy = 0;
     // Drift: between two steps the camera glides from the speaker of this step to the speaker of the next one.
     const here = world.actorNode(beat.actor), there = next ? world.actorNode(next.actor) : null;
     const pa = here ? map.nodePx(here) : null, pb = there ? map.nodePx(there) : pa;
     if (pa && pb) {
       const k = next ? smoothS((t - beat.t) / Math.max(0.01, next.t - beat.t)) : 0;
-      dx = -((pa.x + (pb.x - pa.x) * k) - cx) * 0.05; dy = -((pa.y + (pb.y - pa.y) * k) - cy) * 0.05;
-      zb += 0.012 * k;
+      const lim = (v: number) => Math.max(-18, Math.min(18, v)) * (1 - kd);
+      dx = lim(-((pa.x + (pb.x - pa.x) * k) - cx) * 0.04); dy = lim(-((pa.y + (pb.y - pa.y) * k) - cy) * 0.04);
+      zb += 0.01 * k;
     }
-    // The moment: a punch-in on the target, then back (zoom 1 outside the moment).
+    // The moment: a punch-in on the target (on the centre once inside), then back (zoom 1 outside the moment).
     const tp = mx.tNode ? map.nodePx(mx.tNode) : null;
-    const zm = mx.zoom, px = tp ? tp.x : cx, py = tp ? tp.y : cy;
+    const zm = 1 + (mx.zoom - 1) * (1 - 0.6 * kd), px = (tp ? tp.x : cx) + (cx - (tp ? tp.x : cx)) * kd, py = (tp ? tp.y : cy) + (cy - (tp ? tp.y : cy)) * kd;
     return `translate(${(px * (1 - zm)).toFixed(1)}px, ${(py * (1 - zm)).toFixed(1)}px) scale(${zm.toFixed(4)}) translate(${(cx * (1 - zb) + dx).toFixed(1)}px, ${(cy * (1 - zb) + dy).toFixed(1)}px) scale(${zb.toFixed(4)})`;
   }
 
   // ---------- render: everything from t ----------
-  let lastExplainKey = "", lastEnd = false;
+  let lastExplainKey = "", lastEnd = false, wasDiving = false;
   const endT = world.done ? world.done.t : D;
   function render() {
     const t = clock.t;
@@ -210,7 +213,13 @@ function start(story: any) {
       const d = mx.d, sm = smoothS((d - 0.3) / 0.2);
       sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - sm); sMap.style.visibility = sm < 0.99 ? "visible" : "hidden";
       sInside.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sInside.style.opacity = String(sm); sInside.style.visibility = sm > 0.01 ? "visible" : "hidden";
-    } else for (const sc of [sMap, sInside]) { sc.style.transform = ""; sc.style.opacity = ""; sc.style.visibility = ""; }
+    } else for (const sc of [sMap, sInside]) {
+      // Leaving the dive is a cut, not the depth animation: the scene must not slide back from its zoomed size.
+      if (wasDiving) sc.style.transition = "none";
+      sc.style.transform = ""; sc.style.opacity = ""; sc.style.visibility = "";
+      if (wasDiving) { void sc.offsetWidth; sc.style.transition = ""; }
+    }
+    wasDiving = diving;
     [sMap, sInside, sWhy].forEach((sc, i) => { const on = i === 0 ? depth <= 2 : i === 1 ? depth === 3 : depth === 4; sc.toggleAttribute("inert", !on); sc.setAttribute("aria-hidden", String(!on)); });
     depthBtns.forEach((b, i) => { toggle(b, "cur", depth === i + 1); b.setAttribute("aria-pressed", String(depth === i + 1)); });
     setText(depthHint, DEPTHS[depth - 1].hint);

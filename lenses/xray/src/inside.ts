@@ -132,10 +132,16 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     // The moment's way inside: from outside the wall into the entry, then along the parts of the path.
     const tp = CL ? (CL.moment.path as string[]).filter((id) => partEls[id]) : [];
     const tb = (tp.length ? tp : world.chain).filter((id) => partEls[id]).map((id) => rel(partEls[id]));
-    tokPts = tb.length ? [{ x: w.x - 30, y: tb[0].y + tb[0].h / 2 }, ...tb.map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 }))] : [];
+    // The token rides the bottom edge of each part (no words there); the trail is clipped out of the boxes, so it never crosses a word.
+    tokPts = tb.length ? [{ x: w.x - 30, y: tb[0].y + tb[0].h - 9 }, ...tb.map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h - 9 }))] : [];
+    if (CL && tb.length) {
+      const lb = world.layers.map((l) => rel(layerEls[l.id]));
+      const cp = [...tb, ...lb].map((b) => `M${b.x - 4} ${b.y - 4}h${b.w + 8}v${b.h + 8}h${-(b.w + 8)}z`).join("");
+      svg.querySelector("defs")?.append(s("clipPath", { id: "gaps", "clip-rule": "evenodd" }, s("path", { "clip-rule": "evenodd", d: `M0 0H${R.width}V${R.height}H0z${cp}` })));
+    }
     tokIds = (tp.length ? tp : world.chain).filter((id) => partEls[id]);
     tokCum = tokPts.map((_, i) => tokPts.slice(1, i + 1).reduce((a, q, j) => a + Math.hypot(q.x - tokPts[j].x, q.y - tokPts[j].y), 0));
-    if (CL && tokPts.length > 1) svg.append(s("path", { class: "m-trail", d: "", visibility: "hidden" }));
+    if (CL && tokPts.length > 1) svg.append(s("path", { class: "m-trail", d: "", visibility: "hidden", "clip-path": "url(#gaps)" }));
     const last = boxes[boxes.length - 1];
     if (last) {
       const c = { x: last.x + last.w / 2 - w.x, y: last.y + last.h / 2 - w.y };
@@ -271,7 +277,7 @@ export function buildInside(world: World, root: HTMLElement, onSelect: (id: stri
     } else { mTok.style.visibility = "hidden"; trailEl?.setAttribute("visibility", "hidden"); }
     if (CL && tokPts.length > 1 && mx.inE >= 0 && effText) {
       const at = along(tokPts, 1 - smooth(clamp01(mx.inE)));
-      mEff.style.visibility = "inherit"; mEff.style.transform = `translate(${at.x.toFixed(1)}px, ${(at.y - 30).toFixed(1)}px)`;
+      mEff.style.visibility = "inherit"; mEff.style.transform = `translate(${at.x.toFixed(1)}px, ${(at.y + 24).toFixed(1)}px)`;
     } else mEff.style.visibility = "hidden";
 
     // The carried word (for example a marker): out on the try, back on the proof.

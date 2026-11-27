@@ -73,7 +73,6 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   if (f.inside && !f.tPart) f.tPart = f.inParts[f.inParts.length - 1];
   f.title = m.title;
   const hasMap = f.seq.length >= 2, hasIn = f.inside;
-  const split = hasMap && hasIn ? 0.5 : 1;
   const motion = !o.calm; // calm: no shake, no glitch, no drift; the zoom is a cut
 
   if (!f.climax) {
@@ -91,27 +90,29 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   // Colour isolation: drains in over the first part of the anticipation, holds, comes back in the aftermath.
   f.iso = m.phase === "anticipation" ? smooth(p / 0.3) : m.phase === "aftermath" ? 1 - smooth(p / 0.4) : 1;
   // The dive: one continuous zoom into the target (anticipation), a hold at the impact, a pull-out (reveal and aftermath).
-  let d = m.phase === "anticipation" ? smooth((p - 0.1) / 0.4) : m.phase === "impact" ? 1 : m.phase === "reveal" ? 1 - smooth((p - 0.3) / 0.5) : 0;
+  // Anticipation: the token reaches the box on the map (0 to .42), the camera dives in (.3 to .7), the token runs on inside (.6 to 1).
+  let d = m.phase === "anticipation" ? smooth((p - 0.3) / 0.4) : m.phase === "impact" ? 1 : m.phase === "reveal" ? 1 - smooth((p - 0.3) / 0.25) : 0;
   if (o.calm) d = d >= 0.5 ? 1 : 0;
   f.d = d;
   // The cause goes out in the anticipation; the effect comes back in the reveal.
   const c = m.phase === "anticipation" ? p : m.phase === "impact" ? 1 : -1;
   if (c >= 0) {
-    if (hasMap && hasIn) { f.mapC = Math.min(1, c / split); f.inC = c >= split ? (c - split) / (1 - split) : -1; }
+    if (hasMap && hasIn) { f.mapC = Math.min(1, c / 0.42); f.inC = c >= 0.6 ? (c - 0.6) / 0.4 : -1; }
     else if (hasMap) f.mapC = c; else if (hasIn) f.inC = c;
   }
   if (m.phase === "reveal" && f.m) {
     const e = p;
-    if (hasMap && hasIn) { const cut = 0.4; f.inE = e < cut ? e / cut : -1; f.mapE = e >= cut ? (e - cut) / (1 - cut) : -1; }
+    if (hasMap && hasIn) { f.inE = e < 0.35 ? e / 0.35 : -1; f.mapE = e >= 0.45 ? (e - 0.45) / 0.55 : -1; }
     else if (hasMap) f.mapE = e; else if (hasIn) f.inE = e;
   }
   // Impact: ONE flash (a red tint, never white), a ring from the target, a small punch-in. The freeze frame is read from the player.
   const fz = o.freezeP;
   if (!o.calm && !o.still) {
-    if (m.phase === "impact") { f.flash = 0.3 * (1 - 0.5 * (fz ?? 0.4)); f.shock = fz ?? 0.4; }
-    else if (m.phase === "reveal") { f.flash = 0.15 * Math.pow(1 - clamp01(p / 0.2), 2); f.shock = 0.4 + 0.6 * clamp01(p / 0.35); if (p > 0.35) f.shock = -1; }
+    if (m.phase === "impact") { f.flash = 0.22 * (1 - 0.5 * (fz ?? 0.4)); f.shock = fz ?? 0.4; }
+    else if (m.phase === "reveal") { f.flash = 0.11 * Math.pow(1 - clamp01(p / 0.2), 2); f.shock = 0.4 + 0.6 * clamp01(p / 0.35); if (p > 0.35) f.shock = -1; }
   }
-  f.zoom = m.phase === "impact" ? 1 + (motion ? 0.05 : 0) : m.phase === "reveal" ? 1 + (motion ? 0.05 * (1 - smooth(p / 0.4)) : 0) : 1;
+  // The camera: a slow push-in through the anticipation, a small punch at the impact, back out in the reveal.
+  f.zoom = !motion ? 1 : m.phase === "anticipation" ? 1 + 0.05 * smooth(p / 0.6) : m.phase === "impact" ? 1.09 : m.phase === "reveal" ? 1 + 0.09 * (1 - smooth(p / 0.5)) : 1;
   // The title is on the scene from the reveal; it fades during the aftermath.
   f.titleOn = m.phase === "reveal" ? smooth(p / 0.25) : m.phase === "aftermath" ? 1 - smooth((p - 0.45) / 0.45) : 0;
   // Words: at most 8 on the stage; the caption line holds the plain sentence (cause, effect, aftermath).
