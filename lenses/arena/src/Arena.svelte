@@ -19,6 +19,22 @@
   const grey = (inFocus: boolean, f = 1) => (mo && !inFocus && mo.iso > 0 ? `filter:grayscale(${(mo.iso * f).toFixed(3)}) opacity(${(1 - 0.48 * mo.iso * f).toFixed(3)});` : "");
   const toneVar = $derived(mo ? (mo.tone === "ok" ? "var(--ok)" : mo.tone === "found" ? "var(--scope)" : "var(--proof)") : "var(--proof)");
   const words = (x: string, n: number) => { const w = (x || "").split(/\s+/).filter(Boolean); return w.length > n ? w.slice(0, n).join(" ") + "…" : w.join(" "); };
+  // at most 8 words on the stage during the climax: the title takes up to 3, then the effect, the actor, the target, the core, the rest of the path
+  const wc = (x: string) => x.split(/\s+/).filter(Boolean).length;
+  const show = $derived.by(() => {
+    if (!quiet || !mo) return null;
+    let room = 8 - (mo.titleO > 0.01 && mo.title ? Math.min(3, wc(mo.title)) : 0);
+    const out = new Set<string>();
+    const add = (key: string, text: string) => { const n = wc(text); if (n && n <= room) { room -= n; out.add(key); } };
+    const parts = [...mo.parts];
+    if (mo.effect) add("effect", words(mo.effect.text, 3));
+    for (const tid of mo.tokens) add("t:" + tid, L.tokens[tid]?.name || "");
+    if (parts.length) add("p:" + parts[0], L.parts[parts[0]]?.name || "");
+    if (mo.core) add("focus", focusName);
+    for (const id of parts.slice(1)) add("p:" + id, L.parts[id]?.name || "");
+    return out;
+  });
+  const lab = (key: string) => !show || show.has(key);
   const ac = (actor: string | null) => readable(actor ? S.actors[actor]?.color || "#64748b" : "#64748b", dark);
   const focusActor = $derived(L.focus.actors[0] || null);
   const focusName = $derived(focusActor ? S.actors[focusActor].name : L.focus.name);
@@ -254,9 +270,9 @@
       {#if !seen}<text class="q" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true" style={grey(false)}>?</text>
       {:else if depth >= 3}<text class="count" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true">{sc.touches[id] || 0}</text>{/if}
       {@const up = p.anchor === "middle" && p.ly < p.y && !!sub}
-      {@const lab = !quiet || (!!mo && mo.parts.has(id))}
-      {#if named && lab}<text class="part-label" class:fog={!seen} class:hot={onPath} x={p.lx} y={up ? p.ly - 15 : p.ly} text-anchor={p.anchor} data-label>{p.name}</text>{/if}
-      {#if named && sub && lab && !mo}<text class="part-sub" class:tag={onPath} x={p.lx} y={up ? p.ly : p.ly + 15} text-anchor={p.anchor} data-label>{sub}</text>{/if}
+      {@const lb = lab("p:" + id)}
+      {#if named && lb}<text class="part-label" class:fog={!seen} class:hot={onPath} x={p.lx} y={up ? p.ly - 15 : p.ly} text-anchor={p.anchor} data-label>{p.name}</text>{/if}
+      {#if named && sub && lb && !mo}<text class="part-sub" class:tag={onPath} x={p.lx} y={up ? p.ly : p.ly + 15} text-anchor={p.anchor} data-label>{sub}</text>{/if}
     {/if}
   {/each}
 
@@ -303,10 +319,12 @@
     </g>
   {/if}
   <!-- the focus name is a tag pinned on the stage ring, so the ring never runs through the letters -->
-  <g transform="translate({L.focus.x},{L.focus.y + L.focus.r + 15})" style="opacity:{enter(0, 4) * (quiet && !mo?.core ? 0 : 1)}">
+  {#if lab("focus")}
+  <g transform="translate({L.focus.x},{L.focus.y + L.focus.r + 15})" style="opacity:{enter(0, 4)}">
     <rect class="focus-tag" y="-11" height="22" rx="11" />
     <text class="focus-label" y="5" text-anchor="middle" data-label use:pill>{focusName}</text>
   </g>
+  {/if}
   {#if L.wall && depth >= 2 && !quiet}
     <!-- the wall's name is a tag pinned on the bottom of the wall, above the wall and fence lines (straight text, never on an arc) -->
     <g transform="translate({L.focus.x},{L.focus.y + WALL_R + 4})">
@@ -343,7 +361,7 @@
             <path d={spinArc(sc.spin.a)} class="spin" style="stroke:{col}" />
           {/if}
         </g>
-        {#each (quiet && !inF ? [] : lines(k.name)) as ln, li}
+        {#each (lab("t:" + tid) ? lines(k.name) : []) as ln, li}
           <text class="name" y={52 + li * 16} text-anchor="middle" data-label aria-hidden="true">{ln}</text>
         {/each}
         </g>
@@ -399,7 +417,7 @@
     {#if mo.effect}
       <circle class="glow-dot" cx={mo.effect.x} cy={mo.effect.y} r="26" style="fill:var(--tone);opacity:0.35" />
       <circle class="mtok effect" cx={mo.effect.x} cy={mo.effect.y} r="11" />
-      <text class="effect-label" x={Math.max(60, Math.min(L.W - 60, mo.effect.x))} y={mo.effect.y - 22} text-anchor="middle" data-label>{words(mo.effect.text, 3)}</text>
+      {#if lab("effect")}<text class="effect-label" x={Math.max(60, Math.min(L.W - 60, mo.effect.x))} y={mo.effect.y - 22} text-anchor="middle" data-label>{words(mo.effect.text, 3)}</text>{/if}
     {/if}
   {/if}
 
@@ -423,7 +441,7 @@
   {/each}
   {#each sc.ripples as r (r.id)}
     <circle class="ripple" cx={r.x} cy={r.y} r={r.r} style="stroke:{readable(r.color, dark)};opacity:{r.o}" />
-    {#if r.port}
+    {#if r.port && !quiet}
       <!-- inside the wall the port sits on the inward side, away from the part's own label (labels point outward) -->
       {@const pp = portAt(r)}
       <text class="port" x={pp.x} y={pp.y} text-anchor={pp.anchor} style="opacity:{Math.min(1, r.o * 1.6)}" data-label>{r.port}</text>

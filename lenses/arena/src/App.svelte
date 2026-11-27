@@ -247,9 +247,9 @@
 
   .flash { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: color-mix(in srgb, var(--tone) 30%, #ffffff); }
   /* the title lies on the scene over a soft gradient: no band, no poster */
-  .scrim { position: absolute; left: 0; right: 0; top: 17%; z-index: 3; pointer-events: none; padding: 34px 0; text-align: center;
-    background: linear-gradient(to bottom, transparent, rgba(15, 23, 42, 0.74) 32%, rgba(15, 23, 42, 0.74) 68%, transparent); }
-  .scrim h2 { margin: 0; font-size: clamp(40px, 6.4vw, 84px); line-height: 1.05; font-weight: 850; letter-spacing: -0.02em; color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
+  .scrim { position: absolute; left: 0; right: 0; top: 16%; z-index: 3; pointer-events: none; padding: 40px 0; text-align: center;
+    background: radial-gradient(ellipse 46% 50% at 50% 50%, rgba(15, 23, 42, 0.78) 0%, rgba(15, 23, 42, 0.62) 50%, rgba(15, 23, 42, 0) 100%); }
+  .scrim h2 { margin: 0; font-size: clamp(36px, 5vw, 68px); line-height: 1.05; font-weight: 850; letter-spacing: -0.02em; color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
 
   .hud { position: absolute; z-index: 4; left: 14px; top: 12px; max-width: calc(100% - 200px); display: flex; align-items: center; gap: 14px; padding: 7px 14px 7px 12px; border-radius: 999px;
     background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid color-mix(in srgb, var(--line-strong) 45%, transparent); box-shadow: 0 6px 22px var(--shadow); }
