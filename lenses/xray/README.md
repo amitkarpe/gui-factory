@@ -48,7 +48,7 @@ at once, with the same meaning.
 | Layout | `@dagrejs/dagre` 3.1.4 (bundles `@dagrejs/graphlib` 4.0.8) | MIT | R1 pick. Compound boxes (area, network, node) from the story. No hand-placed positions |
 | Story and clock | `blocks/story`, `blocks/player` (shared, loaded at run time, not bundled) | repo | The contract: one loader, one `stateAt`, one clock, one `window.__lens` |
 
-Reused: dagre and graphlib (bundled, listed in `THIRD-PARTY-NOTICES` from build metadata), and the shared blocks.
+Reused: dagre and graphlib (bundled, listed in `THIRD-PARTY-NOTICES` and `dist/third-party.json`, both written by the build from its metadata), and the shared blocks.
 Built here: the map, the depth-3 inside view, the depth-4 card, the signature, the fix switch and the trace.
 No CDN, no external font, no analytics. CSP: `default-src 'none'`, scripts and data from the same origin only.
 
@@ -73,11 +73,11 @@ places, actors, links, `focus`, `impact`, `lesson`, `outcome` and beat flags (`f
 
 - The map is only as big as the layout allows. A wide left-to-right story fills the width but leaves room above and
   below. The smallest map text is about 12 px on screen.
-- Frame rate: the gate's median over the 8x run is 60 fps headed (GPU on, this Mac only). Depth 3 alone dropped to
+- Frame rate: an earlier headed run (GPU on, this Mac only) gave a median of 60 fps over the 8x run; it was not re-run for this head (headless-only rule). Depth 3 alone dropped to
   about 41 fps in headless Chrome while the signature played. Other machines: not checked.
 - Two small motions are not drawn from `t` alone: the Now line slides up 4 px for 200 ms on a new step, and a new
   depth grows in for 380 ms. Both are off in calm mode, and neither fades text.
 - Visual review was done by the builder only (3 rounds, shots in `rounds/`). There is no cold-newcomer test yet.
 - Tested with demo-1, the shuffled story and the Ops story, and the gate's three fixtures. The full gate from lane 0
-  (tour, send-out watchers, axe, R1-R18 checks) passed on all three stories; it was run from lane 0's gate commit
-  before that gate is on main.
+  (tour, send-out watchers, axe, R1-R18 checks) passed on all three stories, headless, at this head; it was run from the
+  stricter gate on `lane0/gate-pr` (PR 19, not yet on main), with its `tools/` copied to a scratch folder and not committed.

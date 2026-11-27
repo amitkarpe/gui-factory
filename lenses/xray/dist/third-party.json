@@ -1,0 +1,12 @@
+[
+  {
+    "name": "@dagrejs/dagre",
+    "version": "3.1.4",
+    "license": "MIT"
+  },
+  {
+    "name": "@dagrejs/graphlib",
+    "version": "4.0.8",
+    "license": "MIT"
+  }
+]
