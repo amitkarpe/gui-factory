@@ -128,7 +128,7 @@ never across the chain. Aftermath: pull-out, the dashed blast radius and the wal
 
 Iteration 3:
 - **Three rings, each fainter and wider**, timed to the impact. A bug blooms them out; a rescue closes them in and heals the node (green).
-- **The release swap.** When the climax is a rollback, the ring shows the real swap: the old release leaves with a mark (2.4 out), the new one arrives (2.3 in) and the state stays after the moment.
+- **The release swap and the rescue.** When an ok moment (climax or found) follows a fault, the ring shows the real swap: the faulty release leaves with a cross (2.4 out), the new one arrives with a tick (2.3 in), green rings close in and heal the node, and the state stays after the moment. A bad climax ("Release 2.4 breaks") is red, slow-mo, with rings blooming out.
 - **Light title.** A frosted white glow behind dark text in the moment colour (red bug, green rescue, amber found). Dark mode keeps its dark scrim.
 - **Something real moves from 5 s to 10 s.** The lane of the next real step fills over the real gap, with a comet; the camera drifts only inside the ring (it never cuts the ring off).
 - **At most 8 words** on the stage during the climax (measured: 8 in demo-1 and deploy-rollback).

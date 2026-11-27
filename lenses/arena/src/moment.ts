@@ -85,22 +85,20 @@ export function restCam(S: any, L: Layout, t: number, o: { calm: boolean; pt: nu
   return cam;
 }
 
-/** The release swap of an ok climax: the part found at fault earlier (a "found" moment or a failed look at it) goes out, the climax target comes in.
- *  s is 0..1 on the ring; it stays 1 once the climax has passed, so the ring keeps showing the part that is live now. Pure in t. */
+/** The release swap of a rescue: the part that went wrong earlier (a bad climax, a "found" fault or a failed look at it) goes out, the part of the next
+ *  ok moment (a climax or a "found") comes in. s is 0..1 on the ring; it stays 1 once the rescue has passed, so the ring keeps showing the part that is live now. Pure in t. */
 export function swapAt(S: any, L: Layout, t: number, calm: boolean) {
-  const ci = (S.beats as any[]).findIndex((b) => b.moment && b.moment.type === "climax");
-  if (ci < 0) return null;
-  const b = S.beats[ci], m = b.moment, into = m.target;
-  if (b.result !== "ok" || !L.parts[into]) return null;
   let out: string | null = null;
   for (const e of S.beats as any[]) {
-    if (e.t >= b.t) break;
-    const id = e.moment && e.moment.type === "found" ? e.moment.target : e.result === "fail" ? e.place : null;
-    if (id && id !== into && L.parts[id]) out = id;
+    const m = e.moment, tg = m && L.parts[m.target] ? m.target : null;
+    if (m && e.result === "ok" && tg && out && tg !== out) {
+      if (t < e.t - 1e-6) return null;
+      return { out, into: tg, s: calm ? 1 : sm((t - e.t) / 0.45) };
+    }
+    const id = m && tg && (m.type === "climax" ? e.result === "fail" : e.result !== "ok") ? tg : !m && e.result === "fail" ? e.place : null;
+    if (id && L.parts[id]) out = id;
   }
-  if (!out) return null;
-  const s = calm ? (t >= b.t ? 1 : 0) : sm((t - b.t) / 0.45);
-  return t < b.t - 1e-6 ? null : { out, into, s };
+  return null;
 }
 
 export interface Swap { out: string; into: string; s: number }
@@ -143,7 +141,7 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
   push(at(m.target));
   const pl = poly(pts), rev = poly([...pts].reverse());
   const target = pts[pts.length - 1];
-  const tone: MomentDraw["tone"] = !climax ? "found" : m.beat.result === "ok" ? "ok" : "bad";
+  const tone: MomentDraw["tone"] = m.beat.result === "ok" ? "ok" : climax ? "bad" : "found";
   const k = m.k, ph = m.phase as string, p = m.p as number;
   const fz = o.freezeP;
   const calmK = o.calm ? 0.45 : 1; // gentle camera in Calm mode
@@ -193,8 +191,9 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
   } else { // found: impact then reveal, short, no slow-mo
     iso = 0.4 * k;
     drawn = [];
-    if (ph === "impact") { hot = sm(p); z = 1 + 0.05 * sm(p); w = sm(p); }
-    else { hot = 1 - 0.4 * sm(p); z = 1.05 - 0.02 * sm(p); w = 1 - sm(p) * 0.4; titleO = sm(p / 0.25) * (1 - sm((p - 0.7) / 0.3)); }
+    if (ph === "impact") { hot = sm(p); z = 1 + 0.05 * sm(p); w = sm(p); rp = tone === "ok" ? 0.04 * p : -1; }
+    else { rp = tone === "ok" ? 0.04 + 0.56 * p : -1; hot = 1 - 0.4 * sm(p); z = 1.05 - 0.02 * sm(p); w = 1 - sm(p) * 0.4; titleO = sm(p / 0.25) * (1 - sm((p - 0.7) / 0.3)); }
+    if (o.fix) rp = -1;
     cap = m.aftermath ? { label: "Found", text: m.aftermath } : null;
   }
 
