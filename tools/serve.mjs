@@ -1,6 +1,6 @@
 // Tiny static server for the gate and the capture script. 127.0.0.1 only, GET and HEAD only, no dependencies.
 // Serves one root folder (the repo root by default). `overlays` maps a URL path to a file, used only when the
-// real file is missing (the gate's self-test shims); every overlay that was served is listed in `served`.
+// real file is missing (the fixture stories); every overlay that was served is listed in `overlaysServed`.
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
@@ -16,7 +16,9 @@ export function serve(root, { overlays = {} } = {}) {
   root = resolve(root);
   const log = { requests: [], overlaysServed: new Set(), rejected: [] };
   const srv = createServer(async (req, res) => {
-    const path = decodeURIComponent((req.url || "/").split("?")[0].split("#")[0]);
+    let path;
+    try { path = decodeURIComponent((req.url || "/").split("?")[0].split("#")[0]); }
+    catch { log.rejected.push("bad path " + req.url); res.writeHead(400); return res.end(); }
     log.requests.push(req.method + " " + path);
     if (req.method !== "GET" && req.method !== "HEAD") { log.rejected.push(req.method + " " + path); res.writeHead(405); return res.end(); }
     let f = resolve(join(root, path));

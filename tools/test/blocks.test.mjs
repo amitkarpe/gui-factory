@@ -3,16 +3,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { stateAt, totals, holdSeconds, beatIndexAt } from "../../blocks/story/stateAt.mjs";
+import { stateAt, totals, holdSeconds, beatIndexAt, stageIndexAt } from "../../blocks/story/stateAt.mjs";
+import { parseStory } from "../../blocks/story/load.mjs";
 import { createPlayer } from "../../blocks/player/player.mjs";
+import { onPlayerKey } from "../../blocks/player/controls.mjs";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
-function read(p) {
-  const m = /^window\.STORY = (\{[\s\S]*\});\s*$/.exec(readFileSync(here(p), "utf8"));
-  return JSON.parse(m[1]);
-}
+const read = (p) => parseStory(readFileSync(here(p), "utf8")); // goal 2 strict loader
 const demo = read("../fixtures/stories/fx-demo.story.js");
 const ops = read("../fixtures/stories/fx-ops.story.js");
+const demo1 = read("../../stories/demo-1.story.js"); // the real story: 8 of its 18 beats need the hold
+const gapOf = (s, i) => (i + 1 < s.beats.length ? s.beats[i + 1].t : s.duration) - s.beats[i].t;
 
 test("stateAt: before, on and between beats", () => {
   const s0 = stateAt(demo, 0);
@@ -64,19 +65,85 @@ test("player: natural play and seek give the same state", () => {
   }
 });
 
-test("player: minimum hold keeps each beat on screen at 1x", () => {
-  const p = createPlayer(demo, { speed: 1 });
-  const seen = [];
+// Wall seconds each beat stays on screen when the player runs at `speed`.
+function onScreen(story, speed) {
+  const p = createPlayer(story, { speed });
+  const marks = [{ i: 0, wall: 0 }];
   let wall = 0;
-  p.on("beat", (b) => seen.push({ id: b.id, wall }));
+  p.on("beat", (b, i) => marks.push({ i, wall }));
   p.play();
-  while (p.playing && wall < 400) { p.advance(0.05); wall += 0.05; }
-  assert.equal(p.t, demo.duration);
-  const marks = [{ id: "b01", wall: 0 }, ...seen];
-  for (let i = 0; i + 1 < marks.length; i++) {
-    const b = demo.beats.find((x) => x.id === marks[i].id);
-    assert.ok(marks[i + 1].wall - marks[i].wall >= holdSeconds(demo, b) - 0.06, "beat " + b.id + " held too short");
+  while (p.playing && wall < 1000) { p.advance(0.01); wall += 0.01; }
+  marks.push({ i: -1, wall });
+  assert.equal(p.t, story.duration);
+  return { wall, shown: marks.slice(0, -1).map((m, n) => ({ i: m.i, secs: marks[n + 1].wall - m.wall })) };
+}
+
+test("player: minimum hold keeps each beat on screen (real demo-1, beats with short gaps)", () => {
+  const short = demo1.beats.filter((b, i) => gapOf(demo1, i) < holdSeconds(demo1, b) - 0.1);
+  assert.ok(short.length >= 3, "the test needs beats whose gap is shorter than the hold; found " + short.length);
+  for (const speed of [1, 8]) {
+    const { wall, shown } = onScreen(demo1, speed);
+    assert.equal(shown.length, demo1.beats.length);
+    for (const { i, secs } of shown) {
+      if (demo1.beats[i].t >= demo1.duration) continue; // a beat at the very end: play stops there, so it stays on screen
+      const need = Math.max(gapOf(demo1, i), holdSeconds(demo1, demo1.beats[i])) / speed;
+      assert.ok(secs >= need - 0.02, `${speed}x: beat ${demo1.beats[i].id} on screen ${secs.toFixed(2)} s, needs ${need.toFixed(2)} s`);
+    }
+    assert.ok(wall > demo1.duration / speed + 5 / speed, `${speed}x: the hold must make the run longer than the story (${wall.toFixed(1)} s)`);
   }
+});
+
+test("player: no hold where the gap is already long enough (fx-demo plays in story time)", () => {
+  const { wall } = onScreen(demo, 1);
+  assert.ok(Math.abs(wall - demo.duration) < 0.1, "fx-demo 1x run took " + wall.toFixed(2) + " s");
+});
+
+test("stageIndexAt and beatIndexAt: exact boundaries and the 1e-6 tolerance", () => {
+  const st = demo.stages[1].t; // look starts at 10
+  assert.equal(stageIndexAt(demo, st), 1);
+  assert.equal(stageIndexAt(demo, st - 1e-6), 1, "within the tolerance counts as the new stage");
+  assert.equal(stageIndexAt(demo, st - 1e-4), 0);
+  assert.equal(stageIndexAt(demo, demo.duration), demo.stages.length - 1);
+  const bt = demo.beats[2].t;
+  assert.equal(beatIndexAt(demo, bt), 2);
+  assert.equal(beatIndexAt(demo, bt - 1e-6), 2);
+  assert.equal(beatIndexAt(demo, bt - 1e-4), 1);
+});
+
+test("player: play at the end restarts from 0", () => {
+  const p = createPlayer(demo);
+  p.seek(demo.duration);
+  p.play();
+  assert.equal(p.t, 0); assert.equal(p.playing, true);
+  p.advance(1); assert.ok(p.t > 0);
+});
+
+test("keys: Space, arrows, Home and End drive the player; buttons and fields keep their own keys", () => {
+  const p = createPlayer(demo);
+  const key = (k, target = { tagName: "BODY" }, mods = {}) => {
+    let prevented = false;
+    const used = onPlayerKey(p, { key: k, target, ...mods, preventDefault() { prevented = true; } });
+    assert.equal(prevented, used);
+    return used;
+  };
+  assert.ok(key(" ")); assert.equal(p.playing, true);
+  assert.ok(key(" ")); assert.equal(p.playing, false);
+  assert.ok(key("ArrowRight")); assert.equal(p.state().beatId, "b02");
+  assert.ok(key("ArrowRight")); assert.equal(p.state().beatId, "b03");
+  assert.ok(key("ArrowLeft")); assert.equal(p.state().beatId, "b02");
+  assert.ok(key("ArrowUp")); assert.equal(p.speed, 2);
+  key("ArrowUp"); key("ArrowUp"); key("ArrowUp"); assert.equal(p.speed, 8);
+  assert.ok(key("ArrowDown")); assert.equal(p.speed, 4);
+  assert.ok(key("End")); assert.equal(p.t, demo.duration);
+  assert.ok(key("Home")); assert.equal(p.t, 0);
+  assert.ok(key(" ", { tagName: "INPUT", type: "range" })); assert.equal(p.playing, true, "Space on the scrubber plays");
+  p.pause();
+  assert.equal(key("ArrowRight", { tagName: "INPUT", type: "range" }), false, "the slider keeps its arrows");
+  assert.equal(key(" ", { tagName: "BUTTON" }), false, "a focused button clicks itself");
+  assert.equal(key(" ", { tagName: "INPUT", type: "text" }), false);
+  assert.equal(key("ArrowRight", { tagName: "BODY" }, { ctrlKey: true }), false);
+  assert.equal(key("x"), false);
+  assert.equal(p.playing, false); assert.equal(p.t, 0);
 });
 
 test("player: hold scales with speed; 8x plays the whole story", () => {

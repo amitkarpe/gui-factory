@@ -1,0 +1,662 @@
+{
+ "about": "Story text that sat in X-ray, Arena and Film code at pentest-gui 29adb95 (found by R2, Issue #2). The demo-1 converter puts each value at its 1.0 path. Quest and Storybook texts wait for story 1.1.",
+ "source": {
+  "repo": "mytestlab123/pentest-gui",
+  "commit": "29adb95"
+ },
+ "items": [
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "depths.0.name",
+   "value": "The lab"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "depths.0.short",
+   "value": "Lab"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "depths.1.name",
+   "value": "Inside the container"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "depths.1.short",
+   "value": "Container"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "depths.2.name",
+   "value": "Inside Drupal"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "depths.2.short",
+   "value": "Drupal"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "depths.3.name",
+   "value": "Why it matters and the fix"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "depths.3.short",
+   "value": "The fix"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "depths.0.why",
+   "value": "This is the whole lab on one page. Your computer runs the console and the runner. Inside a sealed box (a Docker container) sits a practice copy of a website. The AI brain lives outside, on the internet, and only talks to the agents, never to the practice copy."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "depths.1.why",
+   "value": "A container is a small sealed box that holds one program and everything it needs. This one stacks four layers, like a sandwich: Linux at the bottom, then the web server (Apache) that listens on port 80, then PHP, then Drupal on top. A visitor's request climbs the layers from the bottom to the top."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "depths.2.why",
+   "value": "Drupal is built from modules, each with its own folder. The sign-up form lives in the User module, and it hands its work to Form API and Render API. The bug class lives on that path. The glow shows how far it could spread, and it stops at the container wall."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "depths.3.why",
+   "value": "Knowing the bug is half the job: the other half is the fix. Drupal 8.5.1 closes the door at the Form API. Press the button to compare before and after. Defenders also add more layers, so one slip does not become a disaster."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.gui.about",
+   "value": "The page you are looking at. It only reads the step log. It never sends anything to the practice copy."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.runner.about",
+   "value": "The lab runner is the stage manager. It starts the practice copy, locks the scope to one address, writes the step log and cleans up at the end."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.artex.about",
+   "value": "The ARTEX console on port 8787 runs the agents: the planner (sets rules, judges) and the worker (does the hands-on steps)."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.brain.about",
+   "value": "The AI brain is a model service outside the lab, reached over secure web traffic on port 443. The agents think with it. It never touches the practice copy."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.target.about",
+   "value": "drupal-7600 is a practice copy we built ourselves. It sits alone on the private network pentest-lab_lab-core."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.user.about",
+   "value": "User module: sign-up and login forms. The public sign-up form is the door that asks for no password, so it is the entry point."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.form.about",
+   "value": "Form API builds and handles every form on the site. In this bug class it is the first module on the path."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.render.about",
+   "value": "Render API turns page parts into HTML. In this bug class it is the second module on the path, where the proof appeared."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.system.about",
+   "value": "System: settings and base pages. Not on the path of this bug."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.node.about",
+   "value": "Node: articles and pages. Not on the path of this bug."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.views.about",
+   "value": "Views: lists and reports. Not on the path of this bug."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "depths.0.alt",
+   "value": "Depth 1. The lab: lab computer, private Docker network, ARTEX console, lab runner, AI brain, practice container"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "depths.1.alt",
+   "value": "Depth 2. Inside container drupal-7600: Linux, Apache 2.4.25 on port 80, PHP 7.2.3, Drupal 8.5.0"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "depths.2.alt",
+   "value": "Depth 3. Inside Drupal: modules, the entry point, the path and where the blast radius stops"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.0.id",
+   "value": "drupal"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.0.name",
+   "value": "Drupal 8.5.0"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.0.note",
+   "value": "the website itself: pages, users, forms, modules"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.1.id",
+   "value": "php"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.1.name",
+   "value": "PHP 7.2.3"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.1.note",
+   "value": "the language Drupal runs in"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.2.id",
+   "value": "apache"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.2.name",
+   "value": "Apache 2.4.25"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.2.note",
+   "value": "the web server: listens on port 80"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.3.id",
+   "value": "linux"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.3.name",
+   "value": "Linux"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.layers.3.note",
+   "value": "the small operating system inside the container"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.target.layers.0.about",
+   "value": "Drupal is the website software: pages, users, forms and modules. This is version 8.5.0, which has the known bug."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.target.layers.1.about",
+   "value": "PHP is the language Drupal is written in. The web server hands each request to PHP (7.2.3 here)."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.target.layers.2.about",
+   "value": "Apache 2.4.25 is the web server. It is the only thing listening on port 80, so every visit goes through it first."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "places.target.layers.3.about",
+   "value": "Linux is the small operating system inside the container. The container wall keeps it apart from the rest of the lab computer."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.target.caption",
+   "value": "container (sealed box)"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.brain.caption",
+   "value": "model service · HTTPS"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.artex.caption",
+   "value": "runs planner + worker"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.runner.caption",
+   "value": "starts + cleans up"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "places.gui.caption",
+   "value": "(you)"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/App.tsx",
+   "path": "beats.11.banner",
+   "value": "BUG PROVEN · critical · stays inside the container"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "beats.10.carry",
+   "value": "marker word"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "beats.11.carry",
+   "value": "marker word"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.fix.before",
+   "value": "Drupal 8.5.0"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.fix.after",
+   "value": "Drupal 8.5.1"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.fix.beforeNote",
+   "value": "8.5.0: the sign-up form's input is trusted too much, so the path runs all the way down."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.fix.afterNote",
+   "value": "8.5.1: Drupal treats what a visitor types as plain words, never as instructions. The path ends at the Form API."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.fix.chain",
+   "value": [
+    "A visitor",
+    "Sign-up form",
+    "Form API",
+    "Render API",
+    "Web server user"
+   ]
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.fix.gate",
+   "value": "form"
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.matters",
+   "value": "The sign-up form is public: no login needed. In this class of bug, a stranger could make the server act for them, as the web server user. It is rated critical."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.fix.text",
+   "value": "Release 8.5.1 makes Drupal treat everything a visitor types into a form as plain words, never as instructions."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.defences.0",
+   "value": "Update Drupal to 8.5.1 or newer."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.defences.1",
+   "value": "Put a web filter in front of the site."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.defences.2",
+   "value": "Give the web server user the fewest rights."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/scenes.tsx",
+   "path": "lesson.defences.3",
+   "value": "Keep the container wall and the private network tight."
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "beats.0.depth",
+   "value": 1
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "beats.9.depth",
+   "value": 2
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "beats.11.depth",
+   "value": 3
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "beats.13.depth",
+   "value": 4
+  },
+  {
+   "lens": "X-ray",
+   "source": "xray-react/src/story.ts",
+   "path": "beats.16.depth",
+   "value": 1
+  },
+  {
+   "lens": "Arena",
+   "source": "arena-svelte/src/arena.ts",
+   "path": "links.5",
+   "value": {
+    "a": "brain",
+    "b": "target",
+    "label": "no direct line",
+    "blocked": true
+   }
+  },
+  {
+   "lens": "Arena",
+   "source": "arena-svelte/src/arena.ts",
+   "path": "beats.2.banner",
+   "value": "SCOPE LOCKED: this one address"
+  },
+  {
+   "lens": "Arena",
+   "source": "arena-svelte/src/arena.ts",
+   "path": "impact.untested",
+   "value": "not tested"
+  },
+  {
+   "lens": "Arena",
+   "source": "arena-svelte/src/arena.ts",
+   "path": "impact.label",
+   "value": "blast stops at the container wall"
+  },
+  {
+   "lens": "Arena",
+   "source": "arena-svelte/src/arena.ts",
+   "path": "beats.17.banner",
+   "value": "Clean. Left as it was."
+  },
+  {
+   "lens": "Arena",
+   "source": "arena-svelte/src/Drawer.svelte",
+   "path": "places.host.where",
+   "value": "On the lab computer"
+  },
+  {
+   "lens": "Arena",
+   "source": "arena-svelte/src/Drawer.svelte",
+   "path": "places.docker.where",
+   "value": "Inside a Docker container"
+  },
+  {
+   "lens": "Arena",
+   "source": "arena-svelte/src/Drawer.svelte",
+   "path": "places.outside.where",
+   "value": "Outside the lab"
+  },
+  {
+   "lens": "Arena",
+   "source": "arena-svelte/src/Drawer.svelte",
+   "path": "places.target.safe",
+   "value": "This is the practice copy. It is the safe thing under test."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/main.js",
+   "path": "stages.0.act",
+   "value": "Briefing"
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/main.js",
+   "path": "stages.1.act",
+   "value": "Recon"
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/main.js",
+   "path": "stages.2.act",
+   "value": "Foothold"
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/main.js",
+   "path": "stages.3.act",
+   "value": "Proof"
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/main.js",
+   "path": "stages.4.act",
+   "value": "Debrief"
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/index.html",
+   "path": "subject.label",
+   "value": "remote code execution"
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/main.js",
+   "path": "outcome.points.0",
+   "value": {
+    "label": "requests to the practice copy",
+    "count": "requests"
+   }
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/main.js",
+   "path": "outcome.points.1",
+   "value": {
+    "label": "harmless marker, nothing changed",
+    "value": "1"
+   }
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/main.js",
+   "path": "outcome.points.2",
+   "value": {
+    "label": "things outside the lab touched",
+    "value": "0"
+   }
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/main.js",
+   "path": "outcome.points.3",
+   "value": {
+    "label": "from start to proof",
+    "count": "findTime"
+   }
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/main.js",
+   "path": "outcome.next",
+   "value": "Your turn: repeat it by hand, patch Drupal, scan again."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "places.host.about",
+   "value": "The one computer that runs the whole lab. It only listens on localhost, so nothing outside can reach it. Think of it as the city; everything else is a building in it."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "places.docker.about",
+   "value": "A private network inside the lab computer, pentest-lab_lab-core (172.20.0.0/24). It is a walled garden: the practice copy lives inside and nothing else may be tested."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "actors.planner.about",
+   "value": "It thinks and checks; it never touches the target itself."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "actors.worker.about",
+   "value": "It stays inside the scope and stops when the rules say stop."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "actors.runner.safe",
+   "value": "It only acts inside the scope that was locked at the start."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "actors.planner.safe",
+   "value": "It only acts inside the scope that was locked at the start."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "actors.worker.safe",
+   "value": "It only acts inside the scope that was locked at the start."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "actors.brain.safe",
+   "value": "It suggests ideas but never talks to the target."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "places.artex.safe",
+   "value": "It only acts inside the scope that was locked at the start."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "places.gui.safe",
+   "value": "It only acts inside the scope that was locked at the start."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "places.host.short",
+   "value": "Lab computer"
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "places.docker.short",
+   "value": "Docker network"
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "places.target.short",
+   "value": "Drupal copy"
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/scene.js",
+   "path": "places.host.caption",
+   "value": "localhost only"
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/scene.js",
+   "path": "places.docker.caption",
+   "value": "Private Docker network"
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "lesson.fix.steps.0",
+   "value": "Update Drupal to a patched release (8.5.1 or later closes this bug)."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "lesson.fix.steps.1",
+   "value": "Run the same test again. This time it must fail."
+  },
+  {
+   "lens": "Film",
+   "source": "cinema-three/src/xray.js",
+   "path": "lesson.fix.steps.2",
+   "value": "Keep a site like this away from the open internet until it is patched."
+  }
+ ]
+}

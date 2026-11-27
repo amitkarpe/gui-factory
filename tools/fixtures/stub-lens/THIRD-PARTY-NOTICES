@@ -1,4 +1,5 @@
 Third-party notices for the stub lens
 
 This page bundles no third-party packages.
-It loads only files from this repository: blocks/story, blocks/player (MIT, this repository).
+It loads only code written in this repository: blocks/story and blocks/player.
+That code has no third-party licence to list. The repository has no LICENSE file yet.
