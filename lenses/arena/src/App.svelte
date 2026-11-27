@@ -194,7 +194,7 @@
   .fix.on .sw { background: var(--ok); }
   .fix.on .sw span { transform: translateX(14px); }
 
-  .finding { position: absolute; z-index: 2; left: 16px; top: 14px; background: var(--surface); border: 2px solid var(--proof); border-radius: 14px; padding: 8px 14px; box-shadow: 0 6px 20px var(--shadow); transition: all 220ms ease-out; max-width: 300px; }
+  .finding { position: absolute; z-index: 2; left: 16px; top: 14px; background: var(--surface); border: 2px solid var(--proof); border-radius: 14px; padding: 8px 14px; box-shadow: 0 6px 20px var(--shadow); transition: left 220ms ease-out, top 220ms ease-out, transform 220ms ease-out; max-width: 300px; }
   .finding.big { left: 39%; transform: translateX(-50%); top: 18px; padding: 12px 24px 14px; width: max-content; max-width: 470px; text-align: center; border-width: 3px; }
   .finding.fixed { border-color: var(--ok); }
   .f-kick { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--proof-ink); }

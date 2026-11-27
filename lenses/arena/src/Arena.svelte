@@ -55,6 +55,11 @@
   }).filter(Boolean));
   const sel2 = (e: KeyboardEvent, id: string) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onselect(id); } };
   const enter = (i: number, n: number) => Math.max(0, Math.min(1, sc.entrance * (n + 1) - i));
+  // inside the wall, from lower left to lower right: the path the wall's name follows
+  const wallArc = $derived.by(() => {
+    const r = WALL_R - 8, x = L.focus.x, y = L.focus.y, c = Math.cos(Math.PI / 6), sn = Math.sin(Math.PI / 6);
+    return `M${x - r * c},${y + r * sn} A${r},${r} 0 0 0 ${x + r * c},${y + r * sn}`;
+  });
 </script>
 
 <svg viewBox="0 0 {W} {H}" class="arena" class:calm aria-label="Arena map: who talks to what, and where" role="group">
@@ -87,7 +92,9 @@
       <circle class="wall-flash" cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{Math.max(0, 1 - (sc.strike.u - 0.8) / 0.2)}" />
     {/if}
     {#if depth >= 2}
-      <text class="wall-label" x={L.focus.x} y={L.focus.y + WALL_R - 12} text-anchor="middle" data-wow="label">{L.wall.name}{L.wall.cidr ? "  ·  " + L.wall.cidr : ""}</text>
+      <!-- the wall's name runs along the inside of its bottom edge, so it never sits on the fence or a part -->
+      <path id="wall-arc" d={wallArc} fill="none" stroke="none" />
+      <text class="wall-label" data-wow="label"><textPath href="#wall-arc" startOffset="50%" text-anchor="middle">{L.wall.name}{L.wall.cidr ? "  ·  " + L.wall.cidr : ""}</textPath></text>
     {/if}
   {/if}
 
@@ -122,7 +129,7 @@
       {@const rv = seen ? (sc.reveal[id] ?? 1) : 1}
       {@const sub = !seen ? (sc.proven ? S.impact?.untested || "not tested" : depth >= 3 ? "not looked at yet" : "") : depth >= 3 && p.hit === "entry" ? "way in" : depth >= 3 && p.hit === "path" ? "on the path" : depth >= 3 ? "touched " + (sc.touches[id] || 0) + "×" : ""}
       <g class="part" class:fog={!seen} class:path={onPath} class:sel={sel === id} transform="translate({p.x},{p.y}) scale({0.5 + 0.5 * rv},1)"
-        role="button" tabindex="0" aria-label={named ? p.name + (sub ? ", " + sub : "") : "A part not looked at yet"} onclick={() => onselect(id)} onkeydown={(e) => sel2(e, id)}>
+        role="button" tabindex={named ? 0 : -1} aria-label={named ? p.name + (sub ? ", " + sub : "") : "A part not looked at yet"} onclick={() => onselect(id)} onkeydown={(e) => sel2(e, id)}>
         <circle r="15" />
         {#if !seen}<text class="q" y="5" text-anchor="middle">?</text>
         {:else if depth >= 3}<text class="count" y="5" text-anchor="middle">{sc.touches[id] || 0}</text>{/if}
@@ -167,7 +174,11 @@
       <path d="M0,-46 L30,-37 L0,-28 z" />
     </g>
   {/if}
-  <text class="focus-label" x={L.focus.x} y={L.focus.y + L.focus.r + 20} text-anchor="middle" data-wow="label">{focusName}</text>
+  <!-- the focus name is a tag pinned on the stage ring, so the ring never runs through the letters -->
+  <g transform="translate({L.focus.x},{L.focus.y + L.focus.r + 15})" style="opacity:{enter(0, 4)}">
+    <rect class="focus-tag" x={-(focusName.length * 4.3 + 12)} y="-11" width={focusName.length * 8.6 + 24} height="22" rx="11" />
+    <text class="focus-label" y="5" text-anchor="middle" data-wow="label">{focusName}</text>
+  </g>
 
   <!-- groups and actors -->
   {#each L.groups as g, gi (g.id)}
@@ -282,7 +293,8 @@
   .focus-disc { fill: var(--surface); stroke-width: 3; filter: drop-shadow(0 4px 10px var(--shadow)); }
   .focus.proven .focus-disc { stroke: var(--proof) !important; fill: var(--proof-soft); }
   .focus.clean .focus-disc { stroke: var(--ok) !important; }
-  .focus-label { font-size: 14px; font-weight: 750; fill: var(--ink); paint-order: stroke; stroke: var(--wall-bg); stroke-width: 5px; }
+  .focus-label { font-size: 14px; font-weight: 750; fill: var(--ink); }
+  .focus-tag { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
   .icon { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .initial { font-size: 22px; font-weight: 800; }
   .group { fill: var(--group); stroke: var(--line); stroke-width: 1; }

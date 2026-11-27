@@ -42,7 +42,8 @@
     <p class="hint">{HINTS[depth - 1]}</p>
   </div>
 
-  <div class="body">
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex: a scrolling region must take keyboard focus -->
+  <div class="body" tabindex="0" role="region" aria-label="{NAMES[depth - 1]} details">
     {#if depth === 1}
       {#if actor && S.actors[actor]}
         <p class="lead"><b>{S.actors[actor].name}</b>: {S.actors[actor].role}.</p>

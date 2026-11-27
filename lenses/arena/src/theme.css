@@ -13,7 +13,7 @@
 :root[data-theme="dark"] {
   --paper: #0b1120; --surface: #151d33; --ink: #e8edf7; --muted: #a3b1c9; --line: #26314d; --line-strong: #4b5b7e;
   --chip: #26314d; --zone: rgba(15, 23, 43, 0.6); --floor-in: #121b31; --floor-out: #0a1020; --zone-out: #1a1426; --group: #121a30;
-  --accent: #3b82f6; --accent-ink: #93c5fd; --accent-soft: #172554; --on-accent: #ffffff;
+  --accent: #2563eb; --accent-ink: #93c5fd; --accent-soft: #172554; --on-accent: #ffffff;
   --proof: #f87171; --proof-ink: #fca5a5; --proof-soft: #3a1620;
   --scope: #fbbf24; --scope-ink: #fcd34d; --ok: #34d399; --ok-ink: #6ee7b7; --ok-soft: #0f2e26;
   --wall: #2dd4bf; --wall-fill: rgba(45, 212, 191, 0.07); --wall-bg: #0f1f2a; --wall-ink: #5eead4; --ring: #26314d; --part: #94a3b8;
