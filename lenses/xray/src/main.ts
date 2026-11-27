@@ -5,6 +5,7 @@ import type { World } from "./model";
 import { buildMap } from "./map";
 import type { Frame } from "./map";
 import { buildInside } from "./inside";
+import { buildExplode } from "./explode";
 import { buildWhy, outcomeCard } from "./why";
 import { momentFrame } from "./moment";
 import { h, setText, toggle } from "./dom";
@@ -35,7 +36,9 @@ function start(story: any) {
   document.documentElement.dataset.theme = ui.theme;
   document.title = "X-ray Blueprint · " + story.title;
   // Good news (a rescue) is drawn in green, a bug that was proven in red.
-  document.documentElement.dataset.tone = story.impact || world.finding ? "bad" : "good";
+  const baseTone = story.impact || world.finding ? "bad" : "good";
+  document.documentElement.dataset.tone = baseTone;
+  const resultBeats = (story.beats as any[]).filter((b) => b.result === "ok" || b.result === "fail").sort((a, b) => a.t - b.t);
 
   // ---------- skeleton ----------
   const themeBtn = h("button", { class: "btn", type: "button", "data-wow": "theme" });
@@ -62,6 +65,8 @@ function start(story: any) {
   svg.setAttribute("class", "map"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", "Blueprint map of the places and links");
   const sMap = h("div", { class: "scene s-map" }, svg);
   const sInside = h("div", { class: "scene s-inside" });
+  const sX = h("div", { class: "scene s-x" }); // the exploded view: where the moment lands, on the scene
+
   const sWhy = h("div", { class: "scene s-why" });
   const banner = h("div", { class: "finding-banner", "data-wow": "finding", role: "status" });
   const depthTag = h("p", { class: "depth-tag", "data-wow": "level" });
@@ -73,7 +78,7 @@ function start(story: any) {
   const endWrap = h("div", { class: "end-wrap" });
   const scan = h("div", { class: "scan", "aria-hidden": "true" });
   // One camera wraps the three scenes: a slow drift, a push-in at the moment, a pull-out after (all from t).
-  const cam = h("div", { class: "cam" }, sMap, sInside, sWhy);
+  const cam = h("div", { class: "cam" }, sMap, sInside, sX, sWhy);
   const stageLine = h("p", { class: "stage-line", "aria-hidden": "true" });
   const mTitle = h("div", { class: "m-title" }, h("span", { class: "m-title-t" }));
   const stage = h("main", { class: "stage", "data-wow": "stage" }, scan, cam, slam, h("div", { class: "stage-head" }, depthTag, nextChip, banner), stageLine, mTitle, endWrap);
@@ -118,12 +123,13 @@ function start(story: any) {
   const map = buildMap(world, svg, select);
   const inside = buildInside(world, sInside, select);
   const why = buildWhy(world, sWhy);
+  const xv = buildExplode(world, sX);
   // The dive aims at the focus box: its centre in scene pixels (layout, not zoomed).
   function setOrigins() {
     const p = world.focus ? map.nodePx(world.focus) : null;
     if (p) { stage.style.setProperty("--ox", p.x + "px"); stage.style.setProperty("--oy", p.y + "px"); }
   }
-  const relayoutAll = () => { inside.relayout(); setOrigins(); render(); };
+  const relayoutAll = () => { inside.relayout(); xv.relayout(); setOrigins(); render(); };
   requestAnimationFrame(relayoutAll);
   new ResizeObserver(() => relayoutAll()).observe(stage);
 
@@ -149,20 +155,34 @@ function start(story: any) {
       if (r.width < 1 || r.height < 1) return;
       obs.push({ x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height, wt: (el as HTMLElement).dataset.wow === "label" ? 1 : 0.04 });
     });
-    const score = (cx: number, ty: number) => {
+    // The words drawn on the map and in the layers count too (a node's name and address, a layer name), not only the boxes around them.
+    stage.querySelectorAll("svg text").forEach((el) => {
+      let op = 1; for (let n: Element | null = el; n && n !== stage; n = n.parentElement) op *= parseFloat(getComputedStyle(n).opacity);
+      if (getComputedStyle(el).visibility === "hidden" || op < 0.3) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      obs.push({ x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height, wt: 1 });
+    });
+    const score = (cx: number, ty: number, sw: number, sh: number) => {
       const a = cx - sw / 2 - gap, b = cx + sw / 2 + gap, c = ty - gap, d = ty + sh + gap;
       let v = 0;
       for (const o of obs) { const ox = Math.min(b, o.x + o.w) - Math.max(a, o.x), oy = Math.min(d, o.y + o.h) - Math.max(c, o.y); if (ox > 0 && oy > 0) v += ox * oy * o.wt; }
       return v;
     };
-    if (titleAt && titleAt.k === text && score(titleAt.x, titleAt.y + padY) === 0) return apply(titleAt.x, titleAt.y);
-    const low = sr.height * 0.85 - sh, cxs = [sr.width / 2, sw / 2 + padX / 2 + 24, sr.width - sw / 2 - padX / 2 - 24];
-    let best = { v: Infinity, x: cxs[0], ty: low };
-    for (const cx of cxs) for (let ty = low; ty >= 70; ty -= 24) {
-      const v = score(cx, ty);
-      if (v < best.v - 0.5) best = { v, x: cx, ty };
-      if (v === 0) break;
+    if (titleAt && titleAt.k === text && score(titleAt.x, titleAt.y + padY, sw, sh) === 0) return apply(titleAt.x, titleAt.y);
+    // The lowest band first, then up, then to the sides; if the picture is crowded, a smaller title (down to 68%) before one that covers words.
+    let best = { v: Infinity, x: sr.width / 2, ty: 0, k: 1 }, w0 = sw, h0 = sh;
+    const k0 = parseFloat(mTitle.style.getPropertyValue("--ts") || "1") || 1;
+    for (const k of [1, 0.82, 0.68]) {
+      const w = (w0 / k0) * k, h = (h0 / k0) * k, low = sr.height * 0.85 - h, cxs = [sr.width / 2, w / 2 + padX / 2 + 24, sr.width - w / 2 - padX / 2 - 24, sr.width * 0.35, sr.width * 0.65];
+      for (const cx of cxs) for (let ty = low; ty >= 70; ty -= 24) {
+        const v = score(cx, ty, w, h);
+        if (v < best.v - 0.5) best = { v, x: cx, ty, k };
+        if (v === 0) break;
+      }
+      if (best.v === 0) break;
     }
+    mTitle.style.setProperty("--ts", String(best.k));
     titleAt = { x: best.x, y: best.ty - padY, k: text };
     apply(titleAt.x, titleAt.y);
     function apply(x: number, y: number) { mTitle.style.left = x.toFixed(0) + "px"; mTitle.style.top = y.toFixed(0) + "px"; mTitle.style.bottom = "auto"; }
@@ -187,6 +207,7 @@ function start(story: any) {
 
   // ---------- camera: slow breathing, a drift toward the next speaker, a punch at the moment (all functions of t) ----------
   const smoothS = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+  const HANDOVER = 0.12; // where in the map-to-layers crossfade the map stops being rendered and the next view starts
   function camera(t: number, beat: any, next: any, mx: ReturnType<typeof momentFrame>) {
     if (ui.calm) return "none";
     const W = sMap.clientWidth, H = sMap.clientHeight, cx = W / 2, cy = H / 2;
@@ -221,8 +242,14 @@ function start(story: any) {
     // From 2x up the finding moment is a steady highlight: no beam, wave or flash (WCAG 2.3.1: at most 3 flashes a second).
     const still = clock.mode === "play" && clock.speed >= 2;
     const mx = momentFrame(world, t, { calm: ui.calm, still, freezeP: (clock as any).freezeP ?? null, fix: ui.fix });
+    // A climax is a break or a proof: red, whatever the story's usual tone (a rescue story stays green outside it).
+    // Red from a climax and from a failed step until a later step that went well (the story's own `result`), then green.
+    let lastRes = ""; for (const rb of resultBeats) if (rb.t <= t) lastRes = rb.result;
+    const tone = baseTone === "bad" || (mx.win && mx.m?.type === "climax") || lastRes === "fail" ? "bad" : "good";
+    if (document.documentElement.dataset.tone !== tone) document.documentElement.dataset.tone = tone;
     // The proof is one continuous zoom into the focus box (depth 2, then 3): the dive follows the moment, not the beat list.
     const diving = ui.manual === null && mx.win && mx.inside;
+    const onX = diving && xv.on; // the moment lands on the exploded view; without layers or parts it falls back to the parts panel
     const depth = ui.manual ?? (diving ? (mx.d >= 0.5 ? 3 : Math.min(2, Math.max(1, world.autoDepth(t)))) : world.autoDepth(t));
     lens.depth = depth; // __lens.state().depth always tells the depth on screen, also when the camera moved by itself
     const f: Frame = { t, bi, beat, next, depth, calm: ui.calm, still, fix: ui.fix, sel: ui.sel, sigAt: world.finding ? (ui.manual === null ? world.diveAt : world.finding.t) : 0, mx, pulses: pulsesAt(story, t) };
@@ -242,17 +269,20 @@ function start(story: any) {
     for (let d = 1; d <= 4; d++) toggle(stage, "at-" + d, depth === d);
     toggle(stage, "diving", diving);
     if (diving) {
-      const d = mx.d, sm = smoothS((d - 0.3) / 0.2);
-      sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - sm); sMap.style.visibility = sm < 0.99 ? "visible" : "hidden";
-      sInside.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sInside.style.opacity = String(sm); sInside.style.visibility = sm > 0.01 ? "visible" : "hidden";
-    } else for (const sc of [sMap, sInside]) {
+      // A hand-over, not a mix: the map fades and leaves (not rendered) before the next view is rendered, so two sets of boxes and labels
+      // are never on screen together at any speed (the map's boxes, scaled up, would also run over the controls). Both are faint at the cut.
+      const d = mx.d, sm = smoothS((d - 0.12) / 0.66), sIn = onX ? sX : sInside, mapOut = sm < HANDOVER;
+      sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - 0.9 * smoothS(sm / HANDOVER)); sMap.style.visibility = mapOut ? "visible" : "hidden";
+      sIn.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = String(0.1 + 0.9 * smoothS((sm - HANDOVER) / (1 - HANDOVER))); sIn.style.visibility = mapOut ? "hidden" : "visible";
+      (onX ? sInside : sX).style.visibility = "hidden"; // the other one stays out (the depth class would show the parts panel)
+    } else for (const sc of [sMap, sInside, sX]) {
       // Leaving the dive is a cut, not the depth animation: the scene must not slide back from its zoomed size.
       if (wasDiving) sc.style.transition = "none";
       sc.style.transform = ""; sc.style.opacity = ""; sc.style.visibility = "";
       if (wasDiving) { void sc.offsetWidth; sc.style.transition = ""; }
     }
     wasDiving = diving;
-    [sMap, sInside, sWhy].forEach((sc, i) => { const on = i === 0 ? depth <= 2 : i === 1 ? depth === 3 : depth === 4; sc.toggleAttribute("inert", !on); sc.setAttribute("aria-hidden", String(!on)); });
+    [sMap, sInside, sWhy, sX].forEach((sc, i) => { const on = i === 0 ? depth <= 2 : i === 1 ? depth === 3 && !onX : i === 2 ? depth === 4 : onX; sc.toggleAttribute("inert", !on); sc.setAttribute("aria-hidden", String(!on)); });
     depthBtns.forEach((b, i) => { toggle(b, "cur", depth === i + 1); b.setAttribute("aria-pressed", String(depth === i + 1)); });
     setText(depthHint, DEPTHS[depth - 1].hint);
     setText(depthTag, `Depth ${depth} of 4 · ${DEPTHS[depth - 1].name}`);
@@ -271,6 +301,7 @@ function start(story: any) {
     // Scenes.
     map.update(f);
     inside.update(f);
+    xv.update(f, onX);
     why.update(ui.fix);
 
     // Signature glow on the stage edge: a function of t, 1 s at the finding, then calm.

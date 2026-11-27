@@ -68,6 +68,17 @@ The proof is drawn only from `momentAt` and `pulsesAt` (see `src/moment.ts`), as
 - **Dead zone:** only real pulses are drawn; the camera drifts toward the next speaker.
 - **Calm and reduced motion:** no shake or drift, the zoom is a cut; at 2x and above there is no flash.
 
+## Goal 4, iteration 3: the exploded view
+
+At the climax the box pulls apart into its layers (`src/explode.ts`, own SVG projection, no CSS 3D). The layers come from the node's `software` list (or the part `layer`s); the parts are cards on the broken layer. The cause token drops through the layers to the one that broke, and that layer glows red. Fully generic: one layer (deploy-rollback) gives one slab.
+
+- **Lands on the scene:** no white document panel at the impact; the effect is a pill on the exploded view that dodges the labels. The title uses a frosted glow in light mode (the dark scrim is dark mode only), and the caption shows the cause (`cause` from the kit, else the path names).
+- **Try the fix:** the token stops at the gate card ("Fix stops it here"), the returning effect does not show, the title says "Fix stops it".
+- **Hand-over, not a mix:** the dive from the map to the layers fades the map to 10% and stops drawing it (`visibility: hidden`) early, then the layers fade in. The map's boxes, scaled up, never share the screen with the layers' labels or run over the controls, at any speed. The title takes the nearest free spot (it counts drawn words too) and shrinks to 68% in a crowded layout.
+- **Paper blueprint:** warm paper and a soft shadow in light mode; unrelated labels dim to 20% in beats 1 to 4.
+- **Map:** meaning-coloured links, a crossing-free fallback route (no stray line over a node), a linear next-step line with a moving head.
+- **Calm and 2x and up:** the explosion is a cut, no orbit, a steady (not pulsing) hit. Flash check (real luminance, 30 fps, 1280x800): light worst 1 per second; dark has tiny swings (2.5% of full brightness) that stay under the WCAG 10% rule, and a stricter relative count reads 3 per second at 4x and 8x.
+
 ## Stack and why
 
 | Part | Pick | Licence | Why |

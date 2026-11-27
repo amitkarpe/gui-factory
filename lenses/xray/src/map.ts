@@ -92,8 +92,8 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const liveGroups = groups.filter((id) => groupBox[id]).sort((a, b) => depthOf(b) - depthOf(a));
 
   // ---- draw ----
-  // Group titles and labels sit above the moving packet, so no line or trail ever runs through their words.
-  const L = { groups: s("g"), ring: s("g"), edges: s("g"), flow: s("g"), nodes: s("g"), beam: s("g"), pulse: s("g"), mk: s("g"), titles: s("g"), labels: s("g"), tags: s("g") };
+  // The moving packet, its trail and the next-step line run UNDER the boxes (no line over a box's words); group titles and labels sit above all.
+  const L = { groups: s("g"), ring: s("g"), edges: s("g"), flow: s("g"), pulse: s("g"), nodes: s("g"), beam: s("g"), mk: s("g"), titles: s("g"), labels: s("g"), tags: s("g") };
   const defs = s("defs");
   svg.append(defs, ...Object.values(L));
 
@@ -253,7 +253,8 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   // Arrival ping (a ring that spreads from the receiving box) and the "next" line that draws toward the next step.
   const ping = s("rect", { class: "ping", rx: 14, visibility: "hidden" });
   const nextLine = s("path", { class: "next-line", d: "", visibility: "hidden" });
-  L.pulse.append(nextLine, trail, selfRing, ping, dot);
+  const nextHead = s("circle", { class: "next-head", r: 5, visibility: "hidden" });
+  L.pulse.append(nextLine, nextHead, trail, selfRing, ping, dot);
   // Moment kit: the cause token, its trail, the effect pill, the ring at the impact and the pulses of the real requests.
   const mTrail = s("path", { class: "m-trail", d: "", visibility: "hidden" });
   const mTok = s("g", { class: "m-tok", visibility: "hidden" }, s("circle", { r: 20, class: "m-halo" }), s("circle", { r: 8.5, class: "m-core" }));
@@ -262,6 +263,39 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const mEff = s("g", { class: "m-eff", visibility: "hidden" }, s("rect", { x: -effW / 2, y: -13, width: effW, height: 26, rx: 13 }), s("text", { x: 0, y: 5, "text-anchor": "middle" }, effText));
   const mShock = s("rect", { class: "m-shock", rx: 14, visibility: "hidden" });
   const pulseEls = Array.from({ length: 6 }, () => s("circle", { class: "m-pulse", r: 5, visibility: "hidden" }));
+  // The effect pill keeps clear of every box and label, and inside the stage (under the buttons and above the bottom strip): the nearest free spot to (x, y + 26).
+  const freeSpot = (ax: number, ay: number) => {
+    const ex = Math.max(vx + effW / 2 + 8, Math.min(vx + vw - effW / 2 - 8, ax)); // inside the picture
+    let px = ex, py = ay - 26;
+    const top = vy + 60, bot = vy + vh - 6, cand: [number, number][] = [];
+    for (let dy = -200; dy <= 200; dy += 24) for (let dx = -360; dx <= 360; dx += 40) cand.push([dx, dy]);
+    cand.sort((a, b) => Math.hypot(a[0], a[1] - 26) - Math.hypot(b[0], b[1] - 26));
+    // Pass 1 keeps the usual air around boxes and labels; pass 2 keeps only a thin gap; pass 3 takes the spot that covers least.
+    const inside = (cx: number, cy: number) => cx >= vx + effW / 2 + 8 && cx <= vx + vw - effW / 2 - 8 && cy - 14 >= top && cy + 14 <= bot;
+    const pillBox = (cx: number, cy: number) => ({ x: cx - effW / 2, y: cy - 14, w: effW, h: 28 });
+    const shrink = (t: Box, g: number) => ({ x: t.x + g, y: t.y + g, w: t.w - 2 * g, h: t.h - 2 * g });
+    let found = false;
+    for (const g of [0, 6]) {
+      for (const [dx, dy] of cand) {
+        const cx = ex + dx, cy = ay + dy;
+        if (!inside(cx, cy)) continue;
+        if (!taken.some((t) => hit(shrink(t, g), pillBox(cx, cy)))) { px = cx; py = cy; found = true; break; }
+      }
+      if (found) break;
+    }
+    if (!found) {
+      // A tight layout: a fine search for the spot that covers the least of the boxes and labels themselves (not their air).
+      let least = Infinity;
+      for (let dy = -200; dy <= 200; dy += 3) for (let dx = -360; dx <= 360; dx += 12) {
+        const cx = ex + dx, cy = ay + dy;
+        if (!inside(cx, cy)) continue;
+        const bx = pillBox(cx, cy);
+        const area = taken.reduce((a, t) => { const r = shrink(t, 6); return a + Math.max(0, Math.min(r.x + r.w, bx.x + bx.w) - Math.max(r.x, bx.x)) * Math.max(0, Math.min(r.y + r.h, bx.y + bx.h) - Math.max(r.y, bx.y)); }, 0) + 0.01 * Math.hypot(dx, dy - 26);
+        if (area < least) { least = area; px = cx; py = cy; }
+      }
+    }
+    return { x: px, y: Math.max(top + 14, Math.min(bot - 14, py)) }; // also when no spot was free
+  };
   L.mk.append(mShock, mTrail, ...pulseEls, mTok, mEff);
   const routeCache = new Map<string, { pts: { x: number; y: number }[]; len: number[]; total: number }>();
   const centre = (id: string) => ({ x: nodeBox[id].x + nodeBox[id].w / 2, y: nodeBox[id].y + nodeBox[id].h / 2 });
@@ -270,7 +304,13 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     if (!routeCache.has(key)) {
       const e = edgeEls.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
       let pts = e ? (e.a === a ? e.pts : e.pts.slice().reverse()) : [];
-      if (!pts.length) { const p = centre(a), q = centre(b); const mx = (p.x + q.x) / 2, my = Math.min(p.y, q.y) - 60; pts = [p, { x: mx, y: my }, q]; }
+      if (!pts.length) {
+        // No link drawn between the two: the way is the first of a few simple lines that crosses no other box (never a line over a box's words).
+        const p = centre(a), q = centre(b), mx = (p.x + q.x) / 2, others = Object.keys(nodeBox).filter((id) => id !== a && id !== b).map((id) => nodeBox[id]);
+        const crossings = (c: { x: number; y: number }[]) => { let n = 0; for (let i = 0; i + 1 < c.length; i++) for (let k = 0; k <= 24; k++) { const x = c[i].x + (c[i + 1].x - c[i].x) * k / 24, y = c[i].y + (c[i + 1].y - c[i].y) * k / 24; if (others.some((o) => x > o.x - 6 && x < o.x + o.w + 6 && y > o.y - 6 && y < o.y + o.h + 6)) n++; } return n; };
+        const cands = [[p, q], [p, { x: mx, y: Math.min(p.y, q.y) - 60 }, q], [p, { x: p.x, y: q.y }, q], [p, { x: q.x, y: p.y }, q], [p, { x: mx, y: Math.max(p.y, q.y) + 60 }, q]];
+        pts = cands.map((c) => ({ c, n: crossings(c) })).sort((u, v) => u.n - v.n)[0].c;
+      }
       const len = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
       routeCache.set(key, { pts, len, total: len.reduce((x, y) => x + y, 0) });
     }
@@ -394,16 +434,18 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     } else ping.setAttribute("visibility", "hidden");
     const popId = dest && !quiet && f.t >= arrive && q < 1 ? dest : null;
     if (popId !== poppedId) { if (poppedId && nodeEls[poppedId] && introDone) nodeEls[poppedId].style.transform = ""; poppedId = popId; }
-    if (popId && introDone) nodeEls[popId].style.transform = `scale(${(1 + 0.07 * Math.sin(Math.PI * q)).toFixed(3)})`;
+    if (popId && introDone) nodeEls[popId].style.transform = `scale(${(1 + 0.045 * Math.sin(Math.PI * q)).toFixed(3)})`;
     // The next link draws toward the next step, so the wait is never a still picture. It ends exactly when the next packet starts.
     const nb = f.next, nFrom = nb ? world.actorNode(nb.from) : null, nTo = nb ? world.actorNode(nb.to) : null;
     if (nb && nFrom && nTo && nFrom !== nTo && f.depth <= 2 && !f.calm) {
       const r = route(nFrom, nTo);
-      const k = ease(clamp01((f.t - arrive) / Math.max(0.2, nb.t - arrive)));
+      // Linear: something moves at an even pace in every second of the wait, and the head dot shows where it is.
+      const k = clamp01((f.t - arrive) / Math.max(0.2, nb.t - arrive));
       const at = along(r, k);
       nextLine.setAttribute("d", [...r.pts.slice(0, at.i + 1), at].map((u, i) => (i ? "L" : "M") + u.x.toFixed(1) + " " + u.y.toFixed(1)).join(" "));
       nextLine.setAttribute("visibility", k > 0.001 ? "inherit" : "hidden");
-    } else nextLine.setAttribute("visibility", "hidden");
+      nextHead.setAttribute("cx", at.x.toFixed(1)); nextHead.setAttribute("cy", at.y.toFixed(1)); nextHead.setAttribute("visibility", k > 0.001 && k < 0.999 ? "inherit" : "hidden");
+    } else { nextLine.setAttribute("visibility", "hidden"); nextHead.setAttribute("visibility", "hidden"); }
 
     // Signature: X-ray beam through the focus, reach ring grows to the wall and stops there.
     if (fb && beam && !world.climax) {
@@ -456,7 +498,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       }
       fixTag?.setAttribute("visibility", blocked && mx.impacted ? "inherit" : "hidden");
     }
-    if (mx.win) { for (const el of [dot, selfRing, ping, nextLine]) el.setAttribute("visibility", "hidden"); trail.setAttribute("d", ""); }
+    if (mx.win) { for (const el of [dot, selfRing, ping, nextLine, nextHead]) el.setAttribute("visibility", "hidden"); trail.setAttribute("d", ""); }
     // The cause token travels the real path; the effect comes back along the same line.
     const rt = mx.seq.length >= 2 ? routeOfSeq(mx.seq) : null;
     const sm = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
@@ -468,13 +510,13 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     } else { mTok.setAttribute("visibility", "hidden"); mTrail.setAttribute("visibility", "hidden"); }
     if (rt && mx.mapE >= 0 && effText) {
       const at = along(rt, 1 - sm(mx.mapE));
-      const ex = Math.max(vx + effW / 2 + 8, Math.min(vx + vw - effW / 2 - 8, at.x)); // the pill stays inside the picture
-      mEff.setAttribute("transform", `translate(${ex.toFixed(1)} ${(at.y - 26).toFixed(1)})`); mEff.setAttribute("visibility", "inherit");
+      const sp = freeSpot(at.x, at.y), px = sp.x, py = sp.y;
+      mEff.setAttribute("transform", `translate(${px.toFixed(1)} ${py.toFixed(1)})`); mEff.setAttribute("visibility", mx.d > 0.3 ? "hidden" : "inherit");
     } else if (rt && effText && !story.impact && mx.m?.type === "climax" && mx.m.phase === "aftermath" && mx.tNode && nodeBox[mx.tNode]) {
       // No reach data (nothing to widen into a blast radius): the aftermath shows what the story has. The path stays lit and the effect rests on the target.
       const nb = nodeBox[mx.tNode], p = mx.m.p, o = Math.min(sm(p / 0.25), 1 - sm((p - 0.8) / 0.2));
-      const ex = Math.max(vx + effW / 2 + 8, Math.min(vx + vw - effW / 2 - 8, nb.x + nb.w / 2));
-      mEff.setAttribute("transform", `translate(${ex.toFixed(1)} ${(nb.y + nb.h + 24).toFixed(1)})`); mEff.style.opacity = o.toFixed(2); mEff.setAttribute("visibility", "inherit");
+      const sp = freeSpot(nb.x + nb.w / 2, nb.y + nb.h);
+      mEff.setAttribute("transform", `translate(${sp.x.toFixed(1)} ${sp.y.toFixed(1)})`); mEff.style.opacity = o.toFixed(2); mEff.setAttribute("visibility", "inherit");
       mTrail.setAttribute("d", rt.pts.map((q, i) => (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1)).join(" ")); mTrail.style.opacity = (0.85 * o).toFixed(2); mTrail.setAttribute("visibility", "inherit");
     } else mEff.setAttribute("visibility", "hidden");
     if (mx.m?.phase !== "aftermath") { mEff.style.opacity = ""; mTrail.style.opacity = ""; }

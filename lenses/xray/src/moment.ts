@@ -22,7 +22,12 @@ export interface MFrame {
   mapE: number; inE: number; // the effect coming back
   flash: number; // the one flash, 0..1
   shock: number; // ring spreading from the target at the impact, 0..1 (-1 = none)
-  impacted: boolean; // from the impact on the target stays red
+  impacted: boolean; // t is past the impact
+  struck: boolean; // past the impact and not stopped by the fix: the target stays red
+  blocked: boolean; // "Try the fix" is on and the gate stops the cause: no effect comes back
+  open: number; // the target pulls apart into its layers (exploded view), 0..1
+  orbit: number; // the slow turn of the exploded view, 0..1
+  hit: number; // the box itself flashes, 0..1 (local to the scene; the stage flash is `flash`)
   afterP: number; // blast radius grows, then stays (0..1)
   titleOn: number; // 0..1
   title: string;
@@ -37,7 +42,7 @@ export interface MFrame {
 }
 
 export const NO_MOMENT = (): MFrame => ({
-  m: null, climax: false, iso: 0, d: 0, zoom: 1, mapC: -1, inC: -1, mapE: -1, inE: -1, flash: 0, shock: -1, impacted: false, afterP: 0,
+  m: null, climax: false, iso: 0, d: 0, zoom: 1, mapC: -1, inC: -1, mapE: -1, inE: -1, flash: 0, shock: -1, impacted: false, struck: false, blocked: false, open: 0, orbit: 0, hit: 0, afterP: 0,
   titleOn: 0, title: "", line: "", stage: "", nodes: new Set(), parts: new Set(), tNode: null, tPart: null, seq: [], inParts: [], inside: false, win: false,
 });
 
@@ -53,6 +58,9 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   const story = world.story, w = climaxWindow(world);
   const climaxT = world.climax ? world.climax.t : Infinity;
   f.impacted = t >= climaxT && !!world.climax;
+  // "Try the fix": the gate stops the cause. Nothing is struck, no effect comes back, the picture turns green.
+  const blocked = o.fix && !!world.gate && !!world.climax;
+  f.blocked = blocked; f.struck = f.impacted && !blocked;
   const m = momentAt(story, t);
   // After the aftermath the blast radius stays on the map: the story keeps what it learned.
   f.afterP = !w || !world.climax ? 0 : t > w[1] ? 1 : m && m.type === "climax" && m.phase === "aftermath" ? smooth(m.p / 0.8) : t > climaxT ? 0 : 0;
@@ -90,39 +98,48 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   // Colour isolation: drains in over the first part of the anticipation, holds, comes back in the aftermath.
   f.iso = m.phase === "anticipation" ? smooth(p / 0.3) : m.phase === "aftermath" ? 1 - smooth(p / 0.4) : 1;
   // The dive: one continuous zoom into the target (anticipation), a hold at the impact, a pull-out (reveal and aftermath).
-  // Anticipation: the token reaches the box on the map (0 to .42), the camera dives in (.3 to .7), the token runs on inside (.6 to 1).
-  let d = m.phase === "anticipation" ? smooth((p - 0.3) / 0.4) : m.phase === "impact" ? 1 : m.phase === "reveal" ? 1 - smooth((p - 0.3) / 0.25) : 0;
-  if (o.calm) d = d >= 0.5 ? 1 : 0;
-  f.d = d;
+  // Anticipation: the token reaches the box on the map (0 to .3), the camera dives in (.18 to .55), the box pulls apart into its layers
+  // (.35 to .65), the token drops through them and runs on its parts (.5 to 1). Calm: the same steps as cuts.
+  let d = m.phase === "anticipation" ? smooth((p - 0.18) / 0.37) : m.phase === "impact" ? 1 : m.phase === "reveal" ? 1 - smooth((p - 0.32) / 0.25) : 0;
+  let open = m.phase === "anticipation" ? smooth((p - 0.35) / 0.3) : m.phase === "impact" ? 1 : m.phase === "reveal" ? 1 - smooth((p - 0.3) / 0.2) : 0;
+  if (o.calm) { d = d >= 0.5 ? 1 : 0; open = open >= 0.5 ? 1 : 0; if (m.phase === "reveal") d = open; } // one cut out, never the empty inside view between two cuts
+  f.d = d; f.open = open; f.orbit = motion ? open : 0;
   // The cause goes out in the anticipation; the effect comes back in the reveal.
   const c = m.phase === "anticipation" ? p : m.phase === "impact" ? 1 : -1;
   if (c >= 0) {
-    if (hasMap && hasIn) { f.mapC = Math.min(1, c / 0.42); f.inC = c >= 0.6 ? (c - 0.6) / 0.4 : -1; }
+    if (hasMap && hasIn) { f.mapC = Math.min(1, c / 0.3); f.inC = c >= 0.5 ? (c - 0.5) / 0.5 : -1; }
     else if (hasMap) f.mapC = c; else if (hasIn) f.inC = c;
   }
-  if (m.phase === "reveal" && f.m) {
+  // With the fix the token rests at the gate while the picture is still inside the box.
+  if (blocked && m.phase === "reveal" && hasIn) f.inC = 1;
+  if (m.phase === "reveal" && f.m && !blocked) {
     const e = p;
-    if (hasMap && hasIn) { f.inE = e < 0.35 ? e / 0.35 : -1; f.mapE = e >= 0.45 ? (e - 0.45) / 0.55 : -1; }
+    if (hasMap && hasIn) { f.inE = e < 0.3 ? e / 0.3 : -1; f.mapE = e >= 0.45 ? (e - 0.45) / 0.55 : -1; }
     else if (hasMap) f.mapE = e; else if (hasIn) f.inE = e;
   }
   // Impact: ONE flash (a red tint, never white), a ring from the target, a small punch-in. The freeze frame is read from the player.
   const fz = o.freezeP;
   if (!o.calm && !o.still) {
-    if (m.phase === "impact") { f.flash = 0.22 * (1 - 0.5 * (fz ?? 0.4)); f.shock = fz ?? 0.4; }
-    else if (m.phase === "reveal") { f.flash = 0.11 * Math.pow(1 - clamp01(p / 0.2), 2); f.shock = 0.4 + 0.6 * clamp01(p / 0.35); if (p > 0.35) f.shock = -1; }
-  }
+    if (!blocked && m.phase === "impact") { f.flash = 0.22 * (1 - 0.5 * (fz ?? 0.4)); f.shock = fz ?? 0.4; f.hit = 1 - 0.5 * (fz ?? 0.4); }
+    else if (!blocked && m.phase === "reveal") { f.flash = 0.11 * Math.pow(1 - clamp01(p / 0.2), 2); f.shock = 0.4 + 0.6 * clamp01(p / 0.35); if (p > 0.35) f.shock = -1; f.hit = 0.5 * Math.pow(1 - clamp01(p / 0.35), 2); }
+  } else if (!blocked && !o.calm && (m.phase === "impact" || m.phase === "reveal")) f.hit = 0.5; // 2x and up: a steady glow, no flash
   // The camera: a slow push-in through the anticipation, a small punch at the impact, back out in the reveal.
   f.zoom = !motion ? 1 : m.phase === "anticipation" ? 1 + 0.05 * smooth(p / 0.6) : m.phase === "impact" ? 1.09 : m.phase === "reveal" ? 1 + 0.09 * (1 - smooth(p / 0.5)) : 1;
   // The title is on the scene from the reveal; it fades during the aftermath.
   f.titleOn = m.phase === "reveal" ? smooth(p / 0.25) : m.phase === "aftermath" ? 1 - smooth((p - 0.45) / 0.45) : 0;
-  // Words: at most 8 on the stage; the caption line holds the plain sentence (cause, effect, aftermath).
+  // Words: at most 8 on the stage; the caption line holds the plain sentence: the cause while it travels, then the effect, then the aftermath.
+  // With the fix on, the title says so and the cause stops at the gate.
   const names = m.path.map((id: string) => places[id]?.name || id);
+  const fx = story.lesson?.fix, gateName = world.gate ? places[world.gate]?.name || world.gate : "";
+  const stopped = `With the fix${fx?.after ? " (" + fx.after + ")" : ""}: stopped at ${gateName}`;
+  if (blocked) f.title = "Fix stops it";
+  const cause = (m as any).cause ? String((m as any).cause) : `${[actorName, ...names.filter((n: string, i: number) => i > 0 || n !== actorName)].join(" → ")}`;
   if (m.phase === "anticipation" || m.phase === "impact") {
     f.stage = words(`${actorName} → ${targetName}`, 8);
-    f.line = `Cause: ${[actorName, ...names.filter((n: string, i: number) => i > 0 || n !== actorName)].join(" → ")}`;
+    f.line = `Cause: ${cause}`;
   } else if (m.phase === "reveal") {
     f.stage = "";
-    f.line = m.effect ? `Effect: ${m.effect} comes back to ${actorName}` : `Effect: ${targetName} reacts`;
-  } else { f.stage = ""; f.line = m.aftermath || ""; }
+    f.line = blocked ? stopped : m.effect ? `Effect: ${m.effect} comes back to ${actorName}` : `Effect: ${targetName} reacts`;
+  } else { f.stage = ""; f.line = blocked ? stopped : m.aftermath || ""; }
   return f;
 }
