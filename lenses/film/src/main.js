@@ -99,7 +99,7 @@ async function start() {
     else if (/^[1-4]$/.test(e.key) && tag !== "INPUT") lens.setDepth(+e.key);
   });
 
-  // ---- labels: DOM buttons that sit on their part, never collide, and are exported for the gate (R14)
+  // ---- labels: DOM buttons that sit on their part and never collide; the gate measures them as data-wow="label" (R14)
   const labelEls = new Map(), leaders = $("leaders"), labelsBox = $("labels");
   const residents = new Map();
   for (const [aid, a] of Object.entries(A)) { if (!residents.has(a.place)) residents.set(a.place, []); residents.get(a.place).push(aid); }
@@ -115,13 +115,15 @@ async function start() {
       kids.push(el("span", { cls: "name", text: p.short || p.name }));
       if (a.kind === "node" && p.port != null) kids.push(el("span", { cls: "sub", text: ":" + p.port }));
       if (a.kind === "part") { const h = p.hit === "entry" ? "entry" : p.hit === "path" ? "path" : null; if (h) kids.push(el("span", { cls: "hit " + h, text: h })); }
+      // the name starts with the visible text (axe label-content-name-mismatch); the rest is for screen readers only
       const who = dots.map((aid) => A[aid].name).join(", ");
-      node = el("button", { type: "button", cls: "lbl " + a.kind, "data-wow": "label", "data-place": a.id, "aria-label": p.name + (who ? ", " + who : "") + ". Go deeper", onclick: () => select(a.id) }, ...kids);
+      const more = [p.short && p.short !== p.name ? p.name : null, who || null].filter(Boolean).join(", ");
+      kids.push(el("span", { cls: "sr", text: (more ? ", " + more : "") + ". Go deeper" }));
+      node = el("button", { type: "button", cls: "lbl " + a.kind, "data-wow": "label", "data-place": a.id, onclick: () => select(a.id) }, ...kids);
     }
     node.hidden = true; labelsBox.append(node);
     const rec = { node, w: 0, h: 0 }; labelEls.set(a.id, rec); return rec;
   }
-  let exported = [];
   const hit = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
   function placeLabels(t) {
     const b = M.at(t).beat, d = view.depth;
@@ -140,7 +142,6 @@ async function start() {
       .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "banner", "stamp"].includes(n.id))).map((n) => rel(n.getBoundingClientRect()));
     const orbs = world.orbBoxes(); // labels never sit on an actor
     const placed = [], used = new Set(); let lines = "";
-    exported = [];
     for (const a of want) {
       const L = labelFor(a);
       L.node.hidden = false;
@@ -163,9 +164,7 @@ async function start() {
       L.node.classList.toggle("sel", a.id === view.selected && a.id !== b.place);
       L.node.classList.toggle("dim", d >= 3 && a.kind === "node" && a.id !== M.focusNode && a.id !== view.selected);
       const ex = Math.max(ok.x, Math.min(x, ok.x + w)), ey = Math.max(ok.y, Math.min(y, ok.y + h));
-      if (Math.hypot(ex - x, ey - y) > 10 && a.kind !== "area" && a.kind !== "network" && a.kind !== "outside") lines += '<line x1="' + x.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '"/>';
-      exported.push({ x: Math.round(ok.x), y: Math.round(ok.y), w, h, text: L.node.textContent, id: a.id, kind: a.kind });
-    }
+      if (Math.hypot(ex - x, ey - y) > 10 && a.kind !== "area" && a.kind !== "network" && a.kind !== "outside") lines += '<line x1="' + x.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '"/>';    }
     for (const [id, L] of labelEls) if (!used.has(id)) L.node.hidden = true;
     leaders.innerHTML = lines; // numbers only, never story text
   }
@@ -188,15 +187,16 @@ async function start() {
     const kv = (pairs) => { const dl = el("dl", { cls: "kv" }); for (const [k2, v] of pairs) if (v != null && v !== "") dl.append(el("dt", { text: k2 }), el("dd", { text: String(v) })); return dl; };
     const pickBtn = (id) => el("button", { type: "button", onclick: () => select(id) }, P[id].name);
     if (view.depth === 2) {
+      // the place's links come first and "Inside" is a row of chips, so every button sits in the drawer's first screen
       add(el("p", { text: p.about || p.note || p.caption || "" }));
-      const host = M.parentOf(sel);
-      add(kv([["Kind", p.kind], ["Inside", host ? P[host].name : null], ["Address", p.ip], ["Network", p.cidr], ["Port", p.port], ["Service", p.service], ["Software", p.software]]));
       const links = (story.links || []).filter((l) => l.a === sel || l.b === sel);
       if (links.length) add(el("h4", { text: "Connections" }), el("ul", {}, ...links.map((l) => { const other = l.a === sel ? l.b : l.a; return el("li", {}, P[other] ? pickBtn(other) : "", " — ", l.label, l.blocked ? el("span", { cls: "tag", text: "blocked" }) : null); })));
+      const kidsOf = M.kids.get(sel) || [];
+      if (kidsOf.length) add(el("h4", { text: "Inside" }), el("ul", { cls: "chips" }, ...kidsOf.map((id) => el("li", {}, pickBtn(id)))));
+      const host = M.parentOf(sel);
+      add(kv([["Kind", p.kind], ["Inside", host ? P[host].name : null], ["Address", p.ip], ["Network", p.cidr], ["Port", p.port], ["Service", p.service], ["Software", p.software]]));
       const here = residents.get(sel) || [];
       if (here.length) add(el("h4", { text: "Who works here" }), el("ul", {}, ...here.map((aid) => el("li", {}, el("span", { cls: "cast", style: "background:" + (A[aid].color || "#888") }), A[aid].name + " — " + A[aid].role))));
-      const kidsOf = M.kids.get(sel) || [];
-      if (kidsOf.length) add(el("h4", { text: "Inside" }), el("ul", {}, ...kidsOf.map((id) => el("li", {}, pickBtn(id)))));
       if (dep) add(el("p", { cls: "why", text: dep.why }));
     } else if (view.depth === 3) {
       const node = P[sel].kind === "part" ? M.parentOf(sel) || sel : sel;
@@ -318,7 +318,9 @@ async function start() {
   }
 
   // ---- the contract for the gate and the validator (blocks/player/lens.mjs)
-  const lens = exposeLens(player, { onDepth, onCalm, labels: () => exported.map((x) => ({ ...x })), calm: prefersCalm() || q.get("calm") === "1" });
+  // labels() is [] on purpose: every label is a DOM button marked data-wow="label", so the gate measures the real boxes,
+  // and no text is drawn inside the canvas (blocks/player README: "DOM lenses: []").
+  const lens = exposeLens(player, { onDepth, onCalm, labels: () => [], calm: prefersCalm() || q.get("calm") === "1" });
   setTheme(view.theme, false); onCalm(lens.calmOn); layoutStage();
   if (q.get("depth")) lens.setDepth(+q.get("depth"));
   if (q.get("t")) player.seek(+q.get("t"));
