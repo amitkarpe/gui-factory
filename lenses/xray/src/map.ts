@@ -16,12 +16,20 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
 
   // Node content is measured first, so the box always fits its words.
   const inner = NODE_W - PAD * 2;
-  const content: Record<string, { name: string[]; cap: string[]; detail: string[]; actors: { id: string; x: number; y: number }[]; h: number }> = {};
+  const content: Record<string, { name: string[]; cap: string[]; detail: { text: string; len: number }[]; actors: { id: string; x: number; y: number }[]; h: number }> = {};
   for (const id of world.nodes) {
     const p = places[id];
     const name = wrap(p.name, F_NAME, inner, 2);
     const cap = wrap(p.caption || p.note || "", F_SMALL, inner, 2);
-    const detail = wrap([p.port != null ? `port ${p.port}` : "", p.ip || "", p.service || ""].filter(Boolean).join(" · "), F_MONO, inner, 2);
+    // Real detail from the story: the IP on one line, the software on the next (the port is a badge on the box edge).
+    // One text per item, never split across lines: a wrapped line could leave a lone token (such as "PHP 7.2.3") on its own.
+    // A line a little too wide is squeezed to fit; a much longer one ends in an ellipsis.
+    const detail = [p.ip, p.service].filter(Boolean).map((v) => {
+      const text = String(v), w = measure(text, F_MONO);
+      if (w <= inner) return { text, len: 0 };
+      if (w <= inner * 1.35) return { text, len: inner };
+      return { text: wrap(text, F_MONO, inner, 1)[0], len: 0 };
+    });
     // Actor chips: a dot and a name, wrapped in rows.
     const acts = Object.keys(story.actors || {}).filter((a) => world.actorNode(a) === id);
     const chips: { id: string; x: number; y: number }[] = [];
@@ -114,7 +122,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const curve = (pts: { x: number; y: number }[]) => pts.map((p, i) => (i ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1)).join(" ");
   // Labels sit on their line, in a spot that covers no box and no other label.
   const hit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  const taken: Box[] = Object.values(nodeBox).map((b) => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 }));
+  const taken: Box[] = Object.values(nodeBox).map((b) => ({ x: b.x - 6, y: b.y - 12, w: b.w + 12, h: b.h + 18 }));
   for (const id of liveGroups) { const b = groupBox[id]; taken.push({ x: b.x, y: b.y, w: Math.min(b.w, measure(places[id].name, F_GROUP) + 40), h: 34 }); }
   const pointAt = (pts: { x: number; y: number }[], f: number) => {
     const len = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
@@ -167,12 +175,19 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     const b = nodeBox[id], c = content[id], p = places[id];
     const el = s("g", { class: "node" + (id === world.focus ? " focus" : ""), "data-id": id, "data-wow": "part", tabindex: 0, role: "button", "aria-describedby": "hint-trace" });
     el.append(s("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 10, class: "node-box" }));
+    // A port badge sits on the top edge, like a socket on a real drawing.
+    if (p.port != null) {
+      const label = ":" + p.port, bw = measure(label, F_MONO) + 14;
+      el.append(s("g", { class: "port-badge" },
+        s("rect", { x: b.x + b.w - bw - 10, y: b.y - 6, width: bw, height: 20, rx: 6 }),
+        s("text", { x: b.x + b.w - bw - 3, y: b.y + 8.5 }, label)));
+    }
     let y = b.y + PAD + 15;
     for (const line of c.name) { el.append(s("text", { x: b.x + PAD, y, class: "n-name" }, line)); y += 21; }
     if (c.cap.length) { y += 2; for (const line of c.cap) { el.append(s("text", { x: b.x + PAD, y, class: "n-cap" }, line)); y += 18; } }
     // Ports and addresses are always on the node, so the first view already reads like a real system.
     const det = s("g", {});
-    c.detail.forEach((line, k) => det.append(s("text", { x: b.x + PAD, y: y + 1 + k * 17, class: "n-det" }, line)));
+    c.detail.forEach((line, k) => det.append(s("text", { x: b.x + PAD, y: y + 1 + k * 17, class: "n-det", textLength: line.len || null, lengthAdjust: line.len ? "spacingAndGlyphs" : null }, line.text)));
     el.append(det);
     const rowY = y + (c.detail.length ? c.detail.length * 17 : 8);
     const chips = s("g", {});
