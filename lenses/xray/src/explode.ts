@@ -172,7 +172,7 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
     const list = blocked && gateIdx >= 0 ? route.slice(0, gateIdx + 1) : route.length ? route : [first];
     const R: P3[] = [{ x: -hw - 130, y: first.y, z: zTop }, { x: first.x, y: first.y, z: zTop }, { x: first.x, y: first.y, z: zOn }, ...list.slice(1).map((c) => ({ x: c.x, y: c.y, z: zOn }))];
     const seg = R.slice(1).map((p, i) => dist(p, R[i])), total = seg.reduce((a, b) => a + b, 0) || 1;
-    const dropEnd = seg[0] + seg[1] + seg[2];
+    const dropEnd = (seg[0] || 0) + (seg[1] || 0); // the lead-in and the drop: the token is then on the first card (a one-part route has no seg[2])
     const tokF = mx.inC >= 0 ? smooth(mx.inC) : mx.impacted && mx.open > 0 ? 1 : -1;
     const reached = tokF * total;
     const cut = tokF >= 0 ? along(R, tokF) : [];
@@ -214,7 +214,8 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
       place(e.label, lr, e.text, 16); obstacles.push(lr); rects[c.id] = lr;
       if (e.tag && e.ttext) { const tw = measure(c.tag, F_TAG) + 14, r: Rect = { x: lr.x - tw - 4, y: lr.y + 1, w: tw, h: 20 }; place(e.tag, r, e.ttext, 14.5); obstacles.push(r); } // the tag sits just left of the part's name
       const k = route.findIndex((q) => q.id === c.id), cut2 = blocked && gateIdx >= 0 && k > gateIdx;
-      const at = k < 0 ? Infinity : dropEnd + seg.slice(3, 3 + k).reduce((a, q) => a + q, 0) - 0.5; // the length of route at which the token is on this card
+      const at0 = k < 0 ? Infinity : dropEnd + seg.slice(2, 2 + k).reduce((a, q) => a + (q || 0), 0) - 0.5; // the length of route at which the token is on this card
+      const at = Number.isFinite(at0) || at0 === Infinity ? at0 : Infinity; // never NaN
       const lit = k >= 0 && !cut2 && reached >= at;
       const isT = c.id === mx.tPart;
       for (const el of [e.g, e.label, ...(e.tag ? [e.tag] : [])]) { (el as SVGElement).style.opacity = cardsOn.toFixed(2); (el as SVGElement).style.visibility = cvis; }

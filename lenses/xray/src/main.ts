@@ -38,6 +38,7 @@ function start(story: any) {
   // Good news (a rescue) is drawn in green, a bug that was proven in red.
   const baseTone = story.impact || world.finding ? "bad" : "good";
   document.documentElement.dataset.tone = baseTone;
+  const resultBeats = (story.beats as any[]).filter((b) => b.result === "ok" || b.result === "fail").sort((a, b) => a.t - b.t);
 
   // ---------- skeleton ----------
   const themeBtn = h("button", { class: "btn", type: "button", "data-wow": "theme" });
@@ -227,7 +228,9 @@ function start(story: any) {
     const still = clock.mode === "play" && clock.speed >= 2;
     const mx = momentFrame(world, t, { calm: ui.calm, still, freezeP: (clock as any).freezeP ?? null, fix: ui.fix });
     // A climax is a break or a proof: red, whatever the story's usual tone (a rescue story stays green outside it).
-    const tone = mx.win && mx.m?.type === "climax" ? "bad" : baseTone;
+    // Red from a climax and from a failed step until a later step that went well (the story's own `result`), then green.
+    let lastRes = ""; for (const rb of resultBeats) if (rb.t <= t) lastRes = rb.result;
+    const tone = baseTone === "bad" || (mx.win && mx.m?.type === "climax") || lastRes === "fail" ? "bad" : "good";
     if (document.documentElement.dataset.tone !== tone) document.documentElement.dataset.tone = tone;
     // The proof is one continuous zoom into the focus box (depth 2, then 3): the dive follows the moment, not the beat list.
     const diving = ui.manual === null && mx.win && mx.inside;

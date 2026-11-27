@@ -263,6 +263,39 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const mEff = s("g", { class: "m-eff", visibility: "hidden" }, s("rect", { x: -effW / 2, y: -13, width: effW, height: 26, rx: 13 }), s("text", { x: 0, y: 5, "text-anchor": "middle" }, effText));
   const mShock = s("rect", { class: "m-shock", rx: 14, visibility: "hidden" });
   const pulseEls = Array.from({ length: 6 }, () => s("circle", { class: "m-pulse", r: 5, visibility: "hidden" }));
+  // The effect pill keeps clear of every box and label, and inside the stage (under the buttons and above the bottom strip): the nearest free spot to (x, y + 26).
+  const freeSpot = (ax: number, ay: number) => {
+    const ex = Math.max(vx + effW / 2 + 8, Math.min(vx + vw - effW / 2 - 8, ax)); // inside the picture
+    let px = ex, py = ay - 26;
+    const top = vy + 60, bot = vy + vh - 6, cand: [number, number][] = [];
+    for (let dy = -200; dy <= 200; dy += 24) for (let dx = -360; dx <= 360; dx += 40) cand.push([dx, dy]);
+    cand.sort((a, b) => Math.hypot(a[0], a[1] - 26) - Math.hypot(b[0], b[1] - 26));
+    // Pass 1 keeps the usual air around boxes and labels; pass 2 keeps only a thin gap; pass 3 takes the spot that covers least.
+    const inside = (cx: number, cy: number) => cx >= vx + effW / 2 + 8 && cx <= vx + vw - effW / 2 - 8 && cy - 14 >= top && cy + 14 <= bot;
+    const pillBox = (cx: number, cy: number) => ({ x: cx - effW / 2, y: cy - 14, w: effW, h: 28 });
+    const shrink = (t: Box, g: number) => ({ x: t.x + g, y: t.y + g, w: t.w - 2 * g, h: t.h - 2 * g });
+    let found = false;
+    for (const g of [0, 6]) {
+      for (const [dx, dy] of cand) {
+        const cx = ex + dx, cy = ay + dy;
+        if (!inside(cx, cy)) continue;
+        if (!taken.some((t) => hit(shrink(t, g), pillBox(cx, cy)))) { px = cx; py = cy; found = true; break; }
+      }
+      if (found) break;
+    }
+    if (!found) {
+      // A tight layout: a fine search for the spot that covers the least of the boxes and labels themselves (not their air).
+      let least = Infinity;
+      for (let dy = -200; dy <= 200; dy += 3) for (let dx = -360; dx <= 360; dx += 12) {
+        const cx = ex + dx, cy = ay + dy;
+        if (!inside(cx, cy)) continue;
+        const bx = pillBox(cx, cy);
+        const area = taken.reduce((a, t) => { const r = shrink(t, 6); return a + Math.max(0, Math.min(r.x + r.w, bx.x + bx.w) - Math.max(r.x, bx.x)) * Math.max(0, Math.min(r.y + r.h, bx.y + bx.h) - Math.max(r.y, bx.y)); }, 0) + 0.01 * Math.hypot(dx, dy - 26);
+        if (area < least) { least = area; px = cx; py = cy; }
+      }
+    }
+    return { x: px, y: Math.max(top + 14, Math.min(bot - 14, py)) }; // also when no spot was free
+  };
   L.mk.append(mShock, mTrail, ...pulseEls, mTok, mEff);
   const routeCache = new Map<string, { pts: { x: number; y: number }[]; len: number[]; total: number }>();
   const centre = (id: string) => ({ x: nodeBox[id].x + nodeBox[id].w / 2, y: nodeBox[id].y + nodeBox[id].h / 2 });
@@ -477,20 +510,13 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     } else { mTok.setAttribute("visibility", "hidden"); mTrail.setAttribute("visibility", "hidden"); }
     if (rt && mx.mapE >= 0 && effText) {
       const at = along(rt, 1 - sm(mx.mapE));
-      const ex = Math.max(vx + effW / 2 + 8, Math.min(vx + vw - effW / 2 - 8, at.x)); // the pill stays inside the picture
-      // It keeps clear of every box and label: the first free spot around the token (above, below, then further out).
-      let px = ex, py = at.y - 26;
-      search: for (const dy of [-26, 26, -50, 50, -74, 74, 104, 140]) for (const dx of [0, -(effW / 2 + 24), effW / 2 + 24, -(effW + 40), effW + 40]) {
-        if (ex + dx < vx + effW / 2 + 8 || ex + dx > vx + vw - effW / 2 - 8) continue; // never outside the picture
-        const bx = { x: ex + dx - effW / 2, y: at.y + dy - 14, w: effW, h: 28 };
-        if (!taken.some((t) => hit(t, bx))) { px = ex + dx; py = at.y + dy; break search; }
-      }
+      const sp = freeSpot(at.x, at.y), px = sp.x, py = sp.y;
       mEff.setAttribute("transform", `translate(${px.toFixed(1)} ${py.toFixed(1)})`); mEff.setAttribute("visibility", mx.d > 0.3 ? "hidden" : "inherit");
     } else if (rt && effText && !story.impact && mx.m?.type === "climax" && mx.m.phase === "aftermath" && mx.tNode && nodeBox[mx.tNode]) {
       // No reach data (nothing to widen into a blast radius): the aftermath shows what the story has. The path stays lit and the effect rests on the target.
       const nb = nodeBox[mx.tNode], p = mx.m.p, o = Math.min(sm(p / 0.25), 1 - sm((p - 0.8) / 0.2));
-      const ex = Math.max(vx + effW / 2 + 8, Math.min(vx + vw - effW / 2 - 8, nb.x + nb.w / 2));
-      mEff.setAttribute("transform", `translate(${ex.toFixed(1)} ${(nb.y + nb.h + 24).toFixed(1)})`); mEff.style.opacity = o.toFixed(2); mEff.setAttribute("visibility", "inherit");
+      const sp = freeSpot(nb.x + nb.w / 2, nb.y + nb.h);
+      mEff.setAttribute("transform", `translate(${sp.x.toFixed(1)} ${sp.y.toFixed(1)})`); mEff.style.opacity = o.toFixed(2); mEff.setAttribute("visibility", "inherit");
       mTrail.setAttribute("d", rt.pts.map((q, i) => (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1)).join(" ")); mTrail.style.opacity = (0.85 * o).toFixed(2); mTrail.setAttribute("visibility", "inherit");
     } else mEff.setAttribute("visibility", "hidden");
     if (mx.m?.phase !== "aftermath") { mEff.style.opacity = ""; mTrail.style.opacity = ""; }
