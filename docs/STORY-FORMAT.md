@@ -2,7 +2,7 @@
 
 One story file is one recorded process (a pentest run, an Ops change, a factory pipeline). Any lens plays it. A new topic is a new story file, not new code. Goal 2, [Issue #6](https://github.com/amitkarpe/gui-factory/issues/6). Research and history: [R2](research/R2-story-format.md).
 
-**Frozen.** `schema/story-1.0.schema.json` sha256: `e1c80c2ca95914b0ace43b710bc3b8a384774e17afae42c6a471eae3134dab46`. A test fails if the file changes. A new version is a new file. (Goal 4, Amit's direction in Issue #33: two optional beat fields, `moment` and `aftermath`, were added without a new version; every old story stays valid.)
+**Frozen.** `schema/story-1.0.schema.json` sha256: `19ce0c6830112cadfbe4a6b3fc7d1cb65c5e569f2f877771c77d121f2a7c01e6`. A test fails if the file changes. A new version is a new file. (Goal 4, Amit's direction in Issue #33: one optional beat field, `moment`, was added without a new version; every old story stays valid.)
 
 ## Remember it: five words
 
@@ -25,7 +25,7 @@ PROOF   beat.finding / result / evidence   outcome (result, points, next)
 | place | `kind name` R; `in short where caption note about safe port ip cidr service software folder hit layers[] (id name R; note about)` | X A F O |
 | link | `a b label` R; `blocked` | X A F |
 | stage | `id name t what` R; `act color` | X A F O |
-| beat | `id t type stage actor from to title plain why` R; `time dur lane count port place banner carry depth result severity finding moment aftermath evidence[] (label href)` | X A F O |
+| beat | `id t type stage actor from to title plain why` R; `time dur lane count port place banner carry depth result severity finding moment evidence[] (label href)` | X A F O |
 | impact | `entry path reach limit` R; `note undo label untested` | X A F O |
 | outcome | at least one of `headline result next points[] (label R; value count)` | F O |
 | lesson | `matters defences fix (text R; steps before after beforeNote afterNote chain gate)` | X F |
@@ -46,7 +46,7 @@ PROOF   beat.finding / result / evidence   outcome (result, points, next)
 | `place.hit` | entry, path |
 | `beat.type` | start, connect, scope, plan, handoff, think, look, probe, prepare, try, proof, record, stop, review, judge, done, cleanup |
 | `beat.result` | ok, fail, wait, skip |
-| `beat.moment` | climax, found |
+| `moment.type` | climax, found |
 | `severity` | info, low, medium, high, critical |
 | `outcome.result` | ok, fail, partial |
 | `points[].count` | requests, findTime |
@@ -57,13 +57,19 @@ A process with no `finding` and no `done` beat is valid; lenses hide those panel
 
 A beat may carry `moment` so every lens can make it a highlight (kit: `blocks/story/moment.mjs`). It works for any story, not only pentest.
 
+`moment: { type, actor, target, path, effect, title, aftermath }`
+
 | Field | Rule |
 |---|---|
-| `moment` | `"climax"`: the one beat the story is about (at most ONE per story). `"found"`: a smaller "found something" beat (any number) |
-| `title` | The beat's own `title`, shown over the scene. With a `moment` it is at most 5 words |
-| `aftermath` | One plain sentence an intern can repeat. Required for a climax, optional for found |
+| `type` R | `"climax"`: the one beat the story is about (at most ONE per story). `"found"`: a smaller "found something" beat (any number) |
+| `target` R | The place the cause reaches (a place id) |
+| `title` R | Shown over the scene, at most 3 words |
+| `aftermath` | One plain sentence an intern can repeat, at most 25 words. Required for a climax |
+| `actor` | The actor id that causes it. Default: the beat's `actor` |
+| `path` | Place ids in order, from the actor's place to the target: the way the cause travels. Default: just `target` |
+| `effect` | Short text that comes back to the actor (for example "marker word") |
 
-The kit gives numbers only: `momentAt(story, t)` (which moment, phase before/hit/after, strength `k`, the actors and places to focus), `momentRate(story, t)` (story-time rate: 0.25 for 2 wall s before and 2 after the climax, easing back to 1; found moments do not slow). The player applies the rate; the lens draws focus, camera, title and aftermath. Calm mode: no shake or glitch. Checker codes: `MOMENT_COUNT MOMENT_TITLE MOMENT_AFTERMATH`.
+The kit gives numbers only. Climax phases: `anticipation` (2 wall s before, slow-mo, the cause travels the path), `impact` (the beat; the player holds still 0.3 s), `reveal` (2 wall s after, slow-mo, the effect travels back), `aftermath` (the next 2 s at normal speed). Found: `impact` then `reveal`, short, no slow-mo. `momentAt(story, t)` returns the phase, `p` (0..1 inside the phase), `k` (overall strength) and the ids to focus; `momentRate(story, t)` is the story-time rate (0.25 in anticipation and reveal, easing to 1); `pulsesAt(story, t)` lists the real request beats near `t`, so a lens can show activity without inventing any. The player applies the rate and the freeze; the lens draws focus, camera, token, title and aftermath. Calm mode: no shake or glitch. Checker codes: `MOMENT_COUNT MOMENT_TITLE MOMENT_AFTERMATH` (and `REF` for a missing actor or place).
 
 ## The 4 X-ray depths
 
@@ -147,4 +153,4 @@ Rule codes: `WRAPPER JSON DUP_KEY VERSION PATH READ` (loader), `UNKNOWN_FIELD MI
 
 **Fixture importer fields → 1.0:** `n` (merged events) → `beat.count`. `outcome` (text) → `outcome.result`: `done ok pass` → `ok`, `fail failed error` → `fail`, `partial` → `partial`, anything else is left out. `stage: null` → the stage from `stage.t` (the importer's own fallback; 1.0 requires `beat.stage`). `module` (name) → `beat.place` (id); `sev` → `severity`. `capabilities.modules` → left out: a story with no `part` places has no parts panel. `technique` → left out of 1.0: only Storylines reads it (with `technique_id`, `tactic`); it comes as `beat.technique` in the minor version that moves Storylines in.
 
-**Converter constants.** The demo-1 converter adds only: actor places (`runner` → runner, `planner` and `worker` → artex, `brain` → brain, `target` → target), `focus: "target"`, the places `host` (area), `docker` (network) and `outside` ("Outside the lab"), place kinds `node` and `part`, `subject.kind: "cve"`, `outcome.result: "ok"`, beat ids `b01` to `b18`, the moments (`b08` found, `b12` climax, with their aftermath), and the 105 X-ray, Arena and Film texts in `tools/story/demo-1-lens-texts.json`. It leaves out an empty `hit`. A module name that is no module ("Drupal core") becomes `software` of the focus node, by rule. A test proves no other value appears.
+**Converter constants.** The demo-1 converter adds only: actor places (`runner` → runner, `planner` and `worker` → artex, `brain` → brain, `target` → target), `focus: "target"`, the places `host` (area), `docker` (network) and `outside` ("Outside the lab"), place kinds `node` and `part`, `subject.kind: "cve"`, `outcome.result: "ok"`, beat ids `b01` to `b18`, the moments (`b08` found, `b12` climax), and the 105 X-ray, Arena and Film texts in `tools/story/demo-1-lens-texts.json`. It leaves out an empty `hit`. A module name that is no module ("Drupal core") becomes `software` of the focus node, by rule. A test proves no other value appears.

@@ -148,14 +148,20 @@ export function ruleErrors(s) {
     if (b.depth !== undefined) need(b.depth <= (s.depths || []).length, "DEPTH", "beats." + i + ".depth", "no depth " + b.depth);
   });
 
-  // moments: at most one climax, a short title, an aftermath for the climax (blocks/story/moment.mjs)
-  const climaxes = s.beats.filter((b) => b.moment === "climax");
+  // moments (blocks/story/moment.mjs): at most one climax; ids exist; title at most 3 words; a climax has a short aftermath
+  const climaxes = s.beats.filter((b) => b.moment?.type === "climax");
   need(climaxes.length <= 1, "MOMENT_COUNT", "beats", "at most one climax per story, found " + climaxes.length);
+  const words = (x) => x.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   s.beats.forEach((b, i) => {
-    if (b.moment === undefined) return;
-    const words = b.title.trim().split(/\s+/).length;
-    need(words <= 5, "MOMENT_TITLE", "beats." + i + ".title", "a moment title is at most 5 words, found " + words);
-    if (b.moment === "climax") need(b.aftermath !== undefined, "MOMENT_AFTERMATH", "beats." + i + ".aftermath", "a climax needs an aftermath sentence");
+    const m = b.moment, at = "beats." + i + ".moment.";
+    if (m === undefined) return;
+    if (m.actor !== undefined) need(isActor(m.actor), "REF", at + "actor", "no actor " + JSON.stringify(m.actor));
+    for (const [k, id] of [["target", m.target], ...(m.path || []).map((x, j) => ["path." + j, x])]) need(isPlace(id), "REF", at + k, "no place " + JSON.stringify(id));
+    need(words(m.title) <= 3, "MOMENT_TITLE", at + "title", "a moment title is at most 3 words, found " + words(m.title));
+    if (m.type === "climax") {
+      need(m.aftermath !== undefined, "MOMENT_AFTERMATH", at + "aftermath", "a climax needs an aftermath sentence");
+      if (m.aftermath !== undefined) need(words(m.aftermath) <= 25, "MOMENT_AFTERMATH", at + "aftermath", "the aftermath is one plain sentence of at most 25 words, found " + words(m.aftermath));
+    }
   });
 
   // time: play clock t, real clock time

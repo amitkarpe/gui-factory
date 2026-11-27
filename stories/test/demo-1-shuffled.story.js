@@ -392,8 +392,13 @@ window.STORY = {
       "plain": "Alt · It checks the exact version using public pages that anyone can open.",
       "why": "Alt · The version tells us which known bugs could apply.",
       "place": "spot-h",
-      "moment": "found",
-      "aftermath": "Alt · The site runs Drupal 8.5.0, a version with a known bug."
+      "moment": {
+        "type": "found",
+        "actor": "who-c",
+        "target": "spot-h",
+        "title": "Alt · Vulnerable version",
+        "aftermath": "Alt · The site runs Drupal 8.5.0, a version with a known bug."
+      }
     },
     {
       "id": "step-009",
@@ -453,8 +458,21 @@ window.STORY = {
       "finding": true,
       "place": "spot-k",
       "severity": "critical",
-      "moment": "climax",
-      "aftermath": "Alt · Someone outside made the server run their command.",
+      "moment": {
+        "type": "climax",
+        "actor": "who-c",
+        "target": "spot-k",
+        "path": [
+          "spot-e",
+          "spot-h",
+          "spot-i",
+          "spot-j",
+          "spot-k"
+        ],
+        "effect": "Alt · marker word",
+        "title": "Alt · Bug proven",
+        "aftermath": "Alt · Someone outside made the server run their command, and the lab wall held."
+      },
       "banner": "Alt · BUG PROVEN · critical · stays inside the container",
       "carry": "Alt · marker word",
       "depth": 3

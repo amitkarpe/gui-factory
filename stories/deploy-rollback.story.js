@@ -213,8 +213,13 @@ window.STORY = {
       "place": "web",
       "result": "fail",
       "severity": "high",
-      "moment": "found",
-      "aftermath": "Release 2.4 is returning errors to real users."
+      "moment": {
+        "type": "found",
+        "actor": "monitor",
+        "target": "web",
+        "title": "Users see errors",
+        "aftermath": "Release 2.4 is returning errors to real users."
+      }
     },
     {
       "id": "b06",
@@ -253,8 +258,13 @@ window.STORY = {
       "plain": "The new version cannot reach its database. A wrong setting shipped with 2.4.",
       "why": "Knowing the cause tells you whether to fix or to roll back.",
       "place": "rel-new",
-      "moment": "found",
-      "aftermath": "Release 2.4 has a wrong database setting."
+      "moment": {
+        "type": "found",
+        "actor": "agent",
+        "target": "rel-new",
+        "title": "Cause found",
+        "aftermath": "Release 2.4 has a wrong database setting."
+      }
     },
     {
       "id": "b09",
@@ -295,8 +305,19 @@ window.STORY = {
       "why": "The old release worked. Going back is a small, safe step.",
       "place": "rel-old",
       "result": "ok",
-      "moment": "climax",
-      "aftermath": "The agent put the old release back, and the service came back."
+      "moment": {
+        "type": "climax",
+        "actor": "agent",
+        "target": "rel-old",
+        "path": [
+          "console",
+          "web",
+          "rel-old"
+        ],
+        "effect": "service healthy",
+        "title": "Rollback saves service",
+        "aftermath": "The agent put the old release back, and the service came back."
+      }
     },
     {
       "id": "b12",

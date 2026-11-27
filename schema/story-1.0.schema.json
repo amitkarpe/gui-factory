@@ -96,8 +96,16 @@
         "banner": {"$ref": "#/$defs/short"}, "carry": {"$ref": "#/$defs/short"},
         "depth": {"type": "integer", "minimum": 1, "maximum": 4},
         "result": {"enum": ["ok", "fail", "wait", "skip"]}, "severity": {"$ref": "#/$defs/severity"}, "finding": {"type": "boolean"},
-        "moment": {"enum": ["climax", "found"]}, "aftermath": {"$ref": "#/$defs/text"},
+        "moment": {"$ref": "#/$defs/moment"},
         "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}
+      }
+    },
+    "moment": {
+      "type": "object", "additionalProperties": false, "required": ["type", "target", "title"],
+      "properties": {
+        "type": {"enum": ["climax", "found"]}, "actor": {"$ref": "#/$defs/id"}, "target": {"$ref": "#/$defs/id"},
+        "path": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/id"}},
+        "effect": {"$ref": "#/$defs/short"}, "title": {"$ref": "#/$defs/short"}, "aftermath": {"$ref": "#/$defs/text"}
       }
     },
     "evidence": {

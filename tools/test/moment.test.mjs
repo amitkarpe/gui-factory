@@ -1,70 +1,75 @@
-// Unit tests for blocks/story/moment.mjs and the player's climax slow-down (no browser). Run: npm test
+// Unit tests for blocks/story/moment.mjs and the player's climax slow-down and freeze (no browser). Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MOMENT, momentAt, momentRate } from "../../blocks/story/index.mjs";
+import { MOMENT, momentAt, momentRate, pulsesAt } from "../../blocks/story/index.mjs";
 import { parseStory } from "../../blocks/story/load.mjs";
 import { createPlayer } from "../../blocks/player/player.mjs";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const real = (name) => parseStory(readFileSync(here("../../stories/" + name), "utf8"));
 
-// Small story, long gaps (the per-beat hold rate stays 1): found at 10, climax at 30. S2: a found at 30.8 overlaps the climax.
-const beat = (id, t, extra = {}) => ({ id, t, type: "look", stage: "s", actor: "a", from: "a", to: "b", title: id, plain: "x", why: "y", ...extra });
+// Small story with long gaps (the per-beat hold rate stays 1): a found moment at 10, the climax at 30.
+const beat = (id, t, extra = {}) => ({ id, t, type: "record", stage: "s", actor: "a", from: "a", to: "b", title: id, plain: "x", why: "y", ...extra });
 const story = (beats, duration = 60) => ({ storyFormat: "1.0", id: "m", duration, stages: [{ id: "s", name: "S", t: 0 }], beats });
-const S = story([beat("b0", 0), beat("f1", 10, { moment: "found", place: "p", aftermath: "Found it." }),
-  beat("c", 30, { moment: "climax", title: "Big moment", aftermath: "Plain words." }), beat("end", 50)]);
-const S2 = story([beat("c", 30, { moment: "climax", aftermath: "Plain words." }), beat("f2", 30.8, { moment: "found" }), beat("f3", 40, { moment: "found" }), beat("f4", 41, { moment: "found" })]);
+const CLIMAX = { type: "climax", actor: "a", target: "tg", path: ["pa", "mid", "tg"], effect: "marker", title: "Big moment", aftermath: "Plain words." };
+const S = story([beat("b0", 0), beat("f1", 10, { moment: { type: "found", target: "tg", title: "Found it" } }), beat("c", 30, { moment: CLIMAX }), beat("end", 50)]);
+// S2: a found moment inside the climax window, and two found moments close together.
+const S2 = story([beat("c", 30, { moment: CLIMAX }), beat("f2", 32, { moment: { type: "found", target: "tg", title: "Late" } }),
+  beat("f3", 40, { moment: { type: "found", target: "tg", title: "Three" } }), beat("f4", 40.6, { moment: { type: "found", target: "tg", title: "Four" } })]);
 
 test("MOMENT numbers are the agreed ones", () => {
-  assert.deepEqual({ ...MOMENT }, { slow: 0.25, before: 2, after: 2, ramp: 0.4, foundZoom: 1.2 });
+  assert.deepEqual({ ...MOMENT }, { slow: 0.25, before: 2, after: 2, freeze: 0.3, aftermath: 2, ramp: 0.4 });
 });
 
-test("momentAt: climax window is 2 wall s each side at the slow rate (0.5 story s), phases before / hit / after", () => {
+test("momentAt: climax phases anticipation, impact, reveal, aftermath, with p inside each", () => {
   assert.equal(momentAt(S, 29.49), null);
-  assert.equal(momentAt(S, 30.51), null);
-  assert.equal(momentAt(S, 29.5).phase, "before");
-  assert.equal(momentAt(S, 29.99).phase, "before");
-  assert.equal(momentAt(S, 30).phase, "hit");
-  assert.equal(momentAt(S, 30.2).phase, "after");
+  const a = momentAt(S, 29.5); assert.equal(a.phase, "anticipation"); assert.equal(a.p, 0);
+  assert.ok(Math.abs(momentAt(S, 29.75).p - 0.5) < 1e-9);
+  assert.equal(momentAt(S, 29.999).phase, "anticipation");
+  const i = momentAt(S, 30); assert.equal(i.phase, "impact"); assert.equal(i.p, 0);
+  const r = momentAt(S, 30.2); assert.equal(r.phase, "reveal"); assert.ok(Math.abs(r.p - 0.4) < 1e-9);
+  assert.equal(momentAt(S, 30.5).phase, "reveal"); assert.equal(momentAt(S, 30.5).p, 1);
+  const f = momentAt(S, 31.5); assert.equal(f.phase, "aftermath"); assert.ok(Math.abs(f.p - 0.5) < 1e-9);
+  assert.equal(momentAt(S, 32.5).phase, "aftermath");
+  assert.equal(momentAt(S, 32.51), null);
+});
+
+test("momentAt: the fields a lens draws from", () => {
   const m = momentAt(S, 29.8);
-  assert.equal(m.kind, "climax"); assert.equal(m.index, 2); assert.equal(m.beat.id, "c");
-  assert.equal(m.title, "Big moment"); assert.equal(m.aftermath, "Plain words.");
-  assert.deepEqual(m.focus, ["a", "b"]);
+  assert.equal(m.type, "climax"); assert.equal(m.index, 2); assert.equal(m.beat.id, "c");
+  assert.equal(m.actor, "a"); assert.equal(m.target, "tg"); assert.deepEqual(m.path, ["pa", "mid", "tg"]);
+  assert.equal(m.effect, "marker"); assert.equal(m.title, "Big moment"); assert.equal(m.aftermath, "Plain words.");
+  assert.deepEqual(m.focus, ["a", "tg", "pa", "mid"], "actor, target, then the path, without repeats");
+  const f = momentAt(S, 10.05); // defaults: actor from the beat, path is the target, no effect, no aftermath
+  assert.deepEqual({ actor: f.actor, path: f.path, effect: f.effect, aftermath: f.aftermath, focus: f.focus }, { actor: "a", path: ["tg"], effect: null, aftermath: null, focus: ["a", "tg"] });
 });
 
 test("momentAt: k ramps in, holds at 1, ramps out", () => {
   assert.equal(momentAt(S, 29.5).k, 0);
-  assert.equal(momentAt(S, 30.5).k, 0);
-  assert.equal(momentAt(S, 30).k, 1);
-  const rampIn = [29.55, 29.65, 29.75, 29.85].map((t) => momentAt(S, t).k);
-  assert.ok(rampIn.every((k, i) => k > 0 && k < 1 && (i === 0 || k > rampIn[i - 1])), "rises: " + rampIn);
-  const rampOut = [30.15, 30.25, 30.35, 30.45].map((t) => momentAt(S, t).k);
-  assert.ok(rampOut.every((k, i) => k > 0 && k < 1 && (i === 0 || k < rampOut[i - 1])), "falls: " + rampOut);
+  assert.equal(momentAt(S, 32.5).k, 0);
+  assert.equal(momentAt(S, 30).k, 1); assert.equal(momentAt(S, 31.5).k, 1);
+  const up = [29.6, 29.7, 29.8].map((t) => momentAt(S, t).k);
+  assert.ok(up.every((k, i) => k > 0 && k < 1 && (i === 0 || k > up[i - 1])), "rises: " + up);
+  const down = [32.2, 32.3, 32.4].map((t) => momentAt(S, t).k);
+  assert.ok(down.every((k, i) => k > 0 && k < 1 && (i === 0 || k < down[i - 1])), "falls: " + down);
 });
 
-test("momentAt: found window is 0.6 s before to 1.2 s after; focus has actor, from, to, place without repeats", () => {
-  assert.equal(momentAt(S, 9.39), null);
-  const f = momentAt(S, 9.4 + 0.2);
-  assert.equal(f.kind, "found"); assert.equal(f.beat.id, "f1"); assert.equal(f.phase, "before");
-  assert.deepEqual(f.focus, ["a", "b", "p"]);
-  assert.equal(momentAt(S, 10.5).phase, "after");
-  assert.equal(momentAt(S, 11.2).k, 0);
-  assert.equal(momentAt(S, 11.21), null);
-  assert.equal(momentAt(S, 10).k, 1);
-});
-
-test("momentAt: climax wins over a found moment; none when the story has no moment", () => {
-  assert.equal(momentAt(S2, 30.4).kind, "climax"); // f2 at 30.8 has window 30.2 to 32.0
-  assert.equal(momentAt(S2, 31.5).kind, "found");
-  assert.equal(momentAt(S2, 40.5).beat.id, "f3", "of two found moments the nearer beat wins");
-  assert.equal(momentAt(S2, 40.8).beat.id, "f4");
+test("momentAt: found is impact then reveal, short; the climax wins an overlap; the nearer found beat wins", () => {
+  assert.equal(momentAt(S, 9.99), null);
+  const i = momentAt(S, 10); assert.equal(i.type, "found"); assert.equal(i.phase, "impact"); assert.equal(i.k, 1);
+  assert.equal(momentAt(S, 10.5).phase, "reveal");
+  const late = momentAt(S, 11.1); assert.equal(late.phase, "reveal"); assert.ok(late.k < 0.1);
+  assert.equal(momentAt(S, 11.2), null);
+  assert.equal(momentAt(S2, 32.3).type, "climax", "f2 (at 32) is also in its window; the climax wins");
+  assert.equal(momentAt(S2, 32.6).type, "found", "after the climax window f2 shows");
+  assert.equal(momentAt(S2, 40.7).beat.id, "f4", "f3 reveals, but f4 is the nearer beat");
   assert.equal(momentAt(story([beat("a", 0), beat("b", 10)]), 5), null);
   assert.equal(momentAt(S, NaN), null);
 });
 
-test("momentRate: 0.25 in the middle, 1 outside, continuous and smooth in between", () => {
+test("momentRate: 0.25 in anticipation and reveal, 1 elsewhere, continuous and smooth in between", () => {
   assert.equal(momentRate(S, 30), 0.25);
   assert.equal(momentRate(S, 29.5), 0.25);
   assert.equal(momentRate(S, 30.5), 0.25);
@@ -82,6 +87,18 @@ test("momentRate: 0.25 in the middle, 1 outside, continuous and smooth in betwee
   assert.equal(momentRate(story([beat("a", 0), beat("b", 10)]), 5), 1, "no climax: always 1");
 });
 
+test("pulsesAt: real request beats only, 1 story s each, p 0..1", () => {
+  const d = real("demo-1.story.js"); // b11 "try" at 46 (worker -> target, place form); b10 "prepare" at 42 is not a request
+  assert.deepEqual(pulsesAt(d, 45.9), []);
+  const [p0] = pulsesAt(d, 46); assert.equal(p0.beat.id, "b11"); assert.equal(p0.p, 0); assert.equal(p0.from, "worker"); assert.equal(p0.to, "target"); assert.equal(p0.place, "form");
+  assert.ok(Math.abs(pulsesAt(d, 46.5)[0].p - 0.5) < 1e-9);
+  assert.deepEqual(pulsesAt(d, 47), []);
+  assert.deepEqual(pulsesAt(d, 42.5), [], "a prepare beat is not a request");
+  assert.deepEqual(pulsesAt(S, 10.5), [], "a story with no request beat has no pulse");
+  const two = story([beat("x", 5, { type: "look" }), beat("y", 5.5, { type: "probe" })]);
+  assert.deepEqual(pulsesAt(two, 5.6).map((q) => q.beat.id), ["x", "y"]);
+});
+
 // Wall seconds to play the story from 0 to its end at 1x, in 1/60 s frames.
 function wall(s, opts) {
   const p = createPlayer(s, opts); p.play();
@@ -93,24 +110,47 @@ function wall(s, opts) {
 test("player: a climax takes about 4 s more wall time at 1x; opts.moments === false does not", () => {
   const plain = wall(S, { moments: false }), slow = wall(S);
   assert.ok(Math.abs(plain - 60) < 0.05, "no moments: story time is wall time here, got " + plain);
-  assert.ok(slow - plain > 3.5 && slow - plain < 4.5, `extra wall time ${(slow - plain).toFixed(2)} s`);
+  assert.ok(slow - plain > 3.6 && slow - plain < 4.6, `extra wall time ${(slow - plain).toFixed(2)} s`);
 });
 
-test("player: the slow window is real story-time slowing; seek and beat events are unchanged", () => {
+test("player: the freeze holds story time at the climax beat for 0.3 s / speed; seek skips it; found and opt-out never freeze", () => {
+  for (const speed of [1, 8]) {
+    const p = createPlayer(S, { speed }); p.seek(29.9); p.play();
+    let freezes = 0, frames = 0, seen = 0;
+    p.on("freeze", (b, secs) => { freezes++; assert.equal(b.id, "c"); assert.ok(Math.abs(secs - 0.3 / speed) < 1e-9); });
+    for (let n = 0; n < 600 && p.t <= 30.0001; n++) {
+      p.advance(1 / 240);
+      if (p.t === 30) { frames++; assert.equal(momentAt(S, p.t).phase, "impact"); if (p.freezeP !== null) seen++; }
+    }
+    assert.equal(freezes, 1);
+    assert.ok(Math.abs(frames / 240 - 0.3 / speed) < 2 / 240, `${speed}x: held ${(frames / 240).toFixed(3)} s, want ${0.3 / speed}`);
+    assert.ok(seen > 0 && p.freezeP === null, "freezeP is set while frozen and null after");
+  }
+  const sk = createPlayer(S); sk.seek(30); sk.play(); sk.advance(0.05); assert.ok(sk.t > 30, "play from the beat does not freeze again");
+  const mid = createPlayer(S); mid.seek(29.9); mid.play(); while (mid.t < 30 || mid.freezeP === null) mid.advance(1 / 240);
+  mid.seek(30); assert.equal(mid.freezeP, null, "seek clears a freeze");
+  let n = 0; const off = createPlayer(S, { moments: false }); off.on("freeze", () => n++); off.seek(29.9); off.play(); off.advance(0.5); assert.equal(n, 0);
+  const fo = createPlayer(S); fo.on("freeze", () => n++); fo.seek(9.9); fo.play(); fo.advance(0.3); assert.equal(n, 0, "a found beat does not freeze");
+});
+
+test("player: the slow window is real story-time slowing; beat events and seek are unchanged", () => {
   const p = createPlayer(S); p.seek(29); const beats = []; p.on("beat", (b) => beats.push(b.id)); p.play();
-  for (let i = 0; i < 60; i++) p.advance(1 / 60); // 1 wall s from 29: ~0.4 s of ramp at 1x-ish speed, then slow
+  for (let i = 0; i < 60; i++) p.advance(1 / 60); // 1 wall s from 29: ease in, then slow
   assert.ok(p.t > 29.5 && p.t < 29.95, "t after 1 wall s: " + p.t);
   p.seek(30.2); assert.equal(p.t, 30.2, "seek is not scaled");
-  p.seek(29.9); p.setSpeed(8); for (let i = 0; i < 60; i++) p.advance(1 / 60); // 8x still passes through the window
+  p.seek(29.9); p.setSpeed(8); for (let i = 0; i < 120; i++) p.advance(1 / 60); // 8x passes through the window
   assert.ok(p.t > 31 && beats.includes("c"), "reached beat c: " + beats + " t " + p.t);
 });
 
-test("real stories: demo-1 climax is the proof beat; wall cost of the climax window at 1x", () => {
+test("real stories: demo-1 climax is the proof beat with the real path; wall cost of each shipped climax at 1x", () => {
   const d = real("demo-1.story.js");
   const m = momentAt(d, 58.2);
-  assert.equal(m.kind, "climax"); assert.equal(m.beat.id, "b12"); assert.equal(m.title, "Bug proven");
-  assert.equal(momentAt(d, 30).kind, "found");
-  const extra = wall(d) - wall(d, { moments: false });
-  console.log(`demo-1: climax adds ${extra.toFixed(2)} s wall at 1x`);
-  assert.ok(extra > 1 && extra < 6, "extra " + extra); // the proof beat already plays at about 0.23x (its hold), so the climax adds less than 4 s here
+  assert.equal(m.type, "climax"); assert.equal(m.beat.id, "b12"); assert.equal(m.title, "Bug proven");
+  assert.deepEqual(m.path, ["artex", "target", "user", "form", "render"]); assert.equal(m.effect, "marker word"); assert.equal(m.actor, "worker");
+  assert.equal(momentAt(d, 30).type, "found");
+  for (const f of ["demo-1", "ops-change", "nextflow-run", "deploy-rollback"]) {
+    const s = real(f + ".story.js"), extra = wall(s) - wall(s, { moments: false });
+    console.log(`${f}: the climax adds ${extra.toFixed(2)} s wall at 1x`);
+    assert.ok(extra > 1.5 && extra < 6, f + " extra " + extra);
+  }
 });
