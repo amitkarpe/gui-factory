@@ -1,6 +1,6 @@
 // Stub lens: the smallest page that keeps the window.__lens contract. The gate must PASS it.
 // bad-lens/ reuses start() with planted faults. Built with DOM calls only; no string HTML.
-import { loadStory, stateAt, totals } from "/blocks/story/index.mjs";
+import { loadStory, storyPathFrom, stateAt, totals } from "/blocks/story/index.mjs";
 import { createPlayer } from "/blocks/player/player.mjs";
 import { mountControls } from "/blocks/player/controls.mjs";
 import { exposeLens, prefersCalm } from "/blocks/player/lens.mjs";
@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
 export async function start(opt = {}) {
-  const story = await loadStory();
+  const story = await loadStory(storyPathFrom(location.search));
   const theme = { dark: Boolean(opt.darkDefault) };
   document.documentElement.dataset.theme = theme.dark ? "dark" : "light";
   document.title = story.title;

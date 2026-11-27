@@ -4,15 +4,15 @@ The one door a lens uses to read a story. Lenses import only `index.mjs`.
 
 | File | Owner | What |
 |---|---|---|
-| `load.mjs` | goal 2 (#6) | Strict loader: a same-origin path under `/stories/`, read as text, only `window.STORY = <JSON>;` |
+| `load.mjs` | goal 2 (#6) | Strict loader: `loadStory(path)`, `storyPathFrom(search)`, `parseStory(text)`; a path under `/stories/`, read as text, only `window.STORY = <JSON>;` |
 | `stateAt.mjs` | goal 3 lane 0 | Pure: the state at time `t`, end-card totals, the minimum hold per beat |
 | `index.mjs` | goal 3 lane 0 | Re-exports both |
 
 ## Use (5 lines)
 
 ```js
-import { loadStory, stateAt, totals } from "/blocks/story/index.mjs";
-const story = await loadStory();            // reads ?story=, default /stories/demo-1.story.js
+import { loadStory, storyPathFrom, stateAt, totals } from "/blocks/story/index.mjs";
+const story = await loadStory(storyPathFrom(location.search));   // ?story=, default /stories/demo-1.story.js
 const s = stateAt(story, 42);               // {t, beatId, stage, now, stageName, beat, actor, requests, findings, finding, ended, ...}
 nowEl.textContent = s.now; phaseEl.textContent = s.stageName;
 endEl.textContent = totals(story).requests + " requests";   // one rule for every lens (look, probe, try, proof)
