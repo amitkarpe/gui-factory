@@ -40,6 +40,17 @@
   const sev = $derived(fBeat?.severity || S?.subject?.severity || "");
   const gateName = $derived.by(() => { const g = S?.lesson?.fix?.gate; return (g && S.places[g]?.name) || (S?.impact?.entry ?? "the way in"); });
 
+  // R14: the map's labels are SVG text, which has no CSS box, so they are measured here and handed to the gate
+  // through __lens.labels() as measured boxes. While the result card is open the map is a dimmed backdrop.
+  function labelBoxes() {
+    const out: { x: number; y: number; w: number; h: number; text: string }[] = [];
+    for (const el of document.querySelectorAll<SVGTextElement>("svg.arena:not(.dimmed) [data-label]")) {
+      const text = (el.textContent || "").trim(), r = el.getBoundingClientRect();
+      if (text && r.width > 0 && r.height > 0) out.push({ x: r.x, y: r.y, w: r.width, h: r.height, text });
+    }
+    return out;
+  }
+
   function setTheme(d: boolean) {
     dark = d; document.documentElement.dataset.theme = d ? "dark" : "light";
     try { localStorage.setItem("arena-theme", d ? "dark" : "light"); } catch {}
@@ -60,7 +71,7 @@
       S = story;
       P = createPlayer(story, { speed: 1 });
       P.on("tick", (x: number) => (t = x)).on("play", () => (playing = true)).on("pause", () => (playing = false)).on("speed", (x: number) => (speed = x));
-      lens = (exposeLens as any)(P, { onDepth: (n: number) => (depth = n), onCalm: (on: boolean) => (calm = on), calm });
+      lens = (exposeLens as any)(P, { onDepth: (n: number) => (depth = n), onCalm: (on: boolean) => (calm = on), calm, labels: labelBoxes });
       t = P.t;
       if (!calm) P.play();
     }).catch((e: any) => (err = String(e.message || e)));
@@ -112,7 +123,7 @@
             <span class="sw" aria-hidden="true"><span></span></span>What if it was fixed?
           </button>
         {/if}
-        <Arena {S} {L} {sc} {t} {depth} {calm} {fix} {dark} {sel} onselect={(id) => { sel = id; if (depth === 1) depth = 2; }} />
+        <Arena {S} {L} {sc} {t} {depth} {calm} {fix} {dark} {sel} dimmed={ended && !!dBeat} onselect={(id) => { sel = id; if (depth === 1) depth = 2; }} />
         {#if fState !== "none" && fBeat}
           <div class="finding" class:big={fState === "big"} class:fixed={fix} data-wow={fState === "big" ? "signature" : "finding"} role="status">
             {#if fix}
@@ -183,7 +194,7 @@
   .phases li.cur { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .phases li.cur .pn { background: rgba(255, 255, 255, 0.25); color: var(--on-accent); }
   .nowline { display: flex; align-items: baseline; gap: 14px; min-height: 76px; }
-  .who { flex: none; font-size: 14px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--c) 18%, var(--surface)); color: var(--ink); border: 1.5px solid color-mix(in srgb, var(--c) 70%, var(--ink)); transform: translateY(-4px); }
+  .who { flex: none; width: 168px; box-sizing: border-box; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--c) 18%, var(--surface)); color: var(--ink); border: 1.5px solid color-mix(in srgb, var(--c) 70%, var(--ink)); transform: translateY(-4px); }
   .now { margin: 0; font-size: 28px; line-height: 1.3; font-weight: 650; letter-spacing: -0.012em; max-width: 1220px; }
 
   .stage { display: grid; grid-template-columns: 1fr 380px; min-height: 0; }

@@ -3,8 +3,8 @@
   import { strikePath, type Scene } from "./scene";
   import { readable, ICONS, STAGE_COLORS, iconFor } from "./look";
 
-  let { S, L, sc, t, depth, calm, fix, dark, sel, onselect }: {
-    S: any; L: Layout; sc: Scene; t: number; depth: number; calm: boolean; fix: boolean; dark: boolean; sel: string | null; onselect: (id: string) => void;
+  let { S, L, sc, t, depth, calm, fix, dark, sel, dimmed = false, onselect }: {
+    S: any; L: Layout; sc: Scene; t: number; depth: number; calm: boolean; fix: boolean; dark: boolean; sel: string | null; dimmed?: boolean; onselect: (id: string) => void;
   } = $props();
   const ac = (actor: string | null) => readable(actor ? S.actors[actor]?.color || "#64748b" : "#64748b", dark);
   const focusActor = $derived(L.focus.actors[0] || null);
@@ -53,16 +53,41 @@
     const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
     return { i, d: `M${a[0]},${a[1]} L${b[0]},${b[1]}`, lx: mx, ly: my, label: l.label, blocked: !!l.blocked };
   }).filter(Boolean));
+  // while the result card is open the map is its backdrop: no buttons, no tab stops
+  const btn = (tab: number): Record<string, unknown> => (dimmed ? {} : { role: "button", tabindex: tab });
   const sel2 = (e: KeyboardEvent, id: string) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); onselect(id); } };
   const enter = (i: number, n: number) => Math.max(0, Math.min(1, sc.entrance * (n + 1) - i));
-  // inside the wall, from lower left to lower right: the path the wall's name follows
-  const wallArc = $derived.by(() => {
-    const r = WALL_R - 8, x = L.focus.x, y = L.focus.y, c = Math.cos(Math.PI / 6), sn = Math.sin(Math.PI / 6);
-    return `M${x - r * c},${y + r * sn} A${r},${r} 0 0 0 ${x + r * c},${y + r * sn}`;
-  });
+  // the busy spinner: a 60° arc on a 34 px circle, drawn at its angle (a rotated path would report a bigger box)
+  const spinArc = (deg: number) => {
+    const a0 = ((deg - 90) * Math.PI) / 180, a1 = a0 + Math.PI / 3;
+    return `M${34 * Math.cos(a0)},${34 * Math.sin(a0)} A34,34 0 0 1 ${34 * Math.cos(a1)},${34 * Math.sin(a1)}`;
+  };
+  // inside the wall a port sits on the inward side of its ripple, away from the part's label (labels point outward)
+  const portAt = (r: { x: number; y: number; r: number }) => {
+    const dx = r.x - L.focus.x, dy = r.y - L.focus.y, d = Math.hypot(dx, dy);
+    if (d > 1 && d < WALL_R) return { x: r.x - (dx / d) * (r.r + 14), y: r.y - (dy / d) * (r.r + 14) + 5, anchor: "middle" as const };
+    return { x: r.x + r.r * 0.7, y: r.y - r.r * 0.7, anchor: "start" as const };
+  };
+  // a name tag: the rect before the text takes the text's measured width (no guessed widths).
+  // With `x` (the tag's place on the map) the body slides sideways to stay on the map; the tip stays on its actor.
+  function pill(el: SVGTextElement, x?: number) {
+    let at = x;
+    const fit = () => {
+      let r = el.previousElementSibling;
+      while (r && r.tagName !== "rect") r = r.previousElementSibling;
+      if (!r) return;
+      const w = el.getComputedTextLength() + 24;
+      const shift = at == null ? 0 : Math.max(8, Math.min(W - 8 - w, at - w / 2)) - (at - w / 2);
+      r.setAttribute("x", String(-w / 2 + shift)); r.setAttribute("width", String(w)); el.setAttribute("x", String(shift));
+    };
+    fit();
+    const mo = new MutationObserver(fit);
+    mo.observe(el, { childList: true, characterData: true, subtree: true });
+    return { update: (nx?: number) => { at = nx; fit(); }, destroy: () => mo.disconnect() };
+  }
 </script>
 
-<svg viewBox="0 0 {W} {H}" class="arena" class:calm aria-label="Arena map: who talks to what, and where" role="group">
+<svg viewBox="0 0 {W} {H}" class="arena" class:calm class:dimmed aria-label="Arena map: who talks to what, and where" role="group" aria-hidden={dimmed}>
   <defs>
     <radialGradient id="floor" cx="40%" cy="52%" r="70%"><stop offset="0" stop-color="var(--floor-in)" /><stop offset="1" stop-color="var(--floor-out)" /></radialGradient>
     <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)" /></marker>
@@ -71,11 +96,11 @@
   <rect x="0" y="0" width={W} height={H} fill="url(#floor)" />
   {#if L.area}
     <rect class="zone" x={L.area.x} y={L.area.y} width={L.area.w} height={L.area.h} rx="22" />
-    {#if depth >= 2}<text class="zone-label" x={L.area.x + 18} y={L.area.y + L.area.h - 16} data-wow="label">{L.area.name}</text>{/if}
+    {#if depth >= 2}<text class="zone-label" x={L.area.x + 18} y={L.area.y + L.area.h - 16} data-label>{L.area.name}</text>{/if}
   {/if}
   {#if L.outside}
     <rect class="zone out" x={L.outside.x} y={L.outside.y} width={L.outside.w} height={L.outside.h} rx="22" />
-    <text class="zone-label" x={L.outside.x + L.outside.w / 2} y={L.outside.y + 26} text-anchor="middle" data-wow="label">{L.outside.name || "Outside"}</text>
+    <text class="zone-label" x={L.outside.x + L.outside.w / 2} y={L.outside.y + 26} text-anchor="middle" data-label>{L.outside.name || "Outside"}</text>
   {/if}
 
   <!-- connections (depth 2+) -->
@@ -91,11 +116,6 @@
     {#if sc.strike && sc.strike.wave >= 1 && !fix}
       <circle class="wall-flash" cx={L.focus.x} cy={L.focus.y} r={WALL_R} style="opacity:{Math.max(0, 1 - (sc.strike.u - 0.8) / 0.2)}" />
     {/if}
-    {#if depth >= 2}
-      <!-- the wall's name runs along the inside of its bottom edge, so it never sits on the fence or a part -->
-      <path id="wall-arc" d={wallArc} fill="none" stroke="none" />
-      <text class="wall-label" data-wow="label"><textPath href="#wall-arc" startOffset="50%" text-anchor="middle">{L.wall.name}{L.wall.cidr ? "  ·  " + L.wall.cidr : ""}</textPath></text>
-    {/if}
   {/if}
 
   <!-- scope fence -->
@@ -106,7 +126,7 @@
         <rect class="lock" x="-8" y="-5" width="16" height="12" rx="2" />
         <path class="lock-arc" d="M-5,-5 v-3 a5,5 0 0 1 10,0 v3" />
       </g>
-      <text class="fence-label" x={L.focus.x} y={L.focus.y - sc.fence.r - 16} text-anchor="middle" data-wow="label">{sc.fence.label}</text>
+      <text class="fence-label" x={L.focus.x} y={L.focus.y - sc.fence.r - 16} text-anchor="middle" data-label>{sc.fence.label}</text>
     {/if}
   {/if}
 
@@ -127,15 +147,16 @@
     {@const named = seen || depth >= 3 || sc.proven}
     {#if show}
       {@const rv = seen ? (sc.reveal[id] ?? 1) : 1}
-      {@const sub = !seen ? (sc.proven ? S.impact?.untested || "not tested" : depth >= 3 ? "not looked at yet" : "") : depth >= 3 && p.hit === "entry" ? "way in" : depth >= 3 && p.hit === "path" ? "on the path" : depth >= 3 ? "touched " + (sc.touches[id] || 0) + "×" : ""}
+      {@const sub = !seen ? (sc.proven ? S.impact?.untested || "not tested" : "") : depth >= 3 && p.hit === "entry" ? "way in" : depth >= 3 && p.hit === "path" ? "on the path" : depth >= 3 ? "touched " + (sc.touches[id] || 0) + "×" : ""}
       <g class="part" class:fog={!seen} class:path={onPath} class:sel={sel === id} transform="translate({p.x},{p.y}) scale({0.5 + 0.5 * rv},1)"
-        role="button" tabindex={named ? 0 : -1} aria-label={named ? p.name + (sub ? ", " + sub : "") : "A part not looked at yet"} onclick={() => onselect(id)} onkeydown={(e) => sel2(e, id)}>
+        {...btn(named ? 0 : -1)} aria-label={named ? p.name + (sub ? ", " + sub : seen ? "" : ", not looked at yet") : "A part not looked at yet"} onclick={() => onselect(id)} onkeydown={(e) => sel2(e, id)}>
         <circle r="15" />
-        {#if !seen}<text class="q" y="5" text-anchor="middle">?</text>
-        {:else if depth >= 3}<text class="count" y="5" text-anchor="middle">{sc.touches[id] || 0}</text>{/if}
       </g>
-      {#if named}<text class="part-label" class:fog={!seen} class:hot={onPath} x={p.lx} y={p.ly} text-anchor={p.anchor} data-wow="label">{p.name}</text>{/if}
-      {#if named && sub}<text class="part-sub" class:tag={onPath} x={p.lx} y={p.ly + 15} text-anchor={p.anchor}>{sub}</text>{/if}
+      {#if !seen}<text class="q" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true">?</text>
+      {:else if depth >= 3}<text class="count" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true">{sc.touches[id] || 0}</text>{/if}
+      {@const up = p.anchor === "middle" && p.ly < p.y && !!sub}
+      {#if named}<text class="part-label" class:fog={!seen} class:hot={onPath} x={p.lx} y={up ? p.ly - 15 : p.ly} text-anchor={p.anchor} data-label>{p.name}</text>{/if}
+      {#if named && sub}<text class="part-sub" class:tag={onPath} x={p.lx} y={up ? p.ly : p.ly + 15} text-anchor={p.anchor} data-label>{sub}</text>{/if}
     {/if}
   {/each}
 
@@ -158,13 +179,13 @@
 
   <!-- the focus node -->
   <g class="focus" class:proven={sc.proven && !fix && sc.clean < 1} class:clean={sc.clean >= 1} class:sel={sel === L.focus.id}
-    transform="translate({L.focus.x},{L.focus.y}) scale({0.4 + 0.6 * enter(0, 4)})" role="button" tabindex="0" aria-label={focusName}
+    transform="translate({L.focus.x},{L.focus.y}) scale({0.4 + 0.6 * enter(0, 4)})" {...btn(0)} aria-label={focusName}
     onclick={() => onselect(L.focus.id)} onkeydown={(e) => sel2(e, L.focus.id)}>
     <circle r={L.focus.r} class="focus-disc" style="stroke:{focusActor ? ac(focusActor) : 'var(--accent)'}" />
     {#if focusActor && iconFor(S.actors[focusActor])}
       <path d={ICONS[iconFor(S.actors[focusActor])]} transform="translate(-18,-18) scale(1.5)" class="icon" style="stroke:{ac(focusActor)}" />
     {:else}
-      <text class="initial" y="8" text-anchor="middle">{focusName.slice(0, 1)}</text>
+      <text class="initial" y="8" text-anchor="middle" aria-hidden="true">{focusName.slice(0, 1)}</text>
     {/if}
   </g>
   {#if sc.strike && !fix && sc.clean < 1}
@@ -176,35 +197,45 @@
   {/if}
   <!-- the focus name is a tag pinned on the stage ring, so the ring never runs through the letters -->
   <g transform="translate({L.focus.x},{L.focus.y + L.focus.r + 15})" style="opacity:{enter(0, 4)}">
-    <rect class="focus-tag" x={-(focusName.length * 4.3 + 12)} y="-11" width={focusName.length * 8.6 + 24} height="22" rx="11" />
-    <text class="focus-label" y="5" text-anchor="middle" data-wow="label">{focusName}</text>
+    <rect class="focus-tag" y="-11" height="22" rx="11" />
+    <text class="focus-label" y="5" text-anchor="middle" data-label use:pill>{focusName}</text>
   </g>
+  {#if L.wall && depth >= 2}
+    <!-- the wall's name is a tag pinned on the bottom of the wall, above the wall and fence lines (straight text, never on an arc) -->
+    <g transform="translate({L.focus.x},{L.focus.y + WALL_R + 4})">
+      <rect class="wall-tag" y="-11" height="22" rx="11" />
+      <text class="wall-label" y="4" text-anchor="middle" data-label use:pill>{L.wall.name}{L.wall.cidr ? " · " + L.wall.cidr : ""}</text>
+    </g>
+  {/if}
 
   <!-- groups and actors -->
   {#each L.groups as g, gi (g.id)}
     <g style="opacity:{enter(3 + gi * 0.3, 4 + L.groups.length * 0.3)}">
       {#if depth >= 2 && g.name && !g.tokens.some((id) => L.tokens[id].name === g.name)}
-        <rect class="group" x={g.x - g.w / 2} y={g.y - g.h / 2 - 8} width={g.w} height={g.h + 22} rx="16" />
-        <text class="group-label" x={g.x} y={g.y + g.h / 2 + 8} text-anchor="middle" data-wow="label">{g.name}</text>
+        {@const extra = 16 * (Math.max(...g.tokens.map((id) => lines(L.tokens[id].name).length)) - 1)}
+        <rect class="group" x={g.x - g.w / 2} y={g.y - g.h / 2 - 8} width={g.w} height={g.h + 22 + extra} rx="16" />
+        <text class="group-label" x={g.x} y={g.y + g.h / 2 + 8 + extra} text-anchor="middle" data-label>{g.name}</text>
       {/if}
       {#each g.tokens as tid (tid)}
         {@const k = L.tokens[tid]}
         {@const col = ac(k.actor)}
-        <g class="tok" class:speaking={sc.speaking === tid} class:sel={sel === tid} transform="translate({k.x},{k.y})" role="button" tabindex="0"
+        <g transform="translate({k.x},{k.y})">
+        {#if sc.speaking === tid}<circle r="46" class="halo" style="fill:{col}" />{/if}
+        <g class="tok" class:speaking={sc.speaking === tid} class:sel={sel === tid} {...btn(0)}
           aria-label={k.name} onclick={() => onselect(k.actor || g.id)} onkeydown={(e) => sel2(e, k.actor || g.id)}>
-          {#if sc.speaking === tid}<circle r="46" class="halo" style="fill:{col}" />{/if}
           <rect x="-31" y="-31" width="62" height="62" rx="18" class="tok-box" style="stroke:{col}" />
           {#if ICONS[k.icon]}
             <path d={ICONS[k.icon]} transform="translate(-16,-16) scale(1.33)" class="icon" style="stroke:{col}" />
           {:else}
-            <text class="initial" y="8" text-anchor="middle" style="fill:{col}">{k.name.slice(0, 1)}</text>
+            <text class="initial" y="8" text-anchor="middle" style="fill:{col}" aria-hidden="true">{k.name.slice(0, 1)}</text>
           {/if}
           {#if sc.spin && sc.spin.tok === tid}
-            <path d="M0,-36 A36,36 0 0 1 31.2,-18" class="spin" style="stroke:{col}" transform="rotate({sc.spin.a})" />
+            <path d={spinArc(sc.spin.a)} class="spin" style="stroke:{col}" />
           {/if}
-          {#each lines(k.name) as ln, li}
-            <text class="name" y={50 + li * 16} text-anchor="middle" data-wow="label">{ln}</text>
-          {/each}
+        </g>
+        {#each lines(k.name) as ln, li}
+          <text class="name" y={52 + li * 16} text-anchor="middle" data-label aria-hidden="true">{ln}</text>
+        {/each}
         </g>
       {/each}
     </g>
@@ -214,18 +245,17 @@
     {#each links as k (k.i)}
       {#if k.blocked}
         <g class="cross" transform="translate({k.lx},{k.ly})"><circle r="9" /><path d="M-4,-4 L4,4 M4,-4 L-4,4" /></g>
-        <text class="link-label blocked" x={k.lx} y={k.ly - 16} text-anchor="middle" data-wow="label">{k.label}</text>
+        <text class="link-label blocked" x={k.lx} y={k.ly - 16} text-anchor="middle" data-label>{k.label}</text>
       {/if}
     {/each}
   {/if}
 
   <!-- the speaker's tag: the current step's title over the actor who acts -->
   {#if sc.tag}
-    {@const tw = Math.min(260, 24 + sc.tag.text.length * 7.6)}
     <g class="tag" transform="translate({sc.tag.x},{sc.tag.y})" style="opacity:{sc.tag.o}">
-      <rect x={-tw / 2} y="-30" width={tw} height="28" rx="14" style="stroke:{readable(sc.tag.color, dark)}" />
+      <rect y="-30" height="28" rx="14" style="stroke:{readable(sc.tag.color, dark)}" />
       <path d="M-6,-2 L0,6 L6,-2 z" class="tag-tip" style="stroke:{readable(sc.tag.color, dark)}" />
-      <text y="-11" text-anchor="middle" data-wow="label">{sc.tag.text}</text>
+      <text y="-11" text-anchor="middle" data-label use:pill={sc.tag.x}>{sc.tag.text}</text>
     </g>
   {/if}
 
@@ -242,15 +272,22 @@
   {/each}
   {#each sc.ripples as r (r.id)}
     <circle class="ripple" cx={r.x} cy={r.y} r={r.r} style="stroke:{readable(r.color, dark)};opacity:{r.o}" />
-    {#if r.port}<text class="port" x={r.x + r.r * 0.7} y={r.y - r.r * 0.7} style="opacity:{Math.min(1, r.o * 1.6)}">{r.port}</text>{/if}
+    {#if r.port}
+      <!-- inside the wall the port sits on the inward side, away from the part's own label (labels point outward) -->
+      {@const pp = portAt(r)}
+      <text class="port" x={pp.x} y={pp.y} text-anchor={pp.anchor} style="opacity:{Math.min(1, r.o * 1.6)}" data-label>{r.port}</text>
+    {/if}
   {/each}
 </svg>
 
 <style>
-  .arena { width: 100%; height: 100%; display: block; font-family: var(--font); }
+  .arena { width: 100%; height: 100%; display: block; font-family: var(--font); transition: opacity 200ms ease-out; }
+  .arena.dimmed { opacity: 0.35; }
+  .arena.calm { transition: none; }
+  .name, .q, .count, .initial { pointer-events: none; }
   .zone { fill: var(--zone); stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 6 6; }
   .zone.out { fill: var(--zone-out); }
-  .zone-label { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--muted); }
+  .zone-label { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
   .link { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
   .link-label { font-size: 12px; font-weight: 600; fill: var(--muted); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; }
   .link-label.blocked { fill: var(--proof-ink); }
@@ -260,7 +297,8 @@
   .wall { fill: var(--wall-fill); stroke: var(--wall); stroke-width: 2; }
   .wall.hit { stroke: var(--proof); }
   .wall-flash { fill: none; stroke: var(--proof); stroke-width: 10; }
-  .wall-label { font-size: 12px; font-weight: 600; fill: var(--wall-ink); paint-order: stroke; stroke: var(--wall-bg); stroke-width: 4px; }
+  .wall-label { font-size: 12px; font-weight: 600; fill: var(--wall-ink); }
+  .wall-tag { fill: var(--wall-bg); stroke: var(--wall); stroke-width: 1.5; }
   .fence { fill: none; stroke: var(--scope); stroke-dasharray: 14 8; }
   .fence.closing { stroke-dasharray: 6 6; }
   .lock { fill: var(--scope); }

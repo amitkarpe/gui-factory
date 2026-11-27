@@ -55,7 +55,7 @@
       <ol class="steps">
         {#each myBeats as { b, i } (b.id)}
           <li class:cur={i === idx}>
-            <button onclick={() => onseek(b.t)} aria-label="Go to step: {b.title}"><span class="tm">{fmt(b.t)}</span><span class="st">{b.title}</span></button>
+            <button onclick={() => onseek(b.t)}><span class="tm">{fmt(b.t)}</span><span class="st">{b.title}</span></button>
           </li>
         {:else}
           <li class="empty">Nothing yet.</li>
