@@ -1,0 +1,170 @@
+{
+ "about": "Safety scan for story text (tools/story-check.mjs). A second net for mistakes: it cannot prove text is safe; a person still reads every line. Each regex runs case-insensitive on every key and string value. The M5 validator reviews this list and adds 3 samples of its own.",
+ "patterns": [
+  {
+   "name": "aws access key",
+   "re": "\\b(AKIA|ASIA)[A-Z0-9]{16}\\b",
+   "from": "R2"
+  },
+  {
+   "name": "private key",
+   "re": "-----BEGIN [A-Z ]*PRIVATE KEY",
+   "from": "R2"
+  },
+  {
+   "name": "token",
+   "re": "\\b(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\\w{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[\\w-]{30,})",
+   "from": "R2"
+  },
+  {
+   "name": "jwt",
+   "re": "\\beyJ[\\w-]{8,}\\.[\\w-]{8,}\\.[\\w-]{2,}",
+   "from": "R2, last part 2+ characters"
+  },
+  {
+   "name": "secret value",
+   "re": "\\b(password|passwd|pwd|secret|token|api[ _-]?key)\\b\\s*(is\\s+|=\\s*|:\\s*)?(?=\\S*[A-Za-z])(?=\\S*(\\d|[!@#$%^&*+=]\\S*\\w))\\S{6,}",
+   "from": "R2"
+  },
+  {
+   "name": "network device path",
+   "re": "/dev/(tcp|udp)/",
+   "from": "R2"
+  },
+  {
+   "name": "shell flag",
+   "re": "\\b(ba|z|da)?sh\\s+-[a-z]*[ic]\\b",
+   "from": "R2"
+  },
+  {
+   "name": "netcat",
+   "re": "\\b(nc|ncat|netcat)\\s+-[a-z]",
+   "from": "R2"
+  },
+  {
+   "name": "shell path",
+   "re": "/bin/(ba|z|da)?sh\\b",
+   "from": "R2"
+  },
+  {
+   "name": "pipe to interpreter",
+   "re": "\\|\\s*(sudo\\s+)?((ba|z|da)?sh|python3?|perl|ruby|node)\\b",
+   "from": "R2"
+  },
+  {
+   "name": "download command",
+   "re": "\\b(curl|wget)\\s+(-|\\S*://|\\S+\\.\\S+/)",
+   "from": "R2"
+  },
+  {
+   "name": "destructive command",
+   "re": "\\brm\\s+-[a-z]*(rf|fr)|\\bchmod\\s+\\+x",
+   "from": "R2"
+  },
+  {
+   "name": "command substitution",
+   "re": "\\$\\(|`",
+   "from": "R2"
+  },
+  {
+   "name": "encoded command",
+   "re": "\\bbase64\\s+(-d|--decode)|\\bpowershell\\b.*\\s-e(nc|ncodedcommand)?\\b",
+   "from": "R2"
+  },
+  {
+   "name": "sql injection",
+   "re": "\\bunion\\s+(all\\s+)?select\\b|\\bor\\s+1\\s*=\\s*1\\b",
+   "from": "R2"
+  },
+  {
+   "name": "script url",
+   "re": "(javascript|vbscript):|data:text/html",
+   "from": "R2"
+  },
+  {
+   "name": "url with user info",
+   "re": "[a-z][a-z0-9+.-]*://[^/\\s]*@",
+   "from": "R2"
+  },
+  {
+   "name": "html entity",
+   "re": "&(#\\d+|#x[0-9a-f]+|[a-z]{2,8});",
+   "from": "R2"
+  },
+  {
+   "name": "event handler",
+   "re": "\\bon[a-z]{3,}\\s*=",
+   "from": "R2"
+  },
+  {
+   "name": "php tag",
+   "re": "<\\?php",
+   "from": "pentest-gui check.mjs"
+  },
+  {
+   "name": "code call",
+   "re": "passthru|system\\(|eval\\(|exec\\(",
+   "from": "pentest-gui check.mjs"
+  },
+  {
+   "name": "drupal exploit key",
+   "re": "#post_render|element_parents|_drupal_ajax",
+   "from": "pentest-gui check.mjs"
+  },
+  {
+   "name": "id output",
+   "re": "uid=\\d+\\(",
+   "from": "pentest-gui check.mjs"
+  },
+  {
+   "name": "raw request",
+   "re": "\\bPOST /|\\bGET /[\\w.-]*\\s+HTTP",
+   "from": "pentest-gui check.mjs"
+  },
+  {
+   "name": "request header",
+   "re": "Content-Type:\\s*application",
+   "from": "pentest-gui check.mjs"
+  },
+  {
+   "name": "curl flag",
+   "re": "curl\\s+-",
+   "from": "pentest-gui check.mjs"
+  },
+  {
+   "name": "payload word",
+   "re": "\\bpayload\\b",
+   "from": "pentest-gui check.mjs"
+  },
+  {
+   "name": "exploit file",
+   "re": "\\bexploit\\.(py|sh)\\b",
+   "from": "pentest-gui check.mjs"
+  },
+  {
+   "name": "aws arn",
+   "re": "\\barn:aws[a-z-]*:",
+   "from": "goal 2"
+  },
+  {
+   "name": "account id",
+   "re": "(?<![\\d.])\\d{12}(?![\\d.])",
+   "from": "goal 2: any 12-digit number"
+  },
+  {
+   "name": "js call",
+   "re": "\\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|importScripts|setTimeout|setInterval|Function)\\s*\\(",
+   "from": "goal 2"
+  },
+  {
+   "name": "script tag",
+   "re": "<\\s*/?\\s*script",
+   "from": "goal 2"
+  },
+  {
+   "name": "zero-width or bidi character",
+   "re": "[\u200b-\u200d\u2060\ufeff\u202a-\u202e\u2066-\u2069]",
+   "from": "goal 2: catches a key split by a zero-width space"
+  }
+ ]
+}
