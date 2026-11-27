@@ -2,11 +2,12 @@
   import { onMount } from "svelte";
   import Arena from "./Arena.svelte";
   import Panel from "./Panel.svelte";
-  import { layout, H } from "./layout";
+  import { layout, H, RING_R } from "./layout";
   import { scene, timings } from "./scene";
+  import { momentDraw, restCam, sm } from "./moment";
   // The shared blocks (bundled at build): the strict story loader, stateAt, and the one player clock.
   // @ts-ignore
-  import { loadStory, storyPathFrom, stateAt, totals } from "../../../blocks/story/index.mjs";
+  import { loadStory, storyPathFrom, stateAt, totals, momentRate } from "../../../blocks/story/index.mjs";
   // @ts-ignore
   import { createPlayer } from "../../../blocks/player/player.mjs";
   // @ts-ignore
@@ -21,14 +22,39 @@
   let panelOpen = $state(false), cw = $state(1440), ch = $state(612);
   // presentation clock: real seconds, running only while the story plays and calm is off (so a paused screen is still).
   // All ambient motion and the result counters' count-up read it, never the story clock.
-  let pt = $state(0), cu = $state(0);
+  let pt = $state(0), cu = $state(0), fz: number | null = $state(null);
+  // stage first: while the story plays, the chrome folds to a thin bar; it comes back on hover, pause, keyboard focus or a key press
+  let poke = $state(false), focusIn = $state(false), pokeTimer = 0;
   let P: any = null, lens: any = null;
+  const CAP = 148; // the caption block under the stage, in px: the stage is everything above it
 
   const mapW = $derived(ch > 0 && cw > 0 ? Math.max(1040, Math.min(1500, Math.round((H * cw) / ch))) : 1040);
   const L = $derived(S ? layout(S, mapW) : null);
   const T = $derived(S ? timings(S) : []);
   const st = $derived(S ? stateAt(S, t) : null);
   const sc = $derived(S && L ? scene(S, L, T, t, { calm, fix, pt: calm ? 0 : pt }) : null);
+  const hasClimax = $derived(!!S && S.beats.some((b: any) => b.moment && b.moment.type === "climax"));
+  const folded = $derived(playing && !poke && !focusIn);
+  // the moment (kit: momentAt) and the camera: a slow drift at rest, the moment's push-in / punch-in / pull-out inside it
+  const mo = $derived(S && L && st ? momentDraw(S, L, t, { calm, fix, pt, freezeP: fz, stepR: RING_R + 20, reqs: st.requests }, H) : null);
+  const cam = $derived.by(() => {
+    if (!S || !L) return { z: 1, cx: 0, cy: 0, tilt: 0 };
+    if (panelOpen) return { z: 1, cx: L.W / 2, cy: H / 2, tilt: 0 }; // Explore: the map holds still beside the panel
+    const r = restCam(S, L, t, { calm, pt: calm ? 0 : pt }, H);
+    if (!mo) return r;
+    const k = sm(mo.k), m = mo.cam;
+    return { z: r.z + (m.z - r.z) * k, cx: r.cx + (m.cx - r.cx) * k, cy: r.cy + (m.cy - r.cy) * k, tilt: m.tilt * k };
+  });
+  const camCss = $derived.by(() => {
+    if (!L) return "";
+    const ms = Math.min(cw / L.W, ch / H), ox = (cw - L.W * ms) / 2, oy = (ch - H * ms) / 2;
+    const sx = ox + cam.cx * ms, sy = oy + cam.cy * ms;
+    return `transform:translate(${(cw / 2).toFixed(1)}px,${(ch / 2).toFixed(1)}px) perspective(1800px) rotateX(${cam.tilt.toFixed(2)}deg) scale(${cam.z.toFixed(4)}) translate(${(-sx).toFixed(1)}px,${(-sy).toFixed(1)}px)`;
+  });
+  const words = (x: string, n: number) => { const w = (x || "").split(/\s+/).filter(Boolean); return w.length > n ? w.slice(0, n).join(" ") : w.join(" "); };
+  const toneCss = $derived(mo ? (mo.tone === "ok" ? "var(--ok)" : mo.tone === "found" ? "var(--scope)" : "var(--proof)") : "var(--proof)");
+  const flash = $derived(!mo || calm ? 0 : mo.flash);
+  const progress = $derived(S ? Math.max(0, Math.min(1, t / (S.duration || 1))) : 0);
   const stage = $derived(S && st ? S.stages.find((s: any) => s.id === st.stage) : null);
   const stageI = $derived(S && stage ? S.stages.indexOf(stage) : 0);
   const beat = $derived(S && st && st.index >= 0 ? S.beats[st.index] : null);
@@ -38,7 +64,7 @@
   // the finding card springs in with the strike (a function of story time, so it is still when paused)
   const fu = $derived(fBeat && sc?.strike ? sc.strike.u : 1);
   const pop = $derived(calm ? 1 : fu >= 1 ? 1 : 0.72 + 0.4 * (1 - Math.pow(1 - Math.min(1, fu / 0.35), 3)) - 0.12 * Math.min(1, Math.max(0, (fu - 0.35) / 0.3)));
-  const fState = $derived(!fBeat || t < fBeat.t ? "none" : t < fBeat.t + fGap ? "big" : "dock");
+  const fState = $derived(!fBeat || t < fBeat.t || (hasClimax && !fix) ? "none" : t < fBeat.t + fGap ? "big" : "dock");
   const tot = $derived(S ? totals(S) : null);
   const endAt = $derived(dBeat ? dBeat.t : S && S.outcome ? S.duration : Infinity); // no done beat: the result opens at the duration
   const ended = $derived(!!S && t >= endAt && !endClosed);
@@ -69,7 +95,8 @@
   $effect(() => {
     if (!playing || calm) return;
     let raf = 0, last = 0;
-    const f = (ts: number) => { if (last) pt += Math.min(0.1, (ts - last) / 1000); last = ts; raf = requestAnimationFrame(f); };
+    // story time slows around the climax and stands still in its freeze frame; the ambient clock follows it
+    const f = (ts: number) => { if (last) pt += Math.min(0.1, (ts - last) / 1000) * (fz != null ? 0 : S ? momentRate(S, t) : 1); last = ts; raf = requestAnimationFrame(f); };
     raf = requestAnimationFrame(f);
     return () => cancelAnimationFrame(raf);
   });
@@ -85,6 +112,8 @@
   let mounted = false;
   $effect(() => { if (ctrlEl && S && P && !mounted) { mounted = true; mountControls(ctrlEl, P); } });
   function toggle() { P?.toggle(); }
+  function wake() { poke = true; clearTimeout(pokeTimer); pokeTimer = window.setTimeout(() => (poke = false), 2500); }
+  function onFocusIn(e: FocusEvent) { try { focusIn = (e.target as HTMLElement).matches(":focus-visible"); } catch { focusIn = true; } }
   function setSpeed(x: number) { speed = x; P?.setSpeed(x); }
   function setDepth(n: number) { if (lens) lens.setDepth(n); else depth = n; if (n > 1) panelOpen = true; }
   function setCalm(on: boolean) { if (lens) lens.setCalm(on); else calm = on; }
@@ -96,62 +125,50 @@
     loadStory(path).then((story: any) => {
       S = story;
       P = createPlayer(story, { speed: 1 });
-      P.on("tick", (x: number) => (t = x)).on("play", () => (playing = true)).on("pause", () => (playing = false)).on("speed", (x: number) => (speed = x));
+      P.on("tick", (x: number) => { t = x; fz = P.freezeP; }).on("play", () => (playing = true)).on("pause", () => (playing = false)).on("speed", (x: number) => (speed = x));
       lens = (exposeLens as any)(P, { onDepth: (n: number) => { depth = n; if (n > 1) panelOpen = true; }, onCalm: (on: boolean) => (calm = on), calm, labels: labelBoxes });
       t = P.t;
       if (!calm) P.play();
     }).catch((e: any) => (err = String(e.message || e)));
     // the shared controls own Space, arrows, Home and End; Esc goes back to depth 1 at the same moment
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setDepth(1); sel = null; panelOpen = false; } };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
+    const key = (e: KeyboardEvent) => { wake(); if (e.key === "Escape") { setDepth(1); sel = null; panelOpen = false; } };
+    addEventListener("keydown", key); addEventListener("pointermove", wake);
+    return () => { removeEventListener("keydown", key); removeEventListener("pointermove", wake); clearTimeout(pokeTimer); };
   });
 </script>
 
 {#if err}
   <main class="error"><h1>Live Arena</h1><p>This story could not be opened: {err}</p></main>
 {:else if S && L && st && sc}
-  <div class="app">
-    <header class="top">
-      <div class="brand">
-        <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /></svg>
-        <div><div class="name">Live Arena</div><div class="title">{S.title}</div></div>
-      </div>
-      <div class="counters" aria-label="Counters">
-        <div class="ctr"><span class="k">Step</span><span class="v" data-wow="total">{st.index + 1}<small>/{S.beats.length}</small></span></div>
-        <div class="ctr"><span class="k">Requests</span>{#key st.requests}<span class="v pop" class:still={calm || st.requests === 0}>{st.requests}</span>{/key}</div>
-        {#if totalFindings}<div class="ctr" class:hot={st.findings > 0}><span class="k">Findings</span>{#key st.findings}<span class="v pop" class:still={calm || st.findings === 0}>{st.findings}</span>{/key}</div>{/if}
-      </div>
-      <div class="toggles">
-        <button class="chip" data-wow="theme" aria-pressed={dark} onclick={() => setTheme(!dark)}>{dark ? "Light" : "Dark"}</button>
-        <button class="chip" data-wow="calm" aria-pressed={calm} onclick={() => setCalm(!calm)}>Calm {calm ? "on" : "off"}</button>
-      </div>
-    </header>
-
-    <section class="nowbar" aria-live="polite">
-      <div class="phasebar">
-      <ol class="phases" aria-label="Phases">
-        {#each S.stages as s, i (s.id)}
-          <li class:done={i < stageI} class:cur={i === stageI} aria-current={i === stageI ? "step" : undefined}>
-            <span class="pn">{i + 1}</span><span data-wow={i === stageI ? "phase" : undefined} data-stage={s.id}>{s.name}</span>
-          </li>
-        {/each}
-      </ol>
-      {#if S.lesson?.fix}
-        <button class="fix" class:on={fix} aria-pressed={fix} onclick={() => (fix = !fix)} data-wow="fix">
-          <span class="sw" aria-hidden="true"><span></span></span>What if it was fixed?
-        </button>
-      {/if}
-      </div>
-      <div class="nowline">
-        {#if beat}<span class="who" style="--c:{S.actors[beat.actor]?.color || '#64748b'}">{actorName(beat.actor)}</span>{/if}
-        <p class="now" data-wow="now">{st.now}</p>
-      </div>
-    </section>
-
+  <div class="app" style="--tone:{toneCss};--cap:{CAP}px" onfocusin={onFocusIn} onfocusout={() => (focusIn = false)}>
     <section class="stage" class:open={panelOpen}>
       <div class="arena-wrap" data-wow="stage" bind:clientWidth={cw} bind:clientHeight={ch}>
-        <Arena {S} {L} {sc} {t} pt={calm ? 0 : pt} {depth} {calm} {fix} {dark} {sel} dimmed={ended} onselect={(id) => { sel = id; panelOpen = true; if (depth === 1) depth = 2; }} />
+        <div class="cam" style={camCss}>
+          <Arena {S} {L} {sc} {t} pt={calm ? 0 : pt} {depth} {calm} {fix} {dark} {sel} {mo} dimmed={ended} onselect={(id) => { sel = id; panelOpen = true; if (depth === 1) depth = 2; }} />
+        </div>
+        {#if flash > 0}<div class="flash" aria-hidden="true" style="opacity:{(flash * 0.6).toFixed(3)}"></div>{/if}
+        {#if mo && mo.titleO > 0.01 && mo.title}
+          <div class="scrim" aria-hidden="true" style="opacity:{mo.titleO.toFixed(3)}"><h2>{words(mo.title, 3)}</h2></div>
+        {/if}
+
+        <!-- the thin top bar: the phase and the counters while the story plays; the full header when paused or on hover / focus -->
+        <header class="hud" class:open={!folded}>
+          <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /></svg>
+          {#if !folded}<span class="hname">Live Arena · {S.title}</span>{/if}
+          <ol class="phases" aria-label="Phases">
+            {#each S.stages as s, i (s.id)}
+              <li class:done={i < stageI} class:cur={i === stageI} aria-current={i === stageI ? "step" : undefined}>
+                <span class="pn">{i + 1}</span><span data-wow={i === stageI ? "phase" : undefined} data-stage={s.id}>{s.name}</span>
+              </li>
+            {/each}
+          </ol>
+          <div class="counters" aria-label="Counters">
+            <div class="ctr"><span class="k">Step</span><span class="v" data-wow="total">{st.index + 1}<small>/{S.beats.length}</small></span></div>
+            <div class="ctr"><span class="k">Requests</span>{#key st.requests}<span class="v pop" class:still={calm || st.requests === 0}>{st.requests}</span>{/key}</div>
+            {#if totalFindings}<div class="ctr" class:hot={st.findings > 0}><span class="k">Findings</span>{#key st.findings}<span class="v pop" class:still={calm || st.findings === 0}>{st.findings}</span>{/key}</div>{/if}
+          </div>
+        </header>
+
         {#if fState !== "none" && fBeat}
           <div class="finding" class:big={fState === "big"} class:fixed={fix} data-wow={fState === "big" ? "signature" : "finding"} role="status"
             style={fState === "big" ? `left:${((L.focus.x / L.W) * 100).toFixed(2)}%;--pop:${pop}` : ""}>
@@ -188,64 +205,102 @@
       {#if panelOpen}
         <Panel {S} {L} {t} idx={st.index} {depth} {sel} seen={sc.seen} touches={sc.touches} proven={sc.proven && !fix}
           onseek={seek} ondepth={setDepth} onfollow={() => (sel = null)} onclose={() => (panelOpen = false)} />
-      {:else}
-        <button class="rail" onclick={() => (panelOpen = true)} aria-expanded="false" aria-label="Open the X-ray panel" data-wow="xray-open"><span>X-ray</span><b aria-hidden="true">‹</b></button>
       {/if}
     </section>
 
-    <footer class="controls" bind:this={ctrlEl}></footer>
+    <!-- the caption under the stage: the full sentence (the Now), the moment's cause then effect, and the controls -->
+    <footer class="cap">
+      <div class="prog" aria-hidden="true"><i style="width:{(progress * 100).toFixed(2)}%"></i></div>
+      <section class="nowline" aria-live="polite">
+        {#if beat}<span class="who" style="--c:{S.actors[beat.actor]?.color || '#64748b'}">{actorName(beat.actor)}</span>{/if}
+        <p class="now" data-wow="now">{st.now}</p>
+      </section>
+      <div class="mline" aria-live="off">
+        {#if mo?.cap}<span class="mk" class:ok={mo.tone === "ok"} class:found={mo.tone === "found"}>{mo.cap.label}</span><span class="mt">{mo.cap.text}</span>{/if}
+      </div>
+      <div class="ctrlrow" class:folded>
+        <div class="ctrl" bind:this={ctrlEl}></div>
+        <div class="side">
+          {#if S.lesson?.fix}
+            <button class="fix" class:on={fix} aria-pressed={fix} onclick={() => (fix = !fix)} data-wow="fix">
+              <span class="sw" aria-hidden="true"><span></span></span>What if it was fixed?
+            </button>
+          {/if}
+          <button class="chip" data-wow="xray-open" aria-expanded={panelOpen} onclick={() => (panelOpen = !panelOpen)}>X-ray</button>
+          <button class="chip" data-wow="theme" aria-pressed={dark} onclick={() => setTheme(!dark)}>{dark ? "Light" : "Dark"}</button>
+          <button class="chip" data-wow="calm" aria-pressed={calm} onclick={() => setCalm(!calm)}>Calm {calm ? "on" : "off"}</button>
+        </div>
+      </div>
+    </footer>
   </div>
 {:else}
   <main class="loading">Loading the story…</main>
 {/if}
 
 <style>
-  .app { height: 100vh; display: grid; grid-template-rows: 64px auto 1fr 76px; background: var(--paper); color: var(--ink); overflow: hidden; }
-  .top { display: flex; align-items: center; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface); box-shadow: 0 2px 14px var(--shadow); position: relative; z-index: 3; }
-  .brand { display: flex; gap: 12px; align-items: center; min-width: 0; flex: 1; }
-  .logo { width: 30px; height: 30px; fill: none; stroke: var(--accent); stroke-width: 2.5; flex: none; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent)); }
-  .name { font-weight: 800; font-size: 17px; letter-spacing: -0.01em; }
-  .title { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .counters { display: flex; gap: 22px; }
-  .ctr { display: flex; align-items: baseline; gap: 8px; }
+  .app { position: relative; height: 100vh; background: var(--paper); color: var(--ink); overflow: hidden; display: flex; flex-direction: column; }
+  /* the stage is everything above the caption block, so it is at least 75% of the screen and never moves when the chrome folds */
+  .stage { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; }
+  .stage.open { grid-template-columns: 1fr 380px; }
+  .arena-wrap { position: relative; min-height: 0; overflow: hidden; background: var(--sky-b); }
+  .cam { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; }
+
+  .flash { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: color-mix(in srgb, var(--tone) 30%, #ffffff); }
+  /* the title lies on the scene over a soft gradient: no band, no poster */
+  .scrim { position: absolute; left: 0; right: 0; top: 17%; z-index: 3; pointer-events: none; padding: 34px 0; text-align: center;
+    background: linear-gradient(to bottom, transparent, rgba(15, 23, 42, 0.74) 32%, rgba(15, 23, 42, 0.74) 68%, transparent); }
+  .scrim h2 { margin: 0; font-size: clamp(40px, 6.4vw, 84px); line-height: 1.05; font-weight: 850; letter-spacing: -0.02em; color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
+
+  .hud { position: absolute; z-index: 4; left: 14px; top: 12px; max-width: calc(100% - 200px); display: flex; align-items: center; gap: 14px; padding: 7px 14px 7px 12px; border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid color-mix(in srgb, var(--line-strong) 45%, transparent); box-shadow: 0 6px 22px var(--shadow); }
+  .logo { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 2.5; flex: none; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent)); }
+  .hname { font-weight: 750; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+  .phases { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; flex-wrap: nowrap; }
+  .phases li { display: none; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 12px 4px 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); white-space: nowrap; }
+  .hud.open .phases li { display: flex; }
+  .phases li.cur { display: flex; background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 45%, transparent); }
+  .phases .pn { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--chip); font-size: 12px; font-weight: 800; color: var(--ink); }
+  .phases li.done { color: var(--ink); }
+  .phases li.cur .pn { background: rgba(255, 255, 255, 0.25); color: var(--on-accent); }
+  .counters { display: flex; gap: 16px; }
+  .ctr { display: flex; align-items: baseline; gap: 6px; }
   .ctr .k { font-size: 13px; color: var(--muted); }
-  .ctr .v { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .ctr .v small { font-size: 14px; color: var(--muted); font-weight: 600; }
+  .ctr .v { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .ctr .v small { font-size: 13px; color: var(--muted); font-weight: 600; }
   .ctr.hot .v { color: var(--proof-ink); }
   .pop { display: inline-block; animation: pop 320ms ease-out; }
   .pop.still { animation: none; }
   @keyframes pop { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
-  .toggles { display: flex; gap: 8px; }
+
+  .cap { flex: none; height: var(--cap); position: relative; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px var(--shadow); display: flex; flex-direction: column; padding: 0 20px; z-index: 5; }
+  .prog { position: absolute; left: 0; right: 0; top: -1px; height: 3px; background: var(--line); }
+  .prog i { display: block; height: 100%; background: var(--accent); }
+  .nowline { display: flex; align-items: flex-start; gap: 14px; height: 70px; flex: none; padding-top: 8px; }
+  .who { flex: none; width: 168px; margin-top: 3px; box-sizing: border-box; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--c) 18%, var(--surface)); color: var(--ink); border: 1.5px solid color-mix(in srgb, var(--c) 70%, var(--ink)); }
+  .now { margin: 0; font-size: 26px; line-height: 1.22; font-weight: 650; letter-spacing: -0.012em; max-width: 1300px; }
+  .mline { height: 26px; flex: none; display: flex; align-items: center; gap: 10px; padding-left: 182px; font-size: 15px; }
+  .mk { font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; padding: 2px 10px; border-radius: 999px; background: var(--proof-soft); color: var(--proof-ink); border: 1px solid var(--proof); }
+  .mk.ok { background: var(--ok-soft); color: var(--ok-ink); border-color: var(--ok); }
+  .mk.found { background: color-mix(in srgb, var(--scope) 16%, var(--surface)); color: var(--scope-ink); border-color: var(--scope); }
+  .mt { color: var(--ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctrlrow { height: 48px; flex: none; display: flex; align-items: center; gap: 12px; }
+  /* the bar returns at once (a key press, a pause); it only fades when it folds away */
+  .ctrlrow.folded { opacity: 0; transition: opacity 400ms ease-out 600ms; }
+  .ctrl { flex: 1; display: flex; align-items: center; min-width: 0; }
+  .ctrl :global(.pl-bar) { flex: 1; border: 0; padding: 0; gap: 10px; background: transparent;
+    --pl-bg: var(--surface); --pl-fg: var(--ink); --pl-muted: var(--muted); --pl-line: var(--line-strong); --pl-accent: var(--accent); --pl-accent-fg: var(--on-accent); --pl-find: var(--proof); --pl-focus: var(--focus-ring); }
+  .ctrl :global(.pl-main) { min-width: 64px; min-height: 40px; border-radius: 12px; font-size: 18px; }
+  .side { display: flex; align-items: center; gap: 8px; flex: none; }
   .chip { font: 600 13px var(--font); padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; min-height: 32px; }
-  .chip[aria-pressed="true"] { background: var(--chip); }
-
-  .nowbar { padding: 14px 24px 16px; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: 0 6px 18px var(--shadow); position: relative; z-index: 2; }
-  .phasebar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 0 10px; }
-  .phases { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
-  .phases li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); padding: 5px 12px 5px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); }
-  .phases .pn { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--chip); font-size: 12px; font-weight: 800; color: var(--ink); }
-  .phases li.done { color: var(--ink); }
-  .phases li.cur { background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 45%, transparent); }
-  .phases li.cur .pn { background: rgba(255, 255, 255, 0.25); color: var(--on-accent); }
-  .nowline { display: flex; align-items: baseline; gap: 14px; min-height: 76px; }
-  .who { flex: none; width: 168px; box-sizing: border-box; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--c) 18%, var(--surface)); color: var(--ink); border: 1.5px solid color-mix(in srgb, var(--c) 70%, var(--ink)); transform: translateY(-4px); }
-  .now { margin: 0; font-size: 28px; line-height: 1.3; font-weight: 650; letter-spacing: -0.012em; max-width: 1220px; }
-
-  .stage { display: grid; grid-template-columns: 1fr 52px; min-height: 0; }
-  .stage.open { grid-template-columns: 1fr 380px; }
-  .rail { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 12px; padding: 18px 0; border: 0; border-left: 1px solid var(--line); background: var(--surface); color: var(--accent-ink); cursor: pointer; font: 800 12px var(--font); letter-spacing: 0.14em; text-transform: uppercase; min-width: 44px; }
-  .rail span { writing-mode: vertical-rl; }
-  .rail b { font-size: 20px; line-height: 1; }
-  .rail:hover { background: var(--accent-soft); }
-  .arena-wrap { position: relative; min-height: 0; overflow: hidden; }
-  .fix { flex: none; display: flex; align-items: center; gap: 10px; font: 700 14px var(--font); padding: 8px 14px 8px 10px; border-radius: 999px; border: 1.5px solid var(--ok); background: var(--surface); color: var(--ok-ink); cursor: pointer; box-shadow: 0 2px 10px var(--shadow); min-height: 36px; }
-  .fix .sw { width: 34px; height: 20px; border-radius: 999px; background: var(--chip); position: relative; transition: background 160ms ease-out; }
-  .fix .sw span { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px var(--shadow); transition: transform 160ms ease-out; }
+  .chip[aria-pressed="true"], .chip[aria-expanded="true"] { background: var(--chip); }
+  .fix { flex: none; display: flex; align-items: center; gap: 10px; font: 700 13px var(--font); padding: 4px 12px 4px 8px; border-radius: 999px; border: 1.5px solid var(--ok); background: var(--surface); color: var(--ok-ink); cursor: pointer; box-shadow: 0 2px 10px var(--shadow); min-height: 32px; }
+  .fix .sw { width: 30px; height: 18px; border-radius: 999px; background: var(--chip); position: relative; transition: background 160ms ease-out; }
+  .fix .sw span { position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px var(--shadow); transition: transform 160ms ease-out; }
   .fix.on .sw { background: var(--ok); }
-  .fix.on .sw span { transform: translateX(14px); }
+  .fix.on .sw span { transform: translateX(12px); }
 
-  .finding { position: absolute; z-index: 2; left: 16px; top: 14px; background: var(--surface); border: 2px solid var(--proof); border-radius: 14px; padding: 8px 14px; box-shadow: 0 6px 20px var(--shadow); transition: left 220ms ease-out, top 220ms ease-out, transform 220ms ease-out; max-width: 300px; }
-  .finding.big { transition: none; left: 39%; transform: translateX(-50%) scale(var(--pop, 1)); transform-origin: 50% 0; top: 8px; box-shadow: 0 10px 40px color-mix(in srgb, var(--proof) 40%, transparent), 0 6px 20px var(--shadow); padding: 12px 24px 14px; width: max-content; max-width: 470px; text-align: center; border-width: 3px; }
+  .finding { position: absolute; z-index: 2; left: 16px; top: 64px; background: var(--surface); border: 2px solid var(--proof); border-radius: 14px; padding: 8px 14px; box-shadow: 0 6px 20px var(--shadow); transition: left 220ms ease-out, top 220ms ease-out, transform 220ms ease-out; max-width: 300px; }
+  .finding.big { transition: none; left: 39%; transform: translateX(-50%) scale(var(--pop, 1)); transform-origin: 50% 0; top: 64px; box-shadow: 0 10px 40px color-mix(in srgb, var(--proof) 40%, transparent), 0 6px 20px var(--shadow); padding: 12px 24px 14px; width: max-content; max-width: 470px; text-align: center; border-width: 3px; }
   .finding.fixed { border-color: var(--ok); }
   .f-kick { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--proof-ink); }
   .f-kick.ok { color: var(--ok-ink); }
@@ -255,7 +310,7 @@
   .f-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
   .big .f-sub { font-size: 16px; margin-top: 4px; }
 
-  .endcard { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; background: var(--surface); border-radius: 20px; padding: 24px 28px; box-shadow: 0 20px 60px var(--shadow-strong), 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 60px color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--line); }
+  .endcard { position: absolute; z-index: 6; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; max-width: calc(100% - 24px); background: var(--surface); border-radius: 20px; padding: 24px 28px; box-shadow: 0 20px 60px var(--shadow-strong), 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 60px color-mix(in srgb, var(--accent) 22%, transparent); border: 1px solid var(--line); }
   .endcard .x { position: absolute; right: 12px; top: 10px; width: 36px; height: 36px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; border-radius: 8px; }
   .e-kick { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-ink); }
   .endcard h2 { font-size: 26px; margin: 4px 0 16px; line-height: 1.2; }
@@ -269,9 +324,6 @@
 
   .primary { font: 700 15px var(--font); background: var(--accent); color: var(--on-accent); border: 0; border-radius: 12px; padding: 10px 20px; cursor: pointer; min-height: 44px; }
   .ghost { font: 600 14px var(--font); background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 12px; cursor: pointer; min-height: 40px; }
-  .controls { display: flex; align-items: center; padding: 0 16px; border-top: 1px solid var(--line); background: var(--surface); }
-  .controls :global(.pl-bar) { flex: 1; border: 0; padding: 0; gap: 10px; background: transparent;
-    --pl-bg: var(--surface); --pl-fg: var(--ink); --pl-muted: var(--muted); --pl-line: var(--line-strong); --pl-accent: var(--accent); --pl-accent-fg: var(--on-accent); --pl-find: var(--proof); --pl-focus: var(--focus-ring); }
-  .controls :global(.pl-main) { min-width: 64px; min-height: 48px; border-radius: 12px; font-size: 18px; }
   .error, .loading { padding: 48px; font-size: 18px; }
+  @media (prefers-reduced-motion: reduce) { .ctrlrow.folded { transition: none; } }
 </style>
