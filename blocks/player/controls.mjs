@@ -80,22 +80,28 @@ export function mountControls(root, p, opts = {}) {
   p.on("play", paint).on("pause", paint).on("speed", paint).on("mode", paint).on("tick", tick);
   paint(); tick(p.t);
 
-  function onKey(e) {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-    const tag = e.target && e.target.tagName;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (e.target && e.target.isContentEditable)) return; // the slider keeps its own arrows
-    if (e.key === " " && tag === "BUTTON") return; // the focused button clicks itself
-    const i = SPEEDS.indexOf(p.speed);
-    if (e.key === " ") p.toggle();
-    else if (e.key === "ArrowRight") p.jump(1);
-    else if (e.key === "ArrowLeft") p.jump(-1);
-    else if (e.key === "ArrowUp") { p.setMode("play"); p.setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]); }
-    else if (e.key === "ArrowDown") { p.setMode("play"); p.setSpeed(SPEEDS[Math.max(0, i - 1)]); }
-    else if (e.key === "Home") p.seek(0);
-    else if (e.key === "End") p.seek(S.duration);
-    else return;
-    e.preventDefault();
-  }
+  const onKey = (e) => onPlayerKey(p, e);
   if (opts.keys !== false) document.addEventListener("keydown", onKey);
   return { bar, range, destroy() { document.removeEventListener("keydown", onKey); } };
+}
+
+// The player keys. No DOM calls, so the unit tests drive it with plain objects.
+export function onPlayerKey(p, e) {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return false;
+  const t = e.target || {}, tag = t.tagName;
+  const slider = tag === "INPUT" && t.type === "range";
+  if (e.key === " " && slider) { p.toggle(); e.preventDefault(); return true; } // Space on the focused scrubber plays and pauses
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || t.isContentEditable) return false; // the slider keeps its own arrows
+  if (e.key === " " && tag === "BUTTON") return false; // the focused button clicks itself
+  const i = SPEEDS.indexOf(p.speed);
+  if (e.key === " ") p.toggle();
+  else if (e.key === "ArrowRight") p.jump(1);
+  else if (e.key === "ArrowLeft") p.jump(-1);
+  else if (e.key === "ArrowUp") { p.setMode("play"); p.setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, i + 1)]); }
+  else if (e.key === "ArrowDown") { p.setMode("play"); p.setSpeed(SPEEDS[Math.max(0, i - 1)]); }
+  else if (e.key === "Home") p.seek(0);
+  else if (e.key === "End") p.seek(p.story.duration);
+  else return false;
+  e.preventDefault();
+  return true;
 }

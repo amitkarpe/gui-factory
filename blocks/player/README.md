@@ -32,7 +32,7 @@ const lens = exposeLens(p, { onDepth: (n) => draw(p.state()), onCalm: (on) => dr
 
 The page also marks: `data-wow="now"` (shows `now`), `data-wow="phase"` (shows the stage name), `data-wow="theme"` (one click: light/dark), `data-wow="calm"` (the Calm switch), `data-wow="label"` (labels, for the overlap check), `data-wow="finding"`, `data-wow="primary"` (the play button).
 
-Keys: Space play/pause, Left/Right previous/next beat, Up/Down speed, Home/End. A focused slider keeps its own arrows.
+Keys: Space play/pause, Left/Right previous/next beat, Up/Down speed, Home/End. A focused slider keeps its own arrows; Space on it plays and pauses. `onPlayerKey(p, event)` is the handler.
 
 **Minimum hold:** inside a beat, story time slows when the gap to the next beat is shorter than `max(2 s, chars/17)`; at speed `x` the hold is divided by `x`. Step mode stops at each beat. The default is 1x play mode.
 
