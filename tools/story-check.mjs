@@ -179,7 +179,13 @@ export function ruleErrors(s) {
     }
     if (m.aftermath !== undefined) need(words(m.aftermath) <= 16, "MOMENT_AFTERMATH", at + "aftermath", "the aftermath is one plain sentence of at most 16 words, found " + words(m.aftermath));
     if (m.type === "climax") need(m.aftermath !== undefined, "MOMENT_AFTERMATH", at + "aftermath", "a climax needs an aftermath sentence");
+    if (m.items !== undefined) {
+      need(m.items.failing <= m.items.total, "MOMENT_ITEMS", at + "items.failing", "failing (" + m.items.failing + ") is more than total (" + m.items.total + ")");
+    }
   });
+  // the count is one story: a rescue starts from the climax's red items
+  const [ci, ri] = [climaxes[0]?.moment.items, s.beats.find((b) => b.moment?.type === "rescue" && b.moment.items)?.moment.items];
+  if (ci && ri) need(ci.total === ri.total && ci.failing === ri.failing, "MOMENT_ITEMS", "beats", "the climax and the rescue count the same items: total and failing must match");
 
   // the beat on screen when a climax anticipation starts must not say the opposite of the climax. With a `cause` the caption shows
   // the cause then, so only a climax without one is checked. Simple: a short list of "all is well" words.

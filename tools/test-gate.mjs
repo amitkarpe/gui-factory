@@ -65,6 +65,8 @@ const CASES = [
   { name: "decoy-now-wow", expect: ["NOW"] },
   { name: "prefix-when-paused", expect: ["NOW"] },
   { name: "behind-in-play", stories: [DEMO, SHUF, OPS], expect: ["NOW"], everyStory: true },
+  // Counted items: the rescue title waits for the last red server. The real deploy story has the rescue; the good stub shows no title and passes.
+  { name: "rescue-title-early", stories: ["/stories/deploy-rollback.story.js"], expect: ["RESCUE_TITLE_EARLY"] },
 ].map((c) => ({ lens: c.open ? ROPEN : RT, query: c.lens ? "" : "fault=" + c.name, stories: [DEMO], ...c }));
 
 const argv = process.argv.slice(2), get = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
