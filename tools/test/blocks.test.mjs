@@ -108,7 +108,7 @@ test("player: minimum hold keeps each beat on screen (real demo-1, beats with sh
 });
 
 test("player: no hold where the gap is already long enough (fx-demo plays in story time)", () => {
-  const { wall } = onScreen(demo, 1);
+  const { wall } = onScreen(demo, 1, { moments: false }); // fx-demo has a climax now; its slow-down is tested in moment.test.mjs
   assert.ok(Math.abs(wall - demo.duration) < 0.1, "fx-demo 1x run took " + wall.toFixed(2) + " s");
 });
 

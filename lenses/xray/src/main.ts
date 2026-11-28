@@ -78,10 +78,10 @@ function start(story: any) {
   const endWrap = h("div", { class: "end-wrap" });
   const scan = h("div", { class: "scan", "aria-hidden": "true" });
   // One camera wraps the three scenes: a slow drift, a push-in at the moment, a pull-out after (all from t).
-  const cam = h("div", { class: "cam" }, sMap, sInside, sX, sWhy);
+  const cam = h("div", { class: "cam", "data-wow": "stage" }, sMap, sInside, sX, sWhy);
   const stageLine = h("p", { class: "stage-line", "aria-hidden": "true" });
   const mTitle = h("div", { class: "m-title" }, h("span", { class: "m-title-t" }));
-  const stage = h("main", { class: "stage", "data-wow": "stage" }, scan, cam, slam, h("div", { class: "stage-head" }, depthTag, nextChip, banner), stageLine, mTitle, endWrap);
+  const stage = h("main", { class: "stage" }, scan, cam, slam, h("div", { class: "stage-head" }, depthTag, nextChip, banner), stageLine, mTitle, endWrap);
 
   // Side panel
   const depthBtns = DEPTHS.map((d, i) => {
@@ -207,6 +207,7 @@ function start(story: any) {
 
   // ---------- camera: slow breathing, a drift toward the next speaker, a punch at the moment (all functions of t) ----------
   const smoothS = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
+  const CUT_FLOOR = 0.5; // both scenes are this opaque at the cut and never fainter, so the stage never goes near-blank at the hand-over
   const HANDOVER = 0.12; // where in the map-to-layers crossfade the map stops being rendered and the next view starts
   function camera(t: number, beat: any, next: any, mx: ReturnType<typeof momentFrame>) {
     if (ui.calm) return "none";
@@ -272,8 +273,8 @@ function start(story: any) {
       // A hand-over, not a mix: the map fades and leaves (not rendered) before the next view is rendered, so two sets of boxes and labels
       // are never on screen together at any speed (the map's boxes, scaled up, would also run over the controls). Both are faint at the cut.
       const d = mx.d, sm = smoothS((d - 0.12) / 0.66), sIn = onX ? sX : sInside, mapOut = sm < HANDOVER;
-      sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - 0.9 * smoothS(sm / HANDOVER)); sMap.style.visibility = mapOut ? "visible" : "hidden";
-      sIn.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = String(0.1 + 0.9 * smoothS((sm - HANDOVER) / (1 - HANDOVER))); sIn.style.visibility = mapOut ? "hidden" : "visible";
+      sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - (1 - CUT_FLOOR) * smoothS(sm / HANDOVER)); sMap.style.visibility = mapOut ? "visible" : "hidden";
+      sIn.style.transform = `scale(${(0.5 + 0.5 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = String(CUT_FLOOR + (1 - CUT_FLOOR) * smoothS((sm - HANDOVER) / (1 - HANDOVER))); sIn.style.visibility = mapOut ? "hidden" : "visible";
       (onX ? sInside : sX).style.visibility = "hidden"; // the other one stays out (the depth class would show the parts panel)
     } else for (const sc of [sMap, sInside, sX]) {
       // Leaving the dive is a cut, not the depth animation: the scene must not slide back from its zoomed size.

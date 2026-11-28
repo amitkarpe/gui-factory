@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Ajv2020 from "ajv/dist/2020.js";
 import { parseStory, StoryError } from "../blocks/story/load.mjs";
+import { MOMENT } from "../blocks/story/moment.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..");
@@ -16,6 +17,9 @@ const SCAN = PATTERNS.map((p) => ({ name: p.name, re: new RegExp(p.re, "i") }));
 // Names that already live on every JS object. An id with one of these names breaks map lookups.
 const RESERVED = new Set(["constructor", "prototype", "tostring", "valueof", "hasownproperty", "isprototypeof",
   "propertyisenumerable", "tolocalestring", "__proto__", "__definegetter__", "__definesetter__", "__lookupgetter__", "__lookupsetter__"]);
+
+// Words that say "all is well": a beat with one of them must not be on screen during the anticipation of a climax that has no cause.
+const CALM_WORDS = ["fine", "healthy", "ok", "okay", "safe", "pass", "passes", "passed", "clear", "good", "normal", "stable", "green"];
 
 const validators = {};
 function validator(version) {
@@ -176,6 +180,19 @@ export function ruleErrors(s) {
     if (m.aftermath !== undefined) need(words(m.aftermath) <= 16, "MOMENT_AFTERMATH", at + "aftermath", "the aftermath is one plain sentence of at most 16 words, found " + words(m.aftermath));
     if (m.type === "climax") need(m.aftermath !== undefined, "MOMENT_AFTERMATH", at + "aftermath", "a climax needs an aftermath sentence");
   });
+
+  // the beat on screen when a climax anticipation starts must not say the opposite of the climax. With a `cause` the caption shows
+  // the cause then, so only a climax without one is checked. Simple: a short list of "all is well" words.
+  const climax = climaxes[0];
+  if (climax && climax.moment.cause === undefined) {
+    const start = climax.t - MOMENT.before * MOMENT.slow; // story seconds
+    // every beat on screen from the start of the anticipation to the climax: the one running at the start, and any that begins inside the window
+    const others = s.beats.filter((b) => b !== climax && b.t < climax.t), running = others.filter((b) => b.t <= start + 1e-6).pop();
+    for (const before of others.filter((b) => b === running || b.t > start + 1e-6)) {
+      const calm = tokens(before.plain).find((w) => CALM_WORDS.includes(w));
+      if (calm !== undefined) out.push(err("MOMENT_ANTICIPATION", "beats." + s.beats.indexOf(before) + ".plain", "this line is on screen while the climax builds, but it says \"" + calm + "\"; build tension, or give the climax a cause"));
+    }
+  }
 
   // time: play clock t, real clock time
   const dur = s.duration;

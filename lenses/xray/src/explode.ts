@@ -205,7 +205,8 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
     });
 
     // Cards on the layer that broke, lifted off it as the box opens. Lit as the token reaches them.
-    const cardsOn = clamp01((open - 0.45) / 0.4), cvis = cardsOn > 0.15 ? "inherit" : "hidden";
+    // The part names never go below 0.65, so the slab always shows labels (no blank frame); the layer callouts above wait for the box to open: closed, the layers sit on top of each other.
+    const cardsOn = 0.65 + 0.35 * clamp01((open - 0.45) / 0.4), cvis = cardsOn > 0.15 ? "inherit" : "hidden";
     const rects: Record<string, Rect> = {};
     cardEls.forEach((e) => {
       const c = e.c, x0 = c.x - CW / 2, x1 = c.x + CW / 2, y0 = c.y - CH / 2, y1 = c.y + CH / 2, zt = zb + lift + CT;

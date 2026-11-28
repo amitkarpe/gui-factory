@@ -194,7 +194,7 @@ window.STORY = {
       "from": "monitor",
       "to": "service",
       "title": "Health checks start",
-      "plain": "The monitor asks each new server: are you healthy? The first answers are fine.",
+      "plain": "The monitor asks each new server: are you healthy? Some answers come back slow.",
       "why": "Health checks are the smoke alarm of a release.",
       "place": "web",
       "result": "ok"
@@ -313,7 +313,7 @@ window.STORY = {
       "place": "rel-old",
       "result": "ok",
       "moment": {
-        "type": "found",
+        "type": "rescue",
         "actor": "agent",
         "target": "rel-old",
         "path": [
@@ -324,7 +324,7 @@ window.STORY = {
         "effect": "service healthy",
         "title": "Rollback saves service",
         "cause": "The agent switched every server back to release 2.3, the last version that worked.",
-        "aftermath": "The old release is back, and the service is healthy again."
+        "aftermath": "Rollback to 2.3: errors back to zero."
       }
     },
     {
