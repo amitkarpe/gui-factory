@@ -4,7 +4,7 @@
 // a punch-in), reveal (the effect travels back, the title lies on the scene), aftermath (pull-out, blast radius, the wall that held).
 import { WALL_R, PART_R, RING_R, type Layout, type P } from "./layout";
 // @ts-ignore: plain JS block
-import { momentAt, pulsesAt, PULSE, REQUEST_TYPES, MOMENT, RESCUE } from "../../../blocks/story/index.mjs";
+import { momentAt, itemsAt, pulsesAt, PULSE, REQUEST_TYPES, MOMENT, RESCUE, ITEMS } from "../../../blocks/story/index.mjs";
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export const sm = (x: number) => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -165,16 +165,12 @@ export function itemsOf(S: any): Items | null {
   const b = (S.beats as any[]).find((e) => e.moment && e.moment.items);
   return b ? { total: b.moment.items.total, failing: b.moment.items.failing, label: b.moment.items.label || "items" } : null;
 }
-/** the red items left when the rescue reveal is at progress p: all failing at 0, one fewer at each step, none from FIXED_BY (kit: ITEMS.fixedBy) */
-export const FIXED_BY = 0.7;
-const leftAt = (failing: number, p: number) => Math.max(0, Math.ceil(failing * (1 - Math.min(1, p / FIXED_BY)) - 1e-9));
-/** red items at story time t (kit: failingNow / itemsAt): 0 before the climax, all failing from the impact, one fewer at a time over the rescue reveal */
-export function failingAt(S: any, L: Layout, t: number): number | null {
-  const it = itemsOf(S), ro = rolloutOf(S, L);
-  if (!it || !ro) return null;
-  if (t < ro.tBad - 1e-6) return 0;
-  const d = t - ro.tFix - RESCUE.impact;
-  return d < 0 ? it.failing : leftAt(it.failing, d / RESCUE.reveal);
+/** the share of the rescue reveal by which the last red item is green (kit: ITEMS.fixedBy) */
+export const FIXED_BY: number = ITEMS.fixedBy;
+/** red items at story time t, from the kit's itemsAt (0 before the climax, all failing from the impact, one fewer at a time over the rescue reveal) */
+export function failingAt(S: any, _L: Layout, t: number): number | null {
+  const it = itemsAt(S, t);
+  return it ? it.failing : null;
 }
 
 /** The caption's picture: a row of things at the core (ten servers when the story counts them, else ten user requests in a stream), the failing ones red
