@@ -207,14 +207,12 @@ function start(story: any) {
 
   // ---------- camera: slow breathing, a drift toward the next speaker, a punch at the moment (all functions of t) ----------
   const smoothS = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
-  const CUT_FLOOR = 0.6; // both scenes are this opaque at the cut and never fainter, so the stage never goes near-blank at the hand-over
-  const HANDOVER = 0.12; // where in the map-to-layers crossfade the map stops being rendered and the next view starts
   function camera(t: number, beat: any, next: any, mx: ReturnType<typeof momentFrame>) {
     if (ui.calm) return "none";
     const W = sMap.clientWidth, H = sMap.clientHeight, cx = W / 2, cy = H / 2;
     // Inside the box (the dive) the camera stays near the centre: the wall must never be cropped.
     const kd = smoothS((mx.d - 0.3) / 0.2);
-    let zb = 1.006 + 0.006 * Math.sin(t * 0.55), dx = 0, dy = 0;
+    let zb = 0.99 + 0.006 * Math.sin(t * 0.55), dx = 0, dy = 0; // never above 1: the wide map is never cropped at its edges
     // Drift: between two steps the camera glides from the speaker of this step to the speaker of the next one.
     const here = world.actorNode(beat.actor), there = next ? world.actorNode(next.actor) : null;
     const pa = here ? map.nodePx(here) : null, pb = there ? map.nodePx(there) : pa;
@@ -231,8 +229,10 @@ function start(story: any) {
     // Inside the box (the exploded view has its own projection) the tilt eases to flat; it comes back as the layers fold away.
     const live = 1 - kd, ft = Math.min(1, t / 1.2);
     const rx = live * ft * (9 + 1.8 * Math.sin(t * 0.31)), ry = live * ft * 3.6 * Math.sin(t * 0.23 + 0.6);
-    dx += live * ft * 16 * Math.sin(t * 0.19); dy += live * ft * 7 * Math.cos(t * 0.17);
-    zb += 0.035 * live * ft;
+    dx += live * ft * 9 * Math.sin(t * 0.19); dy += live * ft * 5 * Math.cos(t * 0.17);
+    // Held means calm, not frozen: in the aftermath and the rescue the flat map drifts on at about 2% of its width a second.
+    const held = mx.m && mx.d < 0.3 && (mx.rescue || mx.m.phase === "aftermath") ? mx.m.p : 0;
+    dx += live * held * W * 0.02 * (mx.m && mx.m.phase === "aftermath" ? 1.2 : 0.6) * (mx.rescue ? -1 : 1);
     const tilt = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) perspective(1900px) rotateX(${rx.toFixed(3)}deg) rotateY(${ry.toFixed(3)}deg) translate(${(-cx).toFixed(1)}px, ${(-cy).toFixed(1)}px) `;
     return tilt + `translate(${(px * (1 - zm)).toFixed(1)}px, ${(py * (1 - zm)).toFixed(1)}px) scale(${zm.toFixed(4)}) translate(${(cx * (1 - zb) + dx).toFixed(1)}px, ${(cy * (1 - zb) + dy).toFixed(1)}px) scale(${zb.toFixed(4)})`;
   }
@@ -278,17 +278,20 @@ function start(story: any) {
     for (let d = 1; d <= 4; d++) toggle(stage, "at-" + d, depth === d);
     toggle(stage, "diving", diving);
     if (diving) {
-      // A hand-over, not a mix: the map fades and leaves (not rendered) before the next view is rendered, so two sets of boxes and labels
-      // are never on screen together at any speed (the map's boxes, scaled up, would also run over the controls). Both are faint at the cut.
-      const d = mx.d, sm = smoothS((d - 0.12) / 0.66), sIn = onX ? sX : sInside, mapOut = sm < HANDOVER;
-      sMap.style.transform = `scale(${(1 + 2.4 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = String(1 - (1 - CUT_FLOOR) * smoothS(sm / HANDOVER)); sMap.style.visibility = mapOut ? "visible" : "hidden";
-      sIn.style.transform = `scale(${(0.74 + 0.26 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = String(CUT_FLOOR + (1 - CUT_FLOOR) * smoothS((sm - HANDOVER) / (1 - HANDOVER)));  sIn.style.visibility = mapOut ? "hidden" : "visible";
+      // A true cross-fade both ways: the stack is already apart and labelled when it comes in (the moment opens it before the dive), and on the way
+      // out it is still a stack when the map comes back through it. The overlap is short and the map is faint where it crosses the new labels.
+      const d = mx.d, xm = smoothS((d - 0.28) / 0.3), sIn = onX ? sX : sInside, mapOut = xm >= 1, inOut = xm <= 0;
+      sMap.style.transform = `scale(${(1 + 1.6 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = (1 - xm).toFixed(3); sMap.style.visibility = mapOut ? "hidden" : "visible";
+      // The map's own labels leave (hidden, not just faint) before the stack's labels arrive: two sets of labels are never on one spot.
+      toggle(stage, "lab-map-off", xm >= 0.15); toggle(stage, "lab-x-off", xm < 0.3);
+      sIn.style.transform = `scale(${(0.74 + 0.26 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = xm.toFixed(3); sIn.style.visibility = inOut ? "hidden" : "visible";
       (onX ? sInside : sX).style.visibility = "hidden"; // the other one stays out (the depth class would show the parts panel)
-    } else for (const sc of [sMap, sInside, sX]) {
+    } else { toggle(stage, "lab-map-off", false); toggle(stage, "lab-x-off", false); for (const sc of [sMap, sInside, sX]) {
       // Leaving the dive is a cut, not the depth animation: the scene must not slide back from its zoomed size.
       if (wasDiving) sc.style.transition = "none";
       sc.style.transform = ""; sc.style.opacity = ""; sc.style.visibility = "";
       if (wasDiving) { void sc.offsetWidth; sc.style.transition = ""; }
+    }
     }
     wasDiving = diving;
     // The step after the wide shot is a slow cross-fade, never a cut: the next view (the "why" page) fades in over the map that held the result.
@@ -335,7 +338,7 @@ function start(story: any) {
     // In the exploded view the title has its own clear band above the top layer (ink blue, red underline); elsewhere it finds the free space.
     const topSlot = xv.on && mx.climax;
     toggle(mTitle, "on-x", topSlot);
-    if (ti > 0.01) { if (topSlot) { const sw = stage.clientWidth; mTitle.style.setProperty("--ts", String(sw < 900 ? 0.7 : 1)); mTitle.style.left = (sw / 2).toFixed(0) + "px"; mTitle.style.top = "14px"; mTitle.style.bottom = "auto"; titleAt = null; } else placeTitle(mx.title || ""); } else titleAt = null;
+    if (ti > 0.01) { if (topSlot) { const sw = stage.clientWidth; mTitle.style.setProperty("--ts", String(sw < 900 ? 0.7 : 1)); mTitle.style.left = (sw / 2).toFixed(0) + "px"; mTitle.style.top = "18px"; mTitle.style.bottom = "auto"; titleAt = null; } else placeTitle(mx.title || ""); } else titleAt = null;
     mTitle.style.transform = `translate(-50%, 0) scale(${(0.94 + 0.06 * ti).toFixed(3)})`;
     // Caption sub-line: cause, effect, aftermath in plain words; outside the moment, what comes next. The counter counts real requests.
     const reqs = story.beats.filter((b: any) => ["look", "probe", "try", "proof"].includes(b.type));

@@ -6,12 +6,12 @@
 // an elevation, no CSS 3D), so the words stay upright and can be placed: no label is drawn over another.
 import type { World } from "./model";
 import type { Frame } from "./map";
-import { clamp01 } from "./model";
+import { clamp01, itemOk, failingAt } from "./model";
 import { s, toggle, measure, FONT } from "./dom";
 
 const RAD = Math.PI / 180;
 const GAP = 190, THICK = 14, LIFT = 30; // design units: gap between slabs, thickness, parts lift
-const TITLE_RES = 96; // px kept clear above the opened stack: the moment's title sits there, never across a layer
+const TITLE_RES = 124; // px kept clear above the opened stack: the moment's title sits there (its text starts 48 px from the top), never across a layer
 const CW = 176, CH = 50, CT = 9; // card width, depth, thickness
 const F_NAME = `700 17px ${FONT}`, F_CARD = `700 15px ${FONT}`, F_TAG = `700 14.5px ${FONT}`;
 const smooth = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
@@ -54,15 +54,6 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
     const byWord = layers.findIndex((l) => words.some((w) => String(l.name).toLowerCase().includes(w)));
     brokenLayer = byOwn >= 0 ? byOwn : byWord >= 0 ? byWord : 0;
   }
-  // A request meets the outside layers first and the application last: the stack reads in that order, top to bottom.
-  // A box with no layers of its own still opens into what the story says about it: its address, its service, and the box itself with the parts on it.
-  const addr = focus.ip ? `${focus.ip}${focus.port ? ":" + focus.port : ""}` : "";
-  const derived = [addr, focus.service ? String(focus.service) : "", String(focus.name)].filter(Boolean);
-  const slabs = layers.length
-    ? layers.map((l, i) => ({ name: String(l.name), broken: i === brokenLayer })).reverse()
-    : derived.length > 1 ? derived.map((name, i) => ({ name, broken: i === derived.length - 1 }))
-    : [{ name: String(focus.name), broken: true }];
-  const nSlab = slabs.length, bIdx = slabs.findIndex((x) => x.broken);
   // Parts: every part on the path first, in path order (front row), then the others (back rows). Only the unrelated ones are trimmed (to fill six):
   // a part the token must reach, the struck part and the fix gate are never dropped, however long the path is.
   const must = [...pathParts, ...[targetPart, world.gate].filter((id): id is string => !!id && world.parts.includes(id) && !pathParts.includes(id))];
@@ -73,7 +64,21 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
     return { id, name: String(p.name), tag: p.hit === "entry" ? "Entry" : pathParts.includes(id) ? "Path" : "", x: (col - (inRow - 1) / 2) * 200, y: -42 + row * 76 };
   });
   // The slab is as big as its parts need (a box with two parts is a small slab, not an empty one).
-  const SW = (Math.min(3, order.length) - 1) * 200 + CW + 70, SH = Math.ceil(order.length / 3 - 1) * 76 + CH + 70;
+  // With items (the requests that fail) a strip under the cards holds their dots.
+  const items = world.items && world.items.node === world.focus ? world.items : null;
+  const dotY = Math.min(...cards.map((c) => c.y - CH / 2)) - 28; // the front strip of the slab (a larger y is the back), so the dots never sit under a card
+  const SW = Math.max((Math.min(3, order.length) - 1) * 200 + CW + 70, items ? items.total * 24 + 80 : 0), SH = Math.max(Math.ceil(order.length / 3 - 1) * 76 + CH + 70, items ? 2 * (-dotY + 24) : 0);
+  // A request meets the outside layers first and the application last: the stack reads in that order, top to bottom.
+  // A box with no layers of its own still opens into what the story says about it: its server address, its service, the box itself, and last the
+  // layer the parts sit on, named by the parts' own names ("Release 2.4 / 2.3"). Nothing here is invented: every name is a field of the story.
+  const addr = focus.ip ? `${focus.ip}${focus.port ? ":" + focus.port : ""}` : "";
+  const partsName = order.slice(0, 3).map((id) => String(places[id].name)).join(" / ");
+  const derived = [addr ? `Server ${addr}` : "", focus.service ? String(focus.service) : "", String(focus.name), order.length > 1 ? partsName : ""].filter((v, i, a) => !!v && a.indexOf(v) === i);
+  const slabs = layers.length
+    ? layers.map((l, i) => ({ name: String(l.name), broken: i === brokenLayer })).reverse()
+    : derived.length > 1 ? derived.map((name, i) => ({ name, broken: i === derived.length - 1 }))
+    : [{ name: String(focus.name), broken: true }];
+  const nSlab = slabs.length, bIdx = slabs.findIndex((x) => x.broken);
   const cardOf = (id: string | null) => cards.find((c) => c.id === id);
   const route = pathParts.map(cardOf).filter(Boolean) as Card[];
   const gateIdx = world.gate ? route.findIndex((c) => c.id === world.gate) : -1;
@@ -114,6 +119,13 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
     if (tag) gTop.append(tag);
     return { c, g, top, side, glow, label, text, tag, ttext };
   });
+  // The items on the layer that broke: one dot each (grey, red from the impact, green one by one at the rescue) and one label. Real counts only.
+  const DS = 24; // design units between two dots
+  const dotEls = items ? Array.from({ length: items.total }, () => s("circle", { class: "xv-dot" })) : [];
+  const dotText = items ? s("text", { class: "xv-ctext xv-dtext", "text-anchor": "middle" }, "") : null;
+  const dotLabel = items ? s("g", { class: "xv-clabel xv-dlabel", "data-wow": "label" }, s("rect", { class: "xv-lplate", rx: 6 }), dotText!) : null;
+  if (items) gTop.append(...dotEls, dotLabel!);
+  let dotWords = "";
   const gateText = s("text", { class: "xv-gtext", "text-anchor": "middle" }, "Fix stops it here");
   const gateTag = s("g", { class: "xv-gate", "data-wow": "label" }, s("rect", { class: "xv-gplate", rx: 6 }), gateText);
   const shock = s("polygon", { class: "xv-shock" }), trail = s("path", { class: "xv-trail" });
@@ -194,7 +206,7 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
     gShaft.style.opacity = (clamp01((open - 0.4) / 0.4) * 0.6).toFixed(2);
 
     // Slabs: the lowest first, so a higher one covers it. The callouts fade in once the gaps are wide enough to hold them.
-    const obstacles: Rect[] = [];
+    const obstacles: Rect[] = [], calls: { e: (typeof slabEls)[number]; r: Rect; ey: number }[] = [], cardBoxes: Rect[] = [];
     const callOn = clamp01((open - 0.6) / 0.3);
     slabs.map((_, i) => i).sort((a, b) => z(a) - z(b)).forEach((i) => gSlabs.append(slabEls[i].g));
     slabs.forEach((sl, i) => {
@@ -206,7 +218,7 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
       e.g.style.setProperty("--hit", (sl.broken ? mx.hit : 0).toFixed(3));
       const edge = P({ x: -hw, y: 0, z: zi - THICK / 2 }), bh = 30, rx = edge.x - 56, r: Rect = { x: rx - e.tw - 22, y: edge.y - bh / 2, w: e.tw + 22, h: bh };
       e.leader.setAttribute("x1", num(edge.x - 4)); e.leader.setAttribute("y1", num(edge.y)); e.leader.setAttribute("x2", num(rx + 2)); e.leader.setAttribute("y2", num(edge.y));
-      place(e.co, r, e.text, 21);
+      place(e.co, r, e.text, 21); calls.push({ e, r, ey: edge.y });
       const vis = callOn > 0.15 ? "inherit" : "hidden";
       e.co.style.visibility = vis; e.leader.style.visibility = vis; e.co.style.opacity = callOn.toFixed(2); e.leader.style.opacity = (callOn * 0.7).toFixed(2);
       obstacles.push(r);
@@ -221,8 +233,8 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
       const t = quad(zt), b = quad(zb + lift);
       e.top.setAttribute("points", poly(t)); e.glow.setAttribute("points", poly(t)); e.side.setAttribute("points", poly([t[3], t[2], b[2], b[3]]));
       const ctr = P({ x: c.x, y: c.y, z: zt }), lw = measure(c.name, F_CARD) + 16, lr: Rect = { x: ctr.x - lw / 2, y: ctr.y - 11, w: lw, h: 22 };
-      place(e.label, lr, e.text, 16); obstacles.push(lr); rects[c.id] = lr;
-      if (e.tag && e.ttext) { const tw = measure(c.tag, F_TAG) + 14, r: Rect = { x: lr.x - tw - 4, y: lr.y - 1, w: tw, h: 24 }; place(e.tag, r, e.ttext, 17.5); obstacles.push(r); } // the tag sits just left of the part's name
+      place(e.label, lr, e.text, 16); obstacles.push(lr); cardBoxes.push(lr); rects[c.id] = lr;
+      if (e.tag && e.ttext) { const tw = measure(c.tag, F_TAG) + 14, r: Rect = { x: lr.x - tw - 4, y: lr.y - 1, w: tw, h: 24 }; place(e.tag, r, e.ttext, 17.5); obstacles.push(r); cardBoxes.push(r); } // the tag sits just left of the part's name
       const k = route.findIndex((q) => q.id === c.id), cut2 = blocked && gateIdx >= 0 && k > gateIdx;
       const at0 = k < 0 ? Infinity : dropEnd + seg.slice(2, 2 + k).reduce((a, q) => a + (q || 0), 0) - 0.5; // the length of route at which the token is on this card
       const at = Number.isFinite(at0) || at0 === Infinity ? at0 : Infinity; // never NaN
@@ -233,6 +245,30 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
       e.g.style.setProperty("--hit", (isT && !blocked ? mx.hit : 0).toFixed(3));
       toggle(e.label, "lit", lit); toggle(e.label, "struck", struck && isT);
     });
+
+    // A callout never sits on a part's name or tag: when the cards reach out to its side, it steps left of them (its leader stretches with it).
+    for (const k of calls) {
+      let x = k.r.x; const hits = cardBoxes.filter((b) => hit(pad({ ...k.r, x }, 3), b));
+      if (hits.length) x = Math.min(x, ...hits.map((b) => b.x - k.r.w - 10));
+      if (x !== k.r.x) { const r = { ...k.r, x }; place(k.e.co, r, k.e.text, 21); k.e.leader.setAttribute("x2", num(x + r.w + 2)); obstacles.push(r); }
+    }
+
+    // The items: on the broken layer, lifted with the cards. Grey until the impact, red from it, green at the rescue.
+    if (items && dotText && dotLabel) {
+      const zt = zb + lift + CT, k = S * K, show2 = clamp01((open - 0.4) / 0.4);
+      dotEls.forEach((el, i) => {
+        const p = P({ x: (i - (items.total - 1) / 2) * DS, y: dotY, z: zt }), st = itemOk(world, i, f.t) ? "ok" : i < items.bad && mx.impacted ? "bad" : "";
+        el.setAttribute("cx", num(p.x)); el.setAttribute("cy", num(p.y)); el.setAttribute("r", num(Math.max(4, 6.5 * k)));
+        const cls = "xv-dot" + (st ? " " + st : ""); if (el.getAttribute("class") !== cls) el.setAttribute("class", cls);
+        el.style.opacity = show2.toFixed(2); el.style.visibility = show2 > 0.02 ? "inherit" : "hidden";
+      });
+      const fl = failingAt(world, f.t), words = mx.impacted ? (fl > 0 ? `${fl} of ${items.total} ${items.label} fail` : "errors 0") : `${items.total} ${items.label}`;
+      if (words !== dotWords) { dotWords = words; dotText.textContent = words; }
+      const c0 = P({ x: 0, y: dotY, z: zt }), lw = measure(words, F_CARD) + 18, lr: Rect = { x: c0.x - lw / 2, y: c0.y + 14, w: lw, h: 24 };
+      place(dotLabel, lr, dotText, 17); obstacles.push(lr);
+      toggle(dotLabel, "struck", mx.impacted && fl > 0);
+      dotLabel.style.opacity = show2.toFixed(2); dotLabel.style.visibility = show2 > 0.02 ? "inherit" : "hidden";
+    }
 
     // With the fix on, a word under the gate card says where it stopped.
     const gc = blocked && gateIdx >= 0 && mx.impacted ? rects[route[gateIdx].id] : null;
