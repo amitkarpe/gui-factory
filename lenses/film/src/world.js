@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { topOf } from "./model.js";
-import { momentAt, pulsesAt } from "./contract.js";
+import { momentAt, pulsesAt, MOMENT, RESCUE } from "./contract.js";
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
@@ -290,21 +290,40 @@ export function createWorld(model, canvas, bloomCanvas) {
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
   Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: span * 3 }); sun.shadow.camera.updateProjectionMatrix();
   const wide = { x: cx, y: 1, z: cz + 1, dist: span * 1.08, az: -0.42, el: 0.6, fov: 40 };
-  // the failing requests: when the climax says "four of ten user requests fail", ten request dots queue up in front of the focus tower, each with a short beam into it.
-  // The bad ones turn red at the impact and green again, one by one, at the rescue. Only requests, never servers: the count is the caption's own (model.fleet).
+  // the failing items (model.fleet, from the climax moment's `items`): a row of small server towers in front of the focus tower, each with a short beam into it.
+  // The failing ones turn red at the impact and green again, one by one, at the rescue. A story that only says "four of ten user requests" gets the older row of request dots.
+  // Failing items turn green from FLEET_G0, one every FLEET_STEP s, each fading over FLEET_FADE s (story seconds after the rescue beat): `fleetDoneAt()` is when the last one is green.
+  const FLEET_G0 = 0.5, FLEET_STEP = 0.5, FLEET_FADE = 0.4;
   const fleet = model.fleet && fb ? (() => {
-    const { n, bad } = model.fleet, gap = 1.1, r = 0.42, h = 1.3, z0 = fb.z + fb.d / 2 + 1.7, x0 = fb.x - (n - 1) * gap / 2;
+    const { n, bad, kind } = model.fleet, server = kind === "server", gap = server ? 1.3 : 1.1, r = server ? 0.4 : 0.42, h = server ? 0.9 : 1.3, z0 = fb.z + fb.d / 2 + 1.7, x0 = fb.x - (n - 1) * gap / 2;
     const g = new THREE.Group(); g.position.y = fb.y; scene.add(g);
-    const geo = new THREE.SphereGeometry(r, 24, 16), bgeo = new THREE.BoxGeometry(0.12, 0.12, 1.1);
+    const geo = server ? new THREE.BoxGeometry(0.8, 1.8, 0.8) : new THREE.SphereGeometry(r, 24, 16), bgeo = new THREE.BoxGeometry(0.12, 0.12, 1.1);
+    const slatGeo = new THREE.BoxGeometry(0.58, 0.07, 0.03), ledGeo = new THREE.SphereGeometry(0.1, 12, 8);
     const badIdx = Array.from({ length: bad }, (_, k) => Math.floor((k + 0.5) * n / bad));
     const towers = Array.from({ length: n }, (_, j) => {
       const mat = new THREE.MeshLambertMaterial({ color: "#cdd6e2" }), m = new THREE.Mesh(geo, mat);
       m.position.set(x0 + j * gap, h, z0); m.castShadow = m.receiveShadow = true; g.add(m);
+      let led = null;
+      if (server) { // a rack-like tower: three slots on the front and one status light on top, so it reads as a server and not as a ball
+        for (const y of [-0.45, -0.1, 0.25]) { const sl = new THREE.Mesh(slatGeo, new THREE.MeshBasicMaterial({ color: "#2d3644" })); sl.position.set(0, y, 0.41); m.add(sl); }
+        led = new THREE.Mesh(ledGeo, new THREE.MeshBasicMaterial({ color: "#fff" })); led.position.set(0.22, 0.72, 0.4); m.add(led);
+      }
       const e = new THREE.Mesh(bgeo, new THREE.MeshBasicMaterial({ color: "#2d3644", transparent: true, opacity: 0.8 })); e.position.set(m.position.x, h, z0 - r - 0.55); g.add(e); // the beam into the tower
-      return { m, mat, e, x: m.position.x, bad: badIdx.indexOf(j) }; // bad: its turn in the rollback, or -1
+      return { m, mat, e, led, x: m.position.x, bad: badIdx.indexOf(j) }; // bad: its turn in the rollback, or -1
     });
-    return { g, towers, x: fb.x, y: fb.y + h, z: z0, span: (n - 1) * gap + 2 * r };
+    const xl = x0 - 0.9, xr = x0 + (n - 1) * gap + 0.9;
+    return { g, towers, x: fb.x, y: fb.y + h, z: z0, span: (n - 1) * gap + 2 * r, bad, n, label: model.fleet.label, kind, top: fb.y + h * 2, pLabel: V(fb.x, fb.y + 0.15, z0 + 1.2), pCount: V(xr + 0.3, fb.y + h * 2 + 0.2, z0) };
   })() : null;
+  const fleetDoneAt = () => (key.rescue && fleet ? key.rescue.t + FLEET_G0 + (fleet.bad - 1) * FLEET_STEP + FLEET_FADE : Infinity);
+  // how many failing items are still failing at story time t (0 before the impact; the full count from the impact to the rescue; counts down one by one in the rescue)
+  const failingAt = (t, bt) => {
+    if (!fleet || t < bt) return 0;
+    if (!key.rescue || t < key.rescue.t) return fleet.bad;
+    return fleet.towers.filter((o) => o.bad >= 0 && (t - key.rescue.t - FLEET_G0 - o.bad * FLEET_STEP) / FLEET_FADE < 0.5).length;
+  };
+  // requests that flow along the path in a held aftermath: small dots, a pure function of t
+  const FLOW = 14;
+  const flowDots = fleet ? Array.from({ length: FLOW }, () => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false })); sp.scale.set(0.8, 0.8, 1); sp.visible = false; scene.add(sp); return sp; }) : [];
   const fcol = new THREE.Color(), fcol2 = new THREE.Color();
   const crane = { ...wide, dist: span * 1.5, el: 0.95, az: -0.85 };
   const towerShot = fb ? { x: fb.x, y: fb.y + fb.h * 0.45, z: fb.z, dist: Math.max(18, fb.h * 2.6), az: -0.35, el: 0.3, fov: 40 } : wide;
@@ -474,6 +493,12 @@ export function createWorld(model, canvas, bloomCanvas) {
         wallPt = V(wb.x, wb.y + wb.h, wb.z + wb.d / 2);
       }
     }
+    // held means calm, not frozen: once the last server is green, requests flow green along the path (a pure function of t) and fade with the tail
+    for (const sp of flowDots) sp.visible = false;
+    if (mo && r && fleet && mo.type === "rescue" && !calm && curT >= fleetDoneAt()) {
+      const fs = curT - fleetDoneAt(), ramp = clamp01(fs / 0.8) * mo.k;
+      flowDots.forEach((sp, j) => { const u = (fs * 0.3 + j / FLOW) % 1, q = r.cp.getPointAt(u); sp.position.copy(q); sp.material.color.set(pal.fix); sp.material.opacity = 0.9 * Math.sin(Math.PI * u) * ramp; sp.visible = ramp > 0.02; });
+    }
     // dead zone: one pulse per real request event, on the link it travelled
     if (!explore) {
       const ps = view_pulses(); let n = 0;
@@ -485,7 +510,7 @@ export function createWorld(model, canvas, bloomCanvas) {
       }
     }
   }
-  let pulseList = [], lastMo = null, lastTail = 0, lastIso = 0, isoWall = 0, isoNow = 0, isoPending = false, smoothShot = null, smoothWall = 0;
+  let curT = 0, pulseList = [], lastMo = null, lastTail = 0, lastIso = 0, isoWall = 0, isoNow = 0, isoPending = false, smoothShot = null, smoothWall = 0;
   const ISO_WALL = 0.4; // seconds on the wall for a full colour fade
   const view_pulses = () => pulseList;
 
@@ -529,13 +554,21 @@ export function createWorld(model, canvas, bloomCanvas) {
     // the tail: the climax's zone ends 2.5 s after its beat. The result stays on a held wide shot for TAIL_HOLD s, then eases away over TAIL_FADE s (calm: a cut after the hold). Never a jump to the first camera.
     const bt = key.moment ? key.moment.t : -1, tEnd = bt + 2.5, TAIL_HOLD = 1.6, TAIL_FADE = calm ? 0 : 3;
     let mo = !explore && depth === 1 && !fixOn ? momentAt(story, t) : null, tailK = 0;
+    const rt = key.rescue ? key.rescue.t : -1, rEnd = rt + RESCUE.impact + RESCUE.reveal, R_HOLD = Math.max(3.6, fleetDoneAt() - (rt + RESCUE.impact + RESCUE.reveal) + 3.2), R_FADE = calm ? 0 : 1.4; // the rescue's green stays through its own tail, then fades
     if (mo && mo.type === "climax" && mo.phase === "aftermath") mo = { ...mo, k: 1 };
+    else if (mo && mo.type === "rescue" && fleet) mo = { ...mo, k: 1 }; // with a row to watch, the rescue does not fade at the zone's end: the tail below holds it
     else if (!mo && bt >= 0 && !explore && depth === 1 && !fixOn && t > tEnd && t < tEnd + TAIL_HOLD + TAIL_FADE) {
       tailK = TAIL_FADE ? 1 - ease(clamp01((t - tEnd - TAIL_HOLD) / TAIL_FADE)) : 1;
       mo = { ...momentAt(story, tEnd), phase: "aftermath", p: 1, k: tailK, tail: true };
+    } else if (!mo && rt >= 0 && fleet && !explore && depth === 1 && !fixOn && t > rEnd && t < rEnd + R_HOLD + R_FADE) {
+      const base = momentAt(story, rt + 1);
+      if (base && base.beat === key.rescue) { tailK = R_FADE ? 1 - ease(clamp01((t - rEnd - R_HOLD) / R_FADE)) : 1; mo = { ...base, phase: "reveal", p: 1, k: tailK, tail: true }; }
     }
     lastTail = tailK;
-    const rescueMo = key.rescue && fleet && !explore && depth === 1 && !fixOn ? momentAt(story, key.rescue.t) : null, rescueW = rescueMo && (!mo || mo.type === "rescue") ? ease(clamp01(t < key.rescue.t ? (t - (key.rescue.t - 2)) / 2 : 1 - (t - (key.rescue.t + 1)) / 3)) : 0; // its own slow camera weight: in over 2 s, out over 3 s (never the zone edge)
+    // the rescue never cuts: the camera eases to the row of servers in 2 s, holds it, pushes in once as the last tower turns green (when the title appears),
+    // then pulls out to the end. It has its own weight, never the zone edge. Fast-forward shrinks the move to 1/speed (WCAG 2.3.1).
+    const rescueMo = key.rescue && fleet && !explore && depth === 1 && !fixOn ? momentAt(story, key.rescue.t) : null, dn = fleetDoneAt();
+    const rescueW = rescueMo && (!mo || mo.type === "rescue") ? ease(clamp01((t - (rt - 2)) / 2)) * (1 - ease(clamp01((t - (dn + 1.4)) / 2.6))) : 0, rescuePush = ease(clamp01((t - (dn - 0.4)) / 1));
     const rig = mo ? rigFor(mo) : null; lastMo = mo;
     const climax = !!mo && mo.type === "climax", mp = mo ? mo.phase : "", fp = view.freezeP == null ? null : view.freezeP;
     const hot = rig && !mo.hot ? pal.lit : rig && rig.tone === "bad" ? pal.find : pal.fix; // mo.hot (the kit): no red or green before the impact, the scene stays neutral
@@ -551,10 +584,11 @@ export function createWorld(model, canvas, bloomCanvas) {
       const rt = key.rescue ? key.rescue.t : Infinity, redK = bt < 0 || t < bt ? 0 : t > bt ? 1 : fp == null ? 1 : out3(fp); // red from the impact on (it fades in over the 0.3 s freeze)
       fleet.g.scale.y = opening ? Math.max(0.001, out3((rs - 1.2) / 0.6)) : 1;
       for (const o of fleet.towers) {
-        const r = o.bad >= 0 ? redK : 0, gk = o.bad >= 0 && t >= rt ? clamp01((t - rt - 0.3 - o.bad * 0.28) / 0.4) : 0; // one by one inside the rescue reveal (0.6 s impact, then 1.4 s): the last is green at +1.5 s
+        const r = o.bad >= 0 ? redK : 0, gk = o.bad >= 0 && t >= rt ? clamp01((t - rt - FLEET_G0 - o.bad * FLEET_STEP) / FLEET_FADE) : 0; // one by one inside the rescue reveal
         o.mat.color.set(pal.fleet).lerp(fcol.set(pal.find), r).lerp(fcol2.set(pal.fix), gk);
         o.mat.emissive.copy(o.mat.color).multiplyScalar(0.28 * Math.max(r, gk));
         o.e.material.color.set(pal.fleetEdge).lerp(o.mat.color, Math.max(r, gk));
+        if (o.led) o.led.material.color.set("#9aa5b4").lerp(o.mat.color, Math.max(r, gk)); // the status light: grey, red, green
       }
     }
 
@@ -565,11 +599,17 @@ export function createWorld(model, canvas, bloomCanvas) {
       const moveT = i === 0 ? Math.max(3.2, c.real) : 1.2; // the crane keeps moving for the whole first beat
       let shot = calm ? s : blendShot(prev, s, ease(rs / moveT));
       // a slow push-in over every beat, so the picture is never still while the story holds (not on the end card)
-      if (!calm && i >= 0 && b !== key.done) { const pk = clamp01(rs / Math.max(2, c.real)); shot = { ...shot, dist: shot.dist * (1 - 0.06 * pk), az: shot.az + 0.045 * pk }; }
+      if (!calm && i >= 0 && b !== key.done) { const hold = Math.max(2, c.real), pk = clamp01(rs / hold), lg = clamp01((hold - 4) / 8); shot = { ...shot, dist: shot.dist * (1 - (0.06 + 0.05 * lg) * pk), az: shot.az + (0.045 + 0.07 * lg) * pk }; } // a long hold (up to 12 s) drifts about twice as far, so a quiet stretch still moves
+      // and the camera breathes: a slow sway (about 1.7 degrees, a 7 s swing) on top, never in calm; the moment's camera takes over smoothly (it blends by mo.k)
+      if (!calm && i >= 0 && b !== key.done) shot = { ...shot, az: shot.az + 0.03 * Math.sin(clock * 0.9) + 0.014 * Math.sin(clock * 1.7 + 1), dist: shot.dist * (1 + 0.012 * Math.sin(clock * 0.6)) };
+      // the last seconds before the climax: the camera starts to lean toward it (an 8% push and a small turn at a steady pace, ending at the anticipation's start)
+      if (!calm && bt >= 0 && t < bt) { const pre = clamp01((t - (bt - 6)) / 5.5); shot = { ...shot, dist: shot.dist * (1 - 0.08 * pre), az: shot.az + 0.07 * pre }; }
       // quiet stretch: when nothing real has happened for 3 s, the camera drifts to the next actor to speak (the next beat's shot)
       if (!calm && !mo && i >= 0 && i + 1 < beats.length && rs > 3 && !pulsesAt(story, t).length) shot = blendShot(shot, shots[i + 1], 0.55 * ease((rs - 3) / Math.max(2, c.real - 3)));
-      if (rescueW > 0 && !calm) shot = blendShot(shot, momentCam(rescueMo, rigFor(rescueMo), false, null), rescueW / (view.playing && view.speed > 1 ? view.speed : 1)); // the rescue never cuts: the camera eases to the row of servers before it and away after it; fast-forward shrinks that move to 1/speed (WCAG 2.3.1)
+      if (rescueW > 0 && !calm) { const rc = momentCam(rescueMo, rigFor(rescueMo), false, null); rc.dist *= 1 - 0.12 * rescuePush; shot = blendShot(shot, rc, rescueW / (view.playing && view.speed > 1 ? view.speed : 1)); }
       else if (mo) { const cam = momentCam(mo, rig, calm, fp); if (cam) shot = blendShot(shot, cam, calm ? 1 : mo.k); }
+      // held means calm, not frozen: in the climax's aftermath and its tail the camera drifts about 2% of its distance per second (not in calm), and eases away with the tail
+      if (!calm && fleet && mo && mo.type === "climax" && (mp === "aftermath" || mo.tail)) { const ds = Math.min(8, Math.max(0, t - (bt + MOMENT.after * MOMENT.slow))) * mo.k; shot = { ...shot, dist: shot.dist * (1 - 0.02 * ds), az: shot.az + 0.012 * ds }; }
       // depth framing: a viewer action, eased over 0.6 s of wall time from whatever was on screen
       const want = depth >= 3 ? towerShot : depth === 2 ? wide : null;
       if (want !== depthShot.to) depthShot = { from: lastShot, to: want, at: wall };
@@ -749,7 +789,7 @@ export function createWorld(model, canvas, bloomCanvas) {
       towerBeam.material.opacity = pal.tower * grow * quiet * (calm ? 1 : 0.8 + 0.2 * Math.sin(clock * 1.6) + (lk >= 0 && lk <= 1 ? 1.2 * Math.sin(lk * Math.PI) : 0)); towerBeam.visible = grow > 0.01 && depth < 3 && !found;
     }
 
-    pulseList = depth === 1 && !fixOn ? pulsesAt(story, t) : [];
+    pulseList = depth === 1 && !fixOn ? pulsesAt(story, t) : []; curT = t;
     momentVisuals(mo, rig, calm, fp, hot, iso);
     renderer.render(scene, camera);
     if (bctx) { bctx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height); bctx.drawImage(canvas, 0, 0, bloomCanvas.width, bloomCanvas.height); }
@@ -775,6 +815,8 @@ export function createWorld(model, canvas, bloomCanvas) {
       if (k === "node") { const v = anchor(b.id); out.push({ id: b.id, kind: k, at: project(v), hidden: building || occluded(b.id, v) }); }
       else out.push({ id: b.id, kind: k, at: project(V(b.x - b.w / 2 + 0.6, b.y + Math.max(b.h, 0.5), b.z + b.d / 2)), hidden: building });
     }
+    for (const [aid, o] of Object.entries(orbs)) if (o.m.visible) out.push({ id: "actor:" + aid, kind: "actor", aid, at: project(o.pos.clone().add(camera.up.clone().multiplyScalar(1.2))) }); // the robot wears its own name
+    if (fleet) out.push({ id: "fleet:label", kind: "fleet", at: project(fleet.pLabel), hidden: fleet.g.scale.y < 0.9 });
     for (const o of linkObjs) out.push({ id: "link:" + o.l.a + ":" + o.l.b, kind: "link", link: o.l, at: project(o.mid) });
     ghosts.forEach((g, k) => out.push({ id: "reach:" + k, kind: "reach", k, at: project(V(g.position.x + g.scale.x / 2, g.position.y + g.scale.y / 2, g.position.z + g.scale.z / 2)) }));
     return out;
@@ -794,5 +836,5 @@ export function createWorld(model, canvas, bloomCanvas) {
     }
     return out;
   }
-  return { update, resize, setTheme, wallPoint() { return wallPt ? project(wallPt) : null; }, get tail() { return lastTail; }, get moment() { return lastMo; }, get iso() { return lastIso; }, setExplore, anchors, pick, orbBoxes, get explore() { return explore; } };
+  return { update, resize, setTheme, wallPoint() { return wallPt ? project(wallPt) : null; }, get tail() { return lastTail; }, get fleet() { return fleet ? { total: fleet.n, bad: fleet.bad, label: fleet.label, kind: fleet.kind, doneAt: fleetDoneAt() } : null; }, failing(t) { return failingAt(t, key.moment ? key.moment.t : Infinity); }, get moment() { return lastMo; }, get iso() { return lastIso; }, setExplore, anchors, pick, orbBoxes, get explore() { return explore; } };
 }

@@ -38,11 +38,16 @@ export function buildModel(story) {
     prepare: first((b) => b.type === "prepare"),
     tryBeat: first((b) => b.type === "try"),
   };
-  // the failing requests: when the climax says "four of ten ... requests ..." the set shows ten request dots and four turn red. The numbers come only from the story's own words, and only when it says requests (never a server count from prose).
+  // the failing items: the climax moment names them in `items` ({ total, failing, label }, e.g. 4 of 10 "servers"): the set shows that many small
+  // server towers in a row and the failing ones turn red. A story without `items` that says "four of ten ... requests" in its climax words keeps
+  // the older row of request dots (numbers from the story's own words only; never a server count from prose).
   const NUMS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
   const numOf = (w) => (/^\d+$/.test(w) ? +w : NUMS[w.toLowerCase()]);
+  const it = key.moment && key.moment.moment && key.moment.moment.items;
   const fm = key.moment && /\b(\d+|[a-z]+) of (\d+|[a-z]+)(?: [a-z]+)? requests?\b/i.exec(key.moment.plain || "");
-  const fleet = fm && numOf(fm[1]) > 0 && numOf(fm[2]) >= numOf(fm[1]) && numOf(fm[2]) <= 12 ? { bad: numOf(fm[1]), n: numOf(fm[2]) } : null;
+  const fleet = it && Number.isInteger(it.total) && Number.isInteger(it.failing) && it.failing > 0 && it.failing <= it.total && it.total <= 12
+    ? { bad: it.failing, n: it.total, label: String(it.label || "items"), kind: /request/i.test(it.label || "") ? "request" : "server" }
+    : fm && numOf(fm[1]) > 0 && numOf(fm[2]) >= numOf(fm[1]) && numOf(fm[2]) <= 12 ? { bad: numOf(fm[1]), n: numOf(fm[2]), label: "requests", kind: "request" } : null;
   // the rescue: the last later moment that says what came back (an effect, and not a finding or a failure); the red towers turn green from there
   const goodBeat = (b) => !(b.finding || b.result === "fail" || b.severity);
   key.rescue = fleet ? [...beats].reverse().find((b) => b.t > key.moment.t && b.moment && b.moment.effect && goodBeat(b)) || null : null;

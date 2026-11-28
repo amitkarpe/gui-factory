@@ -131,7 +131,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* the moment (momentAt): a title of at most 3 words ON the scene over a soft scrim, the effect, the aftermath line, the request counter.
    Text is fixed light on a dark soft gradient in both themes: the scrim is a gradient that fades to nothing, never a solid band. */
-.mtxt { position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; opacity: 0; visibility: hidden; pointer-events: none; text-align: center; color: #fff; white-space: nowrap; transition: opacity .2s ease, visibility 0s .2s; }
+.mtxt { position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; opacity: 0; visibility: hidden; pointer-events: none; text-align: center; color: #fff; white-space: nowrap; transition: none; } /* it leaves at once: no half-faded words counted on the stage */
 .mtxt.on { opacity: 1; visibility: visible; transition: opacity .2s ease, visibility 0s; }
 
 /* the glow sits only behind the letters (a text halo), never a cloud over the scene. Light: ink and a white halo; dark: light text and a dark halo.
@@ -150,8 +150,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #mwall { position: absolute; left: 0; top: 0; z-index: 2; padding: 5px 14px; border-radius: 999px; font-size: 15px; font-weight: 800; letter-spacing: .06em; font-variant-caps: all-small-caps; color: #fff; background: var(--green); box-shadow: var(--shadow); opacity: 0; visibility: hidden; pointer-events: none; }
 #mwall.on { opacity: 1; visibility: visible; } /* no fade: a half-faded chip is below AA contrast at the moment a paused frame is read */
 :root[data-theme="dark"] #mwall { color: #052e16; }
-#mcount { position: absolute; z-index: 2; right: 24px; bottom: 190px; padding: 3px 10px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; background: rgba(8, 10, 16, .62); border-radius: 999px; opacity: 0; transition: opacity .3s ease, transform .2s ease; pointer-events: none; }
+#mcount { position: absolute; z-index: 2; right: 24px; bottom: 236px; padding: 3px 10px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; background: rgba(8, 10, 16, .62); border-radius: 999px; opacity: 0; transition: opacity .3s ease, transform .2s ease; pointer-events: none; }
 #mcount.on { opacity: 1; } #mcount.tick { transform: scale(1.14); }
+#mcount.fail { background: #b3261e; } #mcount.ok { background: #14652f; } /* the failing-servers counter: red while any fails, green at 0 (white text, AA on both) */
+/* while the film plays the stage carries few words: the port and the hit tag leave the labels */
+#stage.play .lbl .sub, #stage.play .lbl .hit { display: none; }
+.lbl.actor { padding: 3px 9px; } .lbl.fleet { background: color-mix(in srgb, var(--chip) 92%, transparent); }
 /* target lock: a solid card that names the subject once the set has powered up */
 #lock { position: absolute; right: 24px; top: 80px; display: grid; gap: 2px; padding: 12px 18px 14px; min-width: 260px; background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--amber); border-radius: 12px; box-shadow: var(--shadow);
   opacity: 0; transform: translateX(24px); transition: transform .35s cubic-bezier(.2, .9, .2, 1); pointer-events: none; }
@@ -211,7 +215,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #endnext { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); font-weight: 600; }
 
 /* ---- dock */
-#dock { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; padding: 14px 24px 16px; border-top: 1px solid var(--line); }
+#dock { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; padding: 10px 24px 14px; border-top: 1px solid var(--line); }
 #dock::before, #dock::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 #dock::before { background: var(--paper); }
 #dock::after { opacity: 0; top: -28px; background: linear-gradient(to top, color-mix(in srgb, var(--paper) 94%, transparent) 0%, color-mix(in srgb, var(--paper) 88%, transparent) 62%, transparent 100%); }
@@ -222,9 +226,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .eyebrow #actlbl:not(:empty)::after, .eyebrow #phase::after { content: "·"; margin: 0 8px; color: var(--muted); }
 #beattitle { color: var(--muted); }
 .meta { display: flex; gap: 14px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-#now { margin: 6px 0 12px; font-size: 28px; position: relative; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; min-height: 70px; max-height: 70px; overflow: hidden;
+#now { margin: 4px 0 8px; font-size: 26px; position: relative; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; min-height: 66px; max-height: 66px; overflow: hidden;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-#now.long { font-size: 24px; }
+#now.long { font-size: 22px; }
 .row3 { display: flex; align-items: center; gap: 16px; }
 .primary { min-width: 96px; min-height: 40px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--ink); color: var(--paper); font-weight: 700; font-size: 14px; }
 .scrub { position: relative; flex: 1; height: 40px; display: flex; align-items: center; }

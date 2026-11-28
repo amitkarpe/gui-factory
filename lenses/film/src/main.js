@@ -17,6 +17,7 @@ const el = (tag, props = {}, ...kids) => {
 };
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 const DEPTHS = ["Story", "Connections", "Parts", "Why"];
+const wc = (x) => String(x || "").trim().split(/\s+/).filter(Boolean).length;
 const words = (x, n) => { const w = String(x || "").trim().split(/\s+/).filter(Boolean); return w.length <= n ? w.join(" ") : w.slice(0, n).join(" ").replace(/[,;:.\s]+$/, ""); }; // the stage carries few words; the caption carries the sentence
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
@@ -108,6 +109,11 @@ async function start() {
     if (labelEls.has(a.id)) return labelEls.get(a.id);
     let node;
     if (a.kind === "link") node = el("button", { type: "button", cls: "lbl link" + (a.link.blocked ? " blocked" : ""), "data-wow": "label", onclick: () => select(a.link.a) }, a.link.label);
+    else if (a.kind === "actor") { // the robot wears its own name (the story's word), so the picture reads without the caption
+      const ac = A[a.aid];
+      node = el("button", { type: "button", cls: "lbl actor", "data-wow": "label", onclick: () => select(ac.place || M.focusNode) },
+        el("span", { cls: "dots", "aria-hidden": "true" }, el("i", { style: "background:" + (ac.color || "#64748b") })), el("span", { cls: "name", text: ac.name.replace(/\s*#\d+$/, "") }), el("span", { cls: "sr", text: ". Go deeper" }));
+    } else if (a.kind === "fleet") node = el("button", { type: "button", cls: "lbl fleet", "data-wow": "label", onclick: () => select(M.focusNode) }, el("span", { cls: "name", text: M.fleet.n + " " + M.fleet.label }), el("span", { cls: "sr", text: ". Go deeper" }));
     else if (a.kind === "reach") node = el("button", { type: "button", cls: "lbl reach", "data-wow": "label", onclick: () => select(M.focusNode) }, (story.impact && story.impact.untested) || "not tested");
     else {
       const p = P[a.id], dots = (residents.get(a.id) || []).filter((aid) => A[aid].color);
@@ -123,21 +129,33 @@ async function start() {
       node = el("button", { type: "button", cls: "lbl " + a.kind, "data-wow": "label", "data-place": a.id, onclick: () => select(a.id) }, ...kids);
     }
     node.hidden = true; labelsBox.append(node);
-    const rec = { node, w: 0, h: 0 }; labelEls.set(a.id, rec); return rec;
+    const nm = node.querySelector(".name"), rec = { node, w: 0, h: 0, mode: null, words: wc(nm ? nm.textContent : node.textContent) }; labelEls.set(a.id, rec); return rec;
   }
+  let labelRoom = 8; // the words left on the stage for labels while the film plays (set by drawDom)
   const hit = (a, b, m) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
   function placeLabels(t) {
     const b = M.at(t).beat, d = view.depth;
     const mo = world.moment, mdim = !!mo && !player.playing && d === 1 && !view.fixOn;
-    const quiet = !!world.moment && player.playing && d === 1; // the moment owns the stage while it plays: no labels
+    // while the film plays the stage carries at most 8 words (the full sentence is in the caption): the moment's own labels come first (the fleet, the actor, the tower), then the beat's place;
+    // the other words on the stage (title, counter, cards) are counted by drawDom into labelRoom
+    const playing = player.playing && d === 1 && !view.fixOn && !world.explore, mOn = !!mo && d === 1 && !view.fixOn, wf = M.fleet;
+    stageEl.classList.toggle("play", playing);
+    const mNode = mOn ? (P[mo.target] && P[mo.target].kind === "part" ? M.parentOf(mo.target) : mo.target) : null;
+    let room = playing ? labelRoom : Infinity;
     const want = world.anchors().filter((a) => {
-      if (quiet || a.hidden || a.at.z >= 1) return false;
+      if (a.hidden || a.at.z >= 1) return false;
+      if (a.kind === "actor") { // the robot's name, unless the place it stands in already says the same words
+        const home = P[A[a.aid].place], same = !!home && (home.short || home.name) === A[a.aid].name.replace(/\s*#\d+$/, "") && (!mOn || mNode === A[a.aid].place);
+        return !same && (mOn ? a.aid === mo.actor : playing && a.aid === b.actor);
+      }
+      if (a.kind === "fleet") return !!wf && (mOn || !playing);
+      if (playing && mOn) return a.id === mNode; // the moment owns the stage while it plays: its own labels only
       if (a.kind === "part") return d >= 3 || b.place === a.id;
       if (a.kind === "link") return d === 2;
       if (a.kind === "reach") return d >= 3 && a.k === 0 && M.key.finding && t >= M.key.finding.t && !view.fixOn && !(M.key.cleanup && t >= M.key.cleanup.t);
       return true;
     });
-    const prio = (a) => (a.id === b.place || a.id === view.selected ? 0 : a.kind === "part" ? 1 : a.kind === "node" || a.kind === "reach" ? 2 : a.kind === "link" ? 3 : 4);
+    const prio = (a) => mOn ? (a.kind === "fleet" ? 0 : a.kind === "actor" ? 1 : 2) : (a.id === b.place || a.id === view.selected ? 0 : a.kind === "actor" ? 1 : a.kind === "part" ? 1 : a.kind === "node" || a.kind === "reach" ? 2 : a.kind === "fleet" ? 3 : a.kind === "link" ? 3 : 4);
     want.sort((x, y) => prio(x) - prio(y));
     const sr = stageEl.getBoundingClientRect();
     const rel = (r) => ({ x: r.left - sr.left - 6, y: r.top - sr.top - 6, w: r.width + 12, h: r.height + 12 });
@@ -151,26 +169,30 @@ async function start() {
     const placed = [], used = new Set(); let lines = "";
     for (const a of want) {
       const L = labelFor(a);
+      if (playing && L.words > room) continue; // over the word budget: this label waits
       L.node.hidden = false;
+      if (L.mode !== playing) { L.mode = playing; L.w = 0; } // the port and the hit tag are hidden while it plays: measure again
       if (!L.w) { L.w = L.node.offsetWidth; L.h = L.node.offsetHeight; }
       const { x, y } = a.at, w = L.w, h = L.h;
       const cands = a.kind === "part" ? [[22, -h / 2], [-w - 22, -h / 2], [22, -h - 6], [22, 6]]
         : a.kind === "area" || a.kind === "network" || a.kind === "outside" ? [[0, 6], [0, -h - 6], [8, 12], [-w, 6]]
+        : a.kind === "actor" ? [[-w / 2, -h - 6], [-w / 2, 8], [14, -h / 2], [-w - 14, -h / 2]]
+        : a.kind === "fleet" ? [[-w / 2, 4], [-w / 2, -h - 4], [-w / 2, 40]]
         : [[-w / 2, -h - 18], [-w / 2, 16], [22, -h / 2], [-w - 22, -h / 2], [16, -h - 16], [-w - 16, -h - 16], [-w / 2, -h - 48], [-w / 2, 44]];
       let ok = null;
       for (const [dx, dy] of cands) {
         const box = { x: x + dx, y: y + dy, w, h };
         if (box.x < 8 || box.y < 8 || box.x + w > sr.width - 8 || box.y + h > sr.height - 8) continue;
-        if (placed.some((p) => hit(p, box, 4)) || blocks.some((p) => hit(p, box, 0)) || orbs.some((p) => hit(p, box, 2))) continue;
+        if (placed.some((p) => hit(p, box, 4)) || blocks.some((p) => hit(p, box, 0)) || (a.kind !== "actor" && orbs.some((p) => hit(p, box, 2)))) continue;
         ok = box; break;
       }
       if (!ok) { L.node.hidden = true; continue; }
-      placed.push(ok); used.add(a.id);
+      placed.push(ok); used.add(a.id); if (playing) room -= L.words;
       L.node.style.transform = "translate(" + Math.round(ok.x) + "px," + Math.round(ok.y) + "px)";
       L.node.classList.toggle("active", a.id === b.place);
       L.node.classList.toggle("sel", a.id === view.selected && a.id !== b.place);
       L.node.classList.toggle("dim", d >= 3 && a.kind === "node" && a.id !== M.focusNode && a.id !== view.selected);
-      L.node.classList.toggle("mdim", mdim && !mo.focus.includes(a.id)); // during a moment (paused or stepped), labels that are not part of it fade to 20%
+      L.node.classList.toggle("mdim", mdim && a.kind !== "actor" && a.kind !== "fleet" && !mo.focus.includes(a.id)); // during a moment (paused or stepped), labels that are not part of it fade to 20%
       const ex = Math.max(ok.x, Math.min(x, ok.x + w)), ey = Math.max(ok.y, Math.min(y, ok.y + h));
       if (Math.hypot(ex - x, ey - y) > 10 && a.kind !== "area" && a.kind !== "network" && a.kind !== "outside") lines += '<line x1="' + x.toFixed(1) + '" y1="' + y.toFixed(1) + '" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '"/>';    }
     for (const [id, L] of labelEls) if (!used.has(id)) L.node.hidden = true;
@@ -258,7 +280,9 @@ async function start() {
     }
     const mo = world.moment, mp = mo ? mo.phase : "", show = !!mo && view.depth === 1 && !view.fixOn;
     // the title shows at the reveal, and at the impact when the film is paused or stepped to the beat (while it plays, the impact is a 0.3 s freeze with no title)
-    const titleOn = show && !!mo.title && (mp === "reveal" || (mp === "impact" && !player.playing));
+    // a rescue with a row of servers holds its title until the last one is green (world.fleet.doneAt, and the kit's titleOn when the story has it)
+    const wf = world.fleet, rescueFleet = show && mo.type === "rescue" && !!wf, greenAll = !rescueFleet || (t >= wf.doneAt && mo.titleOn !== false);
+    const titleOn = show && !!mo.title && greenAll && (mp === "reveal" || (mp === "impact" && !player.playing));
     $("beattitle").style.visibility = titleOn ? "hidden" : ""; // while the title is on the scene the eyebrow does not repeat it; until then the eyebrow keeps it
     // act title: the first beat of a stage opens with a soft title for 1.5 s (never over a moment or the end card)
     const firstOfStage = M.beats.find((x) => x.t >= stage.t);
@@ -279,9 +303,8 @@ async function start() {
     stageEl.style.setProperty("--iso", world.iso.toFixed(3));
     const txt = (id, on, v) => { const n = $(id); if (on && n.textContent !== v) n.textContent = v; n.classList.toggle("on", on); };
     txt("mtitle", titleOn, titleOn ? words(mo.title, 3) : "");
-    txt("mflow", show && mp === "reveal" && !!mo.effect, show && mo.effect ? words(mo.effect, 5) : "");
     // the aftermath sentence rides in the caption bar (the strip above the dock) through the pull-out, the held wide shot and the slow ease away (world.moment keeps the aftermath through that tail)
-    const aft = show && mp === "aftermath" && !!mo.aftermath ? mo.aftermath : "";
+    const aft = show && !!mo.aftermath && (mp === "aftermath" || (mo.type === "rescue" && (rescueFleet ? greenAll : mp === "reveal"))) ? mo.aftermath : ""; // a rescue's line shows as its last server turns green
     if (aft && $("aft").textContent !== aft) $("aft").textContent = aft;
     $("aft").classList.toggle("on", !!aft); $("aft").classList.toggle("good", !!aft && !bad);
     // the wall that held: the words "Stops here" sit on its front edge while it glows green
@@ -300,13 +323,23 @@ async function start() {
     // the request counter ticks with each real request (the quiet stretches are never empty)
     const endOn = (M.key.done ? t >= M.key.done.t : st.ended) && !view.fixOn;
     const F = M.key.finding, sf = M.since(F, t);
-    const cnt = $("mcount"), cOn = view.depth === 1 && !view.fixOn && !show && !endOn && st.requests > 0, cTxt = st.requests + (st.requests === 1 ? " request" : " requests");
+    // the counter: the request count in the quiet stretches; with a row of servers, "N failing" from the impact until it reaches 0 (the rescue counts it down)
+    const fOn = show && !!wf && ((mo.type === "climax" && mp !== "anticipation") || mo.type === "rescue"), nf = fOn ? world.failing(t) : 0;
+    const cnt = $("mcount"), cOn = fOn || (view.depth === 1 && !view.fixOn && !show && !endOn && st.requests > 0), cTxt = fOn ? nf + " failing" : st.requests + (st.requests === 1 ? " request" : " requests");
     if (cOn && cnt.textContent !== cTxt) { const had = cnt.textContent !== ""; cnt.textContent = cTxt; if (had && !view.calm) { cnt.classList.add("tick"); setTimeout(() => cnt.classList.remove("tick"), 180); } }
-    cnt.classList.toggle("on", cOn);
+    cnt.classList.toggle("on", cOn); cnt.classList.toggle("fail", fOn && nf > 0); cnt.classList.toggle("ok", fOn && nf === 0);
     // the finding chip keeps the finding on screen after the stamp
-    const chipOn = !!F && sf >= 0 && b !== F && !view.fixOn && !(endOn && view.depth === 1);
+    const chipOn = !!F && sf >= 0 && b !== F && !view.fixOn && !(endOn && view.depth === 1) && !(show && player.playing); // while the moment plays it owns the stage: the chip waits
     $("findchip").hidden = !chipOn;
     if (chipOn) { const sev = F.severity || (story.subject && story.subject.severity); $("findtext").textContent = words(F.title, 4) + (sev ? " · " + sev : ""); }
+    // the stage word budget while the film plays: 8 words. Fixed words first (title, counter, wall, cards, chip), then the effect line if it fits, then the labels get what is left
+    const playing = player.playing && view.depth === 1 && !view.fixOn && !world.explore;
+    const onW = (id, ...ids) => ($(id).classList.contains("on") ? ids.reduce((n, i) => n + wc($(i).textContent), 0) : 0);
+    let used = (titleOn ? wc($("mtitle").textContent) : 0) + (cOn ? wc(cTxt) : 0) + (wp ? 2 : 0) + onW("actcard", "actno", "actname") + onW("lock", "lockeye", "lockref", "locksub") + (chipOn ? wc($("findtext").textContent) : 0);
+    const eff = show && mp === "reveal" && !!mo.effect ? words(mo.effect, 5) : "", effOn = !!eff && (!playing || used + wc(eff) + 3 <= 8); // 3 words stay free for the moment's own labels (the tower and the robot)
+    txt("mflow", effOn, effOn ? eff : "");
+    if (effOn) used += wc(eff);
+    labelRoom = playing ? Math.max(0, 8 - used) : 99;
     // end card: at the "done" beat, or at the end of the timeline when the story has no "done"
     $("endcard").hidden = !endOn;
     if (endOn && !$("endcard").dataset.filled) fillEnd();
