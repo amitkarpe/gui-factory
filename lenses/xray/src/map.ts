@@ -263,10 +263,10 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const mEff = s("g", { class: "m-eff", visibility: "hidden" }, s("rect", { x: -effW / 2, y: -13, width: effW, height: 26, rx: 13 }), s("text", { x: 0, y: 5, "text-anchor": "middle" }, effText));
   const mShock = s("rect", { class: "m-shock", rx: 14, visibility: "hidden" });
   const mShock2 = s("rect", { class: "m-shock", rx: 14, visibility: "hidden" });
-  // The servers behind the struck box ("four of ten ..." in the story): small marks, grey until the impact, red from it, green at the rescue.
-  const srv = world.servers, SZ = 9, GAP = 4;
-  const srvEls = srv ? Array.from({ length: srv.total }, () => s("rect", { class: "srv", width: SZ, height: SZ, rx: 2, visibility: "hidden" })) : [];
-  const srvTitle = srv ? s("title", {}, `${srv.bad} of ${srv.total} servers`) : null;
+  // The requests into the struck box (the caption's "four of ten user requests fail"): one dot each, grey until the impact, red from it, green at the rescue.
+  const srv = world.requests, SZ = 9, GAP = 4;
+  const srvEls = srv ? Array.from({ length: srv.total }, () => s("circle", { class: "srv", r: SZ / 2, visibility: "hidden" })) : [];
+  const srvTitle = srv ? s("title", {}, `${srv.bad} of ${srv.total} requests fail`) : null;
   const srvG = srv ? s("g", { class: "srv-g", role: "img" }, srvTitle!, ...srvEls) : null;
   const srvState: string[] = [];
   const pulseEls = Array.from({ length: 6 }, () => s("circle", { class: "m-pulse", r: 5, visibility: "hidden" }));
@@ -537,13 +537,13 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       } else el.setAttribute("visibility", "hidden");
     };
     ringAt(mShock, mx.shock); ringAt(mShock2, mx.shock2);
-    // The servers: grey, then red at the impact (the first `bad` of them), then green one by one at the rescue.
+    // The requests: grey, then red at the impact (the first `bad` of them), then green one by one at the rescue.
     if (srv && srvG) {
       const n = nodeBox[srv.node], on2 = f.bi >= (firstTouch[srv.node] ?? 0) && f.depth <= 2;
       srvG.setAttribute("visibility", on2 ? "inherit" : "hidden");
       const w0 = srv.total * SZ + (srv.total - 1) * GAP;
       srvEls.forEach((el, i) => {
-        el.setAttribute("x", (n.x + n.w / 2 - w0 / 2 + i * (SZ + GAP)).toFixed(1)); el.setAttribute("y", (n.y + n.h + 8).toFixed(1));
+        el.setAttribute("cx", (n.x + n.w / 2 - w0 / 2 + SZ / 2 + i * (SZ + GAP)).toFixed(1)); el.setAttribute("cy", (n.y + n.h + 26 + SZ / 2).toFixed(1));
         const bad = i < srv.bad;
         const st = !bad ? "" : f.t >= srv.to + (i / srv.bad) * 0.5 ? "ok" : f.t >= srv.from ? "bad" : "";
         if (srvState[i] !== st) { srvState[i] = st; el.setAttribute("class", "srv" + (st ? " srv-" + st : "")); }
