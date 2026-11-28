@@ -46,7 +46,8 @@
     // anticipation, pulls back 10% at the reveal and a little more in the aftermath. Before the anticipation the camera eases from the rest to the smaller
     // starting ring (PRE), so the push-in starts settled. A found / rescue moment eases its camera in over its impact: no cut.
     const zRef = fit({ z: 9, cx: L.W / 2, cy: H / 2, tilt: 0 }, 56, 8 + 10).z;
-    const goal = (d: any) => { const c = d.cam; return d.type === "climax" ? { ...c, z: zRef * (c.z / 1.15) } : c; };
+    // a rescue is a calm fix: the camera keeps where it looks and only leans in a little (no swing back to the middle of the map)
+    const goal = (d: any) => { const c = d.cam; return d.type === "climax" ? { ...c, z: zRef * (c.z / 1.15) } : d.tone === "ok" ? { ...c, cx: r.cx, cy: r.cy } : c; };
     const mix2 = (g: any, k: number) => ({ z: r.z + (g.z - r.z) * k, cx: r.cx + (g.cx - r.cx) * k, cy: r.cy + (g.cy - r.cy) * k, tilt: g.tilt * k });
     if (!mo) {
       const ah = !calm && !fix ? climaxAhead(S, t) : null;

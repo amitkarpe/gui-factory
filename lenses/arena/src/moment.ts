@@ -309,8 +309,7 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
   // camera: toward the middle of the target's side of the focus; calm keeps it gentle
   const mid = mixP([L.focus.x, L.focus.y], target, 0.5);
   const zz = 1 + (z - 1) * calmK;
-  const pan = !climax && tone === "ok" ? 0.35 : 1; // a rescue is a calm fix: the camera drifts toward it and does not swing (also keeps the light map from swinging in brightness)
-  const cam: Cam = { z: zz, cx: mix(L.W / 2, mid[0], w * pan), cy: mix(H / 2, mid[1], w * pan) - 22 * w * pan, tilt: o.calm ? 0 : climax ? 6 * sm(Math.min(k * 1.2, 1)) * (ph === "aftermath" ? 1 - sm(p) : 1) : 0 };
+  const cam: Cam = { z: zz, cx: mix(L.W / 2, mid[0], w), cy: mix(H / 2, mid[1], w) - 22 * w, tilt: o.calm ? 0 : climax ? 6 * sm(Math.min(k * 1.2, 1)) * (ph === "aftermath" ? 1 - sm(p) : 1) : 0 };
   void names;
   return { type: m.type, phase: ph, k, p, tone, iso, tokens, parts, core, line: pts, drawn, cause, effect, hot, target, actorTok, flash, titleO, title: m.title, cap, blast, held, rings, cam };
 }
