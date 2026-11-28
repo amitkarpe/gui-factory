@@ -4,10 +4,10 @@
   import Panel from "./Panel.svelte";
   import { layout, H, RING_R, WALL_R } from "./layout";
   import { scene, timings } from "./scene";
-  import { momentDraw, restCam, fitCam, sm } from "./moment";
+  import { momentDraw, restCam, fitCam, climaxAhead, sm } from "./moment";
   // The shared blocks (bundled at build): the strict story loader, stateAt, and the one player clock.
   // @ts-ignore
-  import { loadStory, storyPathFrom, stateAt, totals, momentRate } from "../../../blocks/story/index.mjs";
+  import { loadStory, storyPathFrom, stateAt, totals, momentRate, FOUND, RESCUE } from "../../../blocks/story/index.mjs";
   // @ts-ignore
   import { createPlayer } from "../../../blocks/player/player.mjs";
   // @ts-ignore
@@ -41,11 +41,26 @@
     if (!S || !L) return { z: 1, cx: 0, cy: 0, tilt: 0 };
     if (panelOpen) return { z: 1, cx: L.W / 2, cy: H / 2, tilt: 0 }; // Explore: the map holds still beside the panel
     const r = restCam(S, L, t, { calm, pt: calm ? 0 : pt }, H);
-    if (!mo) return fitCam(L, r, { cw, ch, ms }, 56);
-    const k = sm(mo.k), m = mo.cam;
-    const c = { z: r.z + (m.z - r.z) * k, cx: r.cx + (m.cx - r.cx) * k, cy: r.cy + (m.cy - r.cy) * k, tilt: m.tilt * k };
+    const fit = (c: any, top: number, bot = 8) => fitCam(L, c, { cw, ch, ms }, top, bot);
+    // A climax's zoom is relative to the biggest ring that fits under the safe band (1.0 = the end of the push-in): the ring grows 15% over the
+    // anticipation, pulls back 10% at the reveal and a little more in the aftermath. Before the anticipation the camera eases from the rest to the smaller
+    // starting ring (PRE), so the push-in starts settled. A found / rescue moment eases its camera in over its impact: no cut.
+    const zRef = fit({ z: 9, cx: L.W / 2, cy: H / 2, tilt: 0 }, 56, 8 + 10).z;
+    const goal = (d: any) => { const c = d.cam; return d.type === "climax" ? { ...c, z: zRef * (c.z / 1.15) } : c; };
+    const mix2 = (g: any, k: number) => ({ z: r.z + (g.z - r.z) * k, cx: r.cx + (g.cx - r.cx) * k, cy: r.cy + (g.cy - r.cy) * k, tilt: g.tilt * k });
+    if (!mo) {
+      const ah = !calm && !fix ? climaxAhead(S, t) : null;
+      if (!ah) return fit(r, 56);
+      const d0 = momentDraw(S, L, ah.ta + 1e-4, { calm, fix, pt, freezeP: null, stepR: RING_R + 20, reqs: st!.requests }, H);
+      return d0 ? fit(mix2(goal(d0), ah.k), 56 + 36 * sm(d0.titleO), 8 + 10 * sm(ah.k)) : fit(r, 56);
+    }
+    const climax = mo.type === "climax", live = climax && mo.phase !== "aftermath";
+    // found / rescue: the camera eases in over 0.9 story s from the beat (the impact is only 0.15 s for a find), never a cut
+    const W = !climax && mo.tone === "ok" ? RESCUE : FOUND, el = mo.phase === "impact" ? mo.p * W.impact : W.impact + mo.p * W.reveal;
+    const k = live ? 1 : sm(climax ? mo.k : Math.min(mo.k, sm(el / 0.9)));
+    const c = mix2(goal(mo), k);
     // the whole wall stays in the stage, under a 56 px safe band (the thin bar); while a title shows the band is deeper, so the title has clear space above the ring
-    return fitCam(L, c, { cw, ch, ms }, 56 + 36 * sm(mo.titleO), 8 + (c.tilt > 0.5 ? 10 : 0));
+    return fit(c, 56 + 36 * sm(mo.titleO), 8 + (c.tilt > 0.5 ? 10 : 0));
   });
   const ms = $derived(L ? Math.min(cw / L.W, ch / H) : 1);
   const camCss = $derived.by(() => {

@@ -2,7 +2,7 @@
   import { H, WALL_R, RING_R, FOCUS_R, type Layout, type P } from "./layout";
   import { strikePath, timings, type Scene } from "./scene";
   import { readable, ICONS, STAGE_COLORS, iconFor } from "./look";
-  import { pulses, swapAt, partPos, serversAt, warnAt, type MomentDraw } from "./moment";
+  import { pulses, swapAt, partPos, requestsAt, warnAt, type MomentDraw } from "./moment";
   // @ts-ignore: plain JS block
   import { REQUEST_TYPES } from "../../../blocks/story/index.mjs";
 
@@ -19,8 +19,8 @@
   const fogQ = (seen: boolean) => (quiet && !seen ? "opacity:0.2;" : "");
   // the moment owns the stage: no request dot or lane crosses its labels
   const pul = $derived(calm || quiet ? [] : pulses(S, L, t, fix));
-  // a release story: ten servers on the ring, and the wall is amber while the break is live
-  const srv = $derived(serversAt(S, L, t, fix));
+  // a release story: ten requests stream into the core (four red while the break is live), and the wall is amber until the rescue
+  const req = $derived(requestsAt(S, L, t, fix, calm));
   const warn = $derived(calm ? (warnAt(S, L, t, null, fix) > 0.5 ? 1 : 0) : warnAt(S, L, t, fz, fix));
   // colour isolation: everything outside the focus drains to grey (not a wash of red)
   const grey = (inFocus: boolean, f = 1) => (mo && !inFocus && mo.iso > 0 ? `filter:grayscale(${(mo.iso * f).toFixed(3)}) opacity(${(1 - 0.48 * mo.iso * f).toFixed(3)});` : "");
@@ -321,9 +321,10 @@
     {/if}
   {/each}
 
-  {#if srv}
-    <g class="servers" aria-hidden="true" style="opacity:{srv.o}">
-      {#each srv.dots as d, i (i)}<circle class="srv {d.s}" cx={d.x} cy={d.y} r={8 + (calm ? 0 : 3 * d.pop)} />{/each}
+  {#if req}
+    <g class="requests" aria-hidden="true" style="opacity:{req.o}">
+      <line class="req-lane" x1={req.lane.x1} y1={req.lane.y1} x2={req.lane.x2} y2={req.lane.y2} />
+      {#each req.dots as d, i (i)}<circle class="req {d.s}" cx={d.x} cy={d.y} r="7" style="opacity:{d.o.toFixed(3)}" />{/each}
     </g>
   {/if}
 
@@ -542,11 +543,10 @@
   .blast { fill: none; stroke: var(--tone); stroke-width: 2.5; stroke-dasharray: 10 9; pointer-events: none; }
   .bloom { fill: none; stroke: var(--tone); stroke-width: 3.5; pointer-events: none; }
   .ahead-lane { fill: none; stroke-width: 2.5; stroke-dasharray: 2 8; stroke-linecap: round; pointer-events: none; }
-  .srv { stroke-width: 3; transition: fill 300ms, stroke 300ms; pointer-events: none; }
-  .calm .srv { transition: none; }
-  .srv.ok { fill: var(--ok-soft); stroke: var(--ok); }
-  .srv.new { fill: var(--accent-soft); stroke: var(--accent); }
-  .srv.bad { fill: var(--proof-soft); stroke: var(--proof); filter: drop-shadow(0 0 6px var(--proof)); }
+  .req-lane { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 3 7; opacity: 0.5; }
+  .req { stroke-width: 2.5; pointer-events: none; }
+  .req.ok { fill: var(--ok-soft); stroke: var(--ok); }
+  .req.bad { fill: var(--proof-soft); stroke: var(--proof); filter: drop-shadow(0 0 5px var(--proof)); }
   .swap-dot { fill: var(--proof); pointer-events: none; }
   .swap-dot.in { fill: var(--ok); }
   .part.gone circle { fill: var(--paper); stroke: var(--line-strong); stroke-dasharray: 3 3; }

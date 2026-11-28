@@ -67,7 +67,7 @@ export function keepRing(L: Layout, H: number, cam: Cam): Cam {
 }
 
 /** the camera at rest: a slow drift, and when nothing real happened for 3 s a slow move to the next actor to speak (the ring stays in frame) */
-export function restCam(S: any, L: Layout, t: number, o: { calm: boolean; pt: number }, H: number): Cam {
+function restRaw(S: any, L: Layout, t: number, o: { calm: boolean; pt: number }, H: number): Cam {
   const cx0 = L.W / 2, cy0 = H / 2;
   let cam: Cam = { z: 1, cx: cx0, cy: cy0, tilt: 0 };
   if (o.calm) return cam;
@@ -83,6 +83,25 @@ export function restCam(S: any, L: Layout, t: number, o: { calm: boolean; pt: nu
     cam = keepRing(L, H, { z: cam.z + 0.06 * w, cx: mix(cam.cx, to[0], 0.6 * w), cy: mix(cam.cy, to[1], 0.6 * w), tilt: 0 });
   }
   return cam;
+}
+
+/** The resting camera, averaged over the last 0.7 s: the look-at target changes at a beat (who speaks next, a request pulse), and a trailing average turns that step into an ease, so the camera never cuts. */
+export function restCam(S: any, L: Layout, t: number, o: { calm: boolean; pt: number }, H: number): Cam {
+  if (o.calm) return restRaw(S, L, t, o, H);
+  const N = 8, a = { z: 0, cx: 0, cy: 0, tilt: 0 };
+  for (let i = 0; i < N; i++) { const c = restRaw(S, L, Math.max(0, t - i * 0.1), { calm: false, pt: o.pt - i * 0.1 }, H); a.z += c.z / N; a.cx += c.cx / N; a.cy += c.cy / N; }
+  return a;
+}
+
+/** Before a climax: the camera eases from the rest to the start of the anticipation over PRE story s, so the push-in starts from a settled, smaller ring. null outside. */
+export const PRE = 1.2;
+export function climaxAhead(S: any, t: number): { ta: number; k: number } | null {
+  for (const b of S.beats) {
+    if (!b.moment || b.moment.type !== "climax") continue;
+    const ta = b.t - MOMENT.before * MOMENT.slow;
+    if (t < ta && t >= ta - PRE) return { ta, k: sm((t - (ta - PRE)) / PRE) };
+  }
+  return null;
 }
 
 /** The release swap of a rescue: the part that went wrong earlier (a bad climax, a "found" fault or a failed look at it) goes out, the part of the next
@@ -138,25 +157,21 @@ export function rolloutOf(S: any, L: Layout): Rollout | null {
   return out;
 }
 
-export const SRV_N = 10, SRV_BAD = [0, 3, 5, 8], SRV_R = 122;
-export interface Server { x: number; y: number; s: "ok" | "new" | "bad"; pop: number }
-/** the ten servers behind one address (only in a rollout story): all healthy; four switch to the new release one by one (blue), turn red at the
- *  impact, and turn green again one by one when the old release comes back. Pure in t. */
-export function serversAt(S: any, L: Layout, t: number, fix: boolean): { dots: Server[]; o: number } | null {
+/** The caption's picture ("four of ten user requests fail"): ten requests in a stream into the core, four of them red from the impact until the
+ *  old release is back, then all green. These are requests, not servers: no server is drawn and no count is read from prose. Pure in t. */
+export const REQ_N = 10, REQ_BAD = [0, 3, 5, 8];
+export interface Req { x: number; y: number; s: "ok" | "bad"; o: number }
+export function requestsAt(S: any, L: Layout, t: number, fix: boolean, calm: boolean): { dots: Req[]; lane: { x1: number; y1: number; x2: number; y2: number }; o: number } | null {
   const ro = fix ? null : rolloutOf(S, L);
   if (!ro || t < ro.tStart - 1e-6) return null;
-  const nGap = (ro.tBad - ro.tStart - 2.5) / (SRV_BAD.length + 1), gGap = 0.2;
-  const dots: Server[] = Array.from({ length: SRV_N }, (_, i) => {
-    const a = -Math.PI / 2 + Math.PI / SRV_N + (i * 2 * Math.PI) / SRV_N, k = SRV_BAD.indexOf(i);
-    let s: Server["s"] = "ok", pop = 0;
-    if (k >= 0) {
-      const tn = ro.tStart + (k + 1) * nGap, tg = ro.tFix + RESCUE.impact + k * gGap; // the green token arrives, then the dots turn back one by one
-      if (t >= tg) s = "ok"; else if (t >= ro.tBad - 1e-6) s = "bad"; else if (t >= tn) s = "new";
-      for (const e of [tn, ro.tBad, tg]) pop = Math.max(pop, 1 - Math.min(1, Math.abs(t - e) / 0.5));
-    }
-    return { x: L.focus.x + SRV_R * Math.cos(a), y: L.focus.y + SRV_R * Math.sin(a), s, pop };
+  const x1 = L.focus.x - WALL_R - 34, x2 = L.focus.x - L.focus.r - 16, y = L.focus.y;
+  const dots: Req[] = Array.from({ length: REQ_N }, (_, i) => {
+    const k = REQ_BAD.indexOf(i), u = calm ? (i + 0.5) / REQ_N : (i / REQ_N + t * 0.1) % 1; // calm: the stream holds still
+    // red from the impact; each red one turns green once the green token has arrived (one by one), never before
+    const bad = k >= 0 && t >= ro.tBad - 1e-6 && t < ro.tFix + RESCUE.impact + k * 0.2;
+    return { x: x1 + (x2 - x1) * u, y, s: bad ? "bad" : "ok", o: Math.min(1, u * 8, (1 - u) * 8) };
   });
-  return { dots, o: sm((t - ro.tStart) / 0.8) };
+  return { dots, lane: { x1, y1: y, x2, y2: y }, o: sm((t - ro.tStart) / 0.8) };
 }
 /** 0..1: how far the wall has turned amber (the break is live and not contained); it goes back to teal only once the old release is back */
 export function warnAt(S: any, L: Layout, t: number, fz: number | null, fix: boolean): number {
@@ -241,12 +256,12 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
       z = 1 + 0.15 * sm(p); w = sm(p); // the push-in: the ring grows 15% over the two seconds
       cap = { label: "Cause", text: causeText };
     } else if (ph === "impact") {
-      drawn = pts; hot = 1; z = 1.15 + 0.02 * (fz == null ? 0.5 : sm(Math.min(1, fz * 3))); w = 1;
+      drawn = pts; hot = 1; z = 1.15; w = 1;
       flash = fz == null ? 0 : Math.pow(1 - fz, 1.4);
       rp = fz == null ? 0 : 0.04 * fz;
       cap = { label: "Cause", text: causeText };
     } else if (ph === "reveal") {
-      drawn = pts; hot = 1; z = 1.17 - 0.1 * sm(p / 0.35); w = 1; // pulls back about 10% as the title arrives
+      drawn = pts; hot = 1; z = 1.15 - 0.115 * sm(p / 0.35); w = 1; // pulls back about 10% as the title arrives
       const u = sm(p), c = along(rev, u);
       if (effText) effect = { x: c[0], y: c[1], text: effText };
       titleO = sm(p / 0.5);
@@ -254,7 +269,7 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
       cap = { label: "Effect", text: effText ? `${effText} comes back to ${name(m.actor)}` : `It reaches ${name(m.target)}` };
     } else { // aftermath: pull out, show how far it could reach and the wall that held
       const wide = sm(p / 0.55); // the wide shot is reached by about half the aftermath, then held through the tail until it fades
-      drawn = pts; hot = (1 - 0.35 * wide) * k; z = mix(1.07, 1, wide); w = 1 - wide;
+      drawn = pts; hot = (1 - 0.35 * wide) * k; z = mix(1.035, 1, wide); w = 1 - wide;
       titleO = 1 - sm(p / 0.55);
       rp = 0.54 + 0.46 * Math.min(1, p * 1.4);
       blast = { r: PART_R + 58, o: sm(p / 0.35) * k };
