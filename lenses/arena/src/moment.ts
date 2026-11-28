@@ -55,6 +55,9 @@ export interface MomentDraw {
   held: number;                                 // 0..1: the wall that held glows
   rings: { r: number; o: number; i: number; w: number }[]; // three rings at the impact: red ones bloom out, green ones close in
   cam: Cam;
+  pathLabel: { x: number; y: number; text: string; o: number } | null; // the rescue names its green path on the path itself
+  flow: { o: number; u: number } | null;        // requests flowing along the path after the moment (o: strength, u: how far they have run, story s)
+  failingNow: number | null;                    // red items now (kit: failingNow), null for a story without `items`
 }
 
 export interface Opts { calm: boolean; fix: boolean; pt: number; freezeP: number | null; stepR: number; reqs: number }
@@ -66,31 +69,30 @@ export function keepRing(L: Layout, H: number, cam: Cam): Cam {
   return { ...cam, cx: lim(cam.cx, L.focus.x, hw), cy: lim(cam.cy, L.focus.y, hh) };
 }
 
-/** the camera at rest: a slow drift, and when nothing real happened for 3 s a slow move to the next actor to speak (the ring stays in frame) */
-function restRaw(S: any, L: Layout, t: number, o: { calm: boolean; pt: number }, H: number): Cam {
+/** How far the camera is drawn to the next actor to speak (0..1), continuous in t. It starts 1.5 s after the last real request (the story starts at 0),
+ *  rises over 2 s, and when a request beat lands it lets go over 1.2 s from where it stood, so no beat ever cuts the camera. Real events only. */
+export function quietAt(S: any, t: number): number {
+  let rs = 0, r0 = -1e9, c = 0; // the current quiet stretch starts at rs; its request was at r0 and left c behind
+  const val = (x: number) => Math.max(c * (1 - sm((x - r0) / 1.2)), sm((x - rs - 1.5) / 2));
+  for (const b of S.beats as any[]) { if (!REQUEST_TYPES.includes(b.type) || b.t > t) continue; c = val(b.t); r0 = b.t; rs = b.t + PULSE; }
+  return val(t);
+}
+
+/** the camera at rest: a slow drift, and in a quiet stretch a slow glide from the actor who spoke to the next actor to speak (the ring stays in frame).
+ *  Continuous in t and pt: the camera never steps, at a beat or anywhere else. */
+export function restCam(S: any, L: Layout, t: number, o: { calm: boolean; pt: number }, H: number): Cam {
   const cx0 = L.W / 2, cy0 = H / 2;
   let cam: Cam = { z: 1, cx: cx0, cy: cy0, tilt: 0 };
   if (o.calm) return cam;
   cam = { z: 1 + 0.012 * Math.sin(o.pt * 0.21), cx: cx0 + 9 * Math.sin(o.pt * 0.13), cy: cy0 + 6 * Math.cos(o.pt * 0.11), tilt: 0 };
-  // quiet: no real request pulse for 3 s (story seconds); real events only, the camera just looks at who speaks next
-  let last = 0; // the story starts at 0
-  for (const b of S.beats) if (b.t <= t && REQUEST_TYPES.includes(b.type)) last = Math.max(last, b.t + PULSE);
-  const nx = (S.beats as any[]).find((b) => b.t > t);
-  const quiet = t - last - 3;
-  if (nx && quiet > 0) {
-    const w = sm(quiet / 1.5);
-    const to = L.pos(nx.actor);
-    cam = keepRing(L, H, { z: cam.z + 0.06 * w, cx: mix(cam.cx, to[0], 0.6 * w), cy: mix(cam.cy, to[1], 0.6 * w), tilt: 0 });
+  const beats = S.beats as any[];
+  const nx = beats.find((b) => b.t > t), pv = [...beats].reverse().find((b) => b.t <= t) || null, q = nx ? quietAt(S, t) : 0;
+  if (nx && q > 0) {
+    const a = pv ? L.pos(pv.actor) : [cx0, cy0], b = L.pos(nx.actor), s = pv ? sm((t - pv.t) / Math.max(0.5, nx.t - pv.t)) : 1;
+    const to: P = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+    cam = keepRing(L, H, { z: cam.z + 0.03 * q, cx: mix(cam.cx, to[0], 0.6 * q), cy: mix(cam.cy, to[1], 0.6 * q), tilt: 0 });
   }
   return cam;
-}
-
-/** The resting camera, averaged over the last 0.7 s: the look-at target changes at a beat (who speaks next, a request pulse), and a trailing average turns that step into an ease, so the camera never cuts. */
-export function restCam(S: any, L: Layout, t: number, o: { calm: boolean; pt: number }, H: number): Cam {
-  if (o.calm) return restRaw(S, L, t, o, H);
-  const N = 8, a = { z: 0, cx: 0, cy: 0, tilt: 0 };
-  for (let i = 0; i < N; i++) { const c = restRaw(S, L, Math.max(0, t - i * 0.1), { calm: false, pt: o.pt - i * 0.1 }, H); a.z += c.z / N; a.cx += c.cx / N; a.cy += c.cy / N; }
-  return a;
 }
 
 /** Before a climax: the camera eases from the rest to the start of the anticipation over PRE story s, so the push-in starts from a settled, smaller ring. null outside. */
@@ -157,21 +159,46 @@ export function rolloutOf(S: any, L: Layout): Rollout | null {
   return out;
 }
 
-/** The caption's picture ("four of ten user requests fail"): ten requests in a stream into the core, four of them red from the impact until the
- *  old release is back, then all green. These are requests, not servers: no server is drawn and no count is read from prose. Pure in t. */
+/** Counted things (kit: `items` on the climax and the rescue): { total, failing, label }, or null for a story that does not count. */
+export interface Items { total: number; failing: number; label: string }
+export function itemsOf(S: any): Items | null {
+  const b = (S.beats as any[]).find((e) => e.moment && e.moment.items);
+  return b ? { total: b.moment.items.total, failing: b.moment.items.failing, label: b.moment.items.label || "items" } : null;
+}
+/** the red items left when the rescue reveal is at progress p: all failing at 0, one fewer at each step, none from FIXED_BY (kit: ITEMS.fixedBy) */
+export const FIXED_BY = 0.7;
+const leftAt = (failing: number, p: number) => Math.max(0, Math.ceil(failing * (1 - Math.min(1, p / FIXED_BY)) - 1e-9));
+/** red items at story time t (kit: failingNow / itemsAt): 0 before the climax, all failing from the impact, one fewer at a time over the rescue reveal */
+export function failingAt(S: any, L: Layout, t: number): number | null {
+  const it = itemsOf(S), ro = rolloutOf(S, L);
+  if (!it || !ro) return null;
+  if (t < ro.tBad - 1e-6) return 0;
+  const d = t - ro.tFix - RESCUE.impact;
+  return d < 0 ? it.failing : leftAt(it.failing, d / RESCUE.reveal);
+}
+
+/** The caption's picture: a row of things at the core (ten servers when the story counts them, else ten user requests in a stream), the failing ones red
+ *  from the impact until the old release is back, then one by one green. With `items` the count and the word come from the story. Pure in t. */
 export const REQ_N = 10, REQ_BAD = [0, 3, 5, 8];
 export interface Req { x: number; y: number; s: "ok" | "bad"; o: number }
-export function requestsAt(S: any, L: Layout, t: number, fix: boolean, calm: boolean): { dots: Req[]; lane: { x1: number; y1: number; x2: number; y2: number }; o: number } | null {
+export interface Row { dots: Req[]; lane: { x1: number; y1: number; x2: number; y2: number }; o: number; servers: boolean; label: string; failing: number; total: number }
+export function requestsAt(S: any, L: Layout, t: number, fix: boolean, calm: boolean): Row | null {
   const ro = fix ? null : rolloutOf(S, L);
   if (!ro || t < ro.tStart - 1e-6) return null;
+  const it = itemsOf(S), n = it ? it.total : REQ_N, nb = it ? it.failing : REQ_BAD.length;
   const x1 = L.focus.x - WALL_R - 34, x2 = L.focus.x - L.focus.r - 16, y = L.focus.y;
-  const dots: Req[] = Array.from({ length: REQ_N }, (_, i) => {
-    const k = REQ_BAD.indexOf(i), u = calm ? (i + 0.5) / REQ_N : (i / REQ_N + t * 0.1) % 1; // calm: the stream holds still
-    // red from the impact; each red one turns green once the green token has arrived (one by one), never before
-    const bad = k >= 0 && t >= ro.tBad - 1e-6 && t < ro.tFix + RESCUE.impact + k * 0.2;
-    return { x: x1 + (x2 - x1) * u, y, s: bad ? "bad" : "ok", o: Math.min(1, u * 8, (1 - u) * 8) };
+  // the red ones: spread along the row; a server stays where it is, a request flows
+  const badIdx = it ? Array.from({ length: nb }, (_, k) => Math.min(n - 1, Math.round((k + 0.5) * n / nb - 0.5))) : REQ_BAD;
+  const left = it ? failingAt(S, L, t)! : null, d = t - ro.tFix - RESCUE.impact;
+  let red = 0;
+  const dots: Req[] = Array.from({ length: n }, (_, i) => {
+    const k = badIdx.indexOf(i), u = it || calm ? (i + 0.5) / n : (i / n + t * 0.1) % 1;
+    // red from the impact; each red one turns green one by one once the green token has arrived, never before
+    const bad = k >= 0 && t >= ro.tBad - 1e-6 && (it ? k >= nb - left! : d < k * 0.1);
+    if (bad) red++;
+    return { x: x1 + (x2 - x1) * u, y, s: bad ? "bad" : "ok", o: it ? 1 : Math.min(1, u * 8, (1 - u) * 8) };
   });
-  return { dots, lane: { x1, y1: y, x2, y2: y }, o: sm((t - ro.tStart) / 0.8) };
+  return { dots, lane: { x1, y1: y, x2, y2: y }, o: sm((t - ro.tStart) / 0.8), servers: !!it, label: it ? it.label : "requests", failing: red, total: n };
 }
 /** 0..1: how far the wall has turned amber (the break is live and not contained); it goes back to teal only once the old release is back */
 export function warnAt(S: any, L: Layout, t: number, fz: number | null, fix: boolean): number {
@@ -191,21 +218,29 @@ export function fitCam(L: Layout, cam: Cam, scr: { cw: number; ch: number; ms: n
   return { ...cam, z, cx: L.focus.x - (X - cw / 2) / (z * ms), cy: L.focus.y - (Y - ch / 2) / (z * ms) };
 }
 
-/** after the climax's own window the wide shot of the result is held (story s, rate 1), then everything fades to the next step */
+/** after the climax's own window the wide shot of the result is held (story s, rate 1), then everything fades to the next step.
+ *  A rescue holds its last picture the same way, so the title that waits for the last fix can be read. */
 export const TAIL = Object.freeze({ hold: 1.5, fade: 1.2 });
-/** a story second the moment (or its held tail) may last: the title and the camera use it to know when to let go */
+export const RESCUE_TAIL = Object.freeze({ hold: 1.2, fade: 0.8 });
+/** the moment (or its held tail) may last past its own window: the title and the camera use it to know when to let go */
 function tailAt(S: any, t: number) {
   const cb = (S.beats as any[]).find((b) => b.moment && b.moment.type === "climax");
-  if (!cb) return null;
-  const end = cb.t + MOMENT.after * MOMENT.slow + MOMENT.aftermath;
-  if (t <= end || t > end + TAIL.hold + TAIL.fade) return null;
-  return { end, k: t <= end + TAIL.hold ? 1 : 1 - sm((t - end - TAIL.hold) / TAIL.fade) };
+  if (cb) {
+    const end = cb.t + MOMENT.after * MOMENT.slow + MOMENT.aftermath;
+    if (t > end && t <= end + TAIL.hold + TAIL.fade) return { end, k: t <= end + TAIL.hold ? 1 : 1 - sm((t - end - TAIL.hold) / TAIL.fade), rescue: false };
+  }
+  for (const b of S.beats as any[]) {
+    if (!b.moment || b.moment.type !== "rescue") continue;
+    const end = b.t + RESCUE.impact + RESCUE.reveal - 1e-3, h = RESCUE_TAIL;
+    if (t > end && t <= end + h.hold + h.fade) return { end, k: t <= end + h.hold ? 1 : 1 - sm((t - end - h.hold) / h.fade), rescue: true };
+  }
+  return null;
 }
 
 /** the moment at story time t, or null */
 export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): MomentDraw | null {
-  let m = momentAt(S, t), tk = 1;
-  if (!m) { const tl = tailAt(S, t); if (tl) { m = momentAt(S, tl.end); tk = tl.k; } }
+  let m: any = momentAt(S, t), tk = 1, tl: ReturnType<typeof tailAt> = null;
+  if (!m) { tl = tailAt(S, t); if (tl) { m = momentAt(S, tl.end); tk = tl.k; } }
   if (!m) return null;
   const climax = m.type === "climax";
   // nothing is red before the impact: the kit's `hot` flag when it has one, else the phase
@@ -235,7 +270,7 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
   const pl = poly(pts), rev = poly([...pts].reverse());
   const target = pts[pts.length - 1];
   const tone: MomentDraw["tone"] = m.beat.result === "ok" || m.type === "rescue" ? "ok" : climax ? (heat ? "bad" : "cause") : "found";
-  const ph = m.phase as string, p = m.p as number, k = ph === "aftermath" ? tk : (m.k as number); // the aftermath holds its strength; the tail lets it go
+  const ph = m.phase as string, p = m.p as number, k = (ph === "aftermath" ? 1 : (m.k as number)) * tk; // the aftermath holds its strength; the tail lets it go
   const fz = o.freezeP;
   const calmK = o.calm ? 0.45 : 1; // gentle camera in Calm mode
 
@@ -243,6 +278,9 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
   let hot = 0, flash = 0, titleO = 0, cap: MomentDraw["cap"] = null, blast: MomentDraw["blast"] = null, held = 0, iso = 0;
   let rp = -1; // ring progress
   let z = 1, w = 0, tilt = 0;
+  let flow: MomentDraw["flow"] = null, pathLabel: MomentDraw["pathLabel"] = null, pathK = 1, fixed = ph !== "impact";
+  const kitFailing = typeof m.failingNow === "number" ? (m.failingNow as number) : null; // kit: failingNow (null without `items`)
+  const failingNow = kitFailing != null ? kitFailing : failingAt(S, L, t);
   const effText: string = m.effect || "";
   const names = pts.length ? [name(m.actor), ...(m.path as string[]).slice(1).map(name)] : [];
   const causeText = `${name(m.actor)} → ${[...new Set((m.path as string[]).slice(1).map(name))].join(" → ") || name(m.target)}`;
@@ -276,6 +314,9 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
       held = L.wall && !pair ? sm(p / 0.3) * k : 0; // a contained climax: the wall that held glows. A failing release is not held: the wall stays amber
       iso = 0.92 * k * (1 - 0.5 * sm(p / 0.5)); // the colour comes back as the camera pulls out
       cap = m.aftermath ? { label: "So what", text: m.aftermath } : null;
+      // held means calm, not frozen: a slow drift (about 2% a second) and one idle motion, real requests running along the path; both fade with the tail
+      const e = (tl ? MOMENT.aftermath : p * MOMENT.aftermath) + (tl ? t - tl.end : 0);
+      if (!o.calm && !o.fix) { z += 0.02 * e * tk; flow = { o: sm(p / 0.4) * tk, u: e }; }
     }
     if (o.fix) { // "what if it was fixed?" has its own card; the moment only shows the approach
       hot = 0; flash = 0; effect = null; titleO = 0; rp = -1; blast = null; held = 0;
@@ -289,9 +330,24 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
       cause = { x: c[0], y: c[1], trail: [0.04, 0.08, 0.13, 0.19, 0.26].map((d) => along(pl, Math.max(0, u - d))) };
     }
     if (ph === "impact") { hot = sm(p); z = 1 + 0.05 * sm(p); w = sm(p); rp = tone === "ok" ? 0.04 * p : -1; }
-    else { rp = tone === "ok" ? 0.04 + 0.56 * p : -1; hot = 1 - 0.4 * sm(p); z = 1.05 - 0.02 * sm(p); w = 1 - sm(p) * 0.4; titleO = sm(p / 0.25) * (1 - sm((p - 0.7) / 0.3)); }
+    else {
+      rp = tone === "ok" ? 0.04 + 0.56 * p : -1; hot = 1 - 0.4 * sm(p); z = 1.05 - 0.02 * sm(p); w = 1 - sm(p) * 0.4;
+      if (m.type === "rescue") {
+        // the title waits for the last fix (kit: titleOn): the last red item is green from FIXED_BY of the reveal (0.25 when the story counts nothing, after the dots have turned)
+        const at = failingNow != null ? FIXED_BY : 0.25, on = m.titleOn === false ? 0 : sm((p - at) / 0.2);
+        titleO = failingNow != null && failingNow > 0 ? 0 : on * tk;
+        pathK = 1 - sm((p - (at - 0.12)) / 0.12); // the path's name gives way to the title and the path's node names
+        fixed = failingNow != null ? failingNow === 0 : p >= at;
+        if (!o.calm && !o.fix) { const e = p * RESCUE.reveal + (tl ? t - tl.end : 0); flow = { o: sm((p - at) / 0.3) * tk, u: e }; }
+      } else titleO = sm(p / 0.25) * (1 - sm((p - 0.7) / 0.3));
+    }
+    if (tone === "ok" && !o.fix) { // name the green path on the path itself (not only in a pill at the edge)
+      const c = along(pl, 0.5), c2 = along(pl, 0.52), dx = c2[0] - c[0], dy = c2[1] - c[1], dl = Math.hypot(dx, dy) || 1;
+      pathLabel = { x: c[0] - (dy / dl) * 16, y: c[1] + (dx / dl) * 16, text: m.beat?.title || `Back to ${name(m.target)}`, o: (ph === "impact" ? sm(p * 2) : pathK) * tk };
+    }
     if (o.fix) rp = -1;
-    cap = m.aftermath ? { label: tone === "ok" ? "Fixed" : "Found", text: m.aftermath } : null;
+    // "Fixed" only once the last red item is green; until then the line says what is being done
+    cap = tone === "ok" && !fixed ? { label: "Fixing", text: m.cause || m.aftermath || "" } : m.aftermath ? { label: tone === "ok" ? "Fixed" : "Found", text: m.aftermath } : null;
   }
 
   // three rings, each fainter and wider than the one before, timed to the impact: a bug blooms out from the core to the wall,
@@ -311,7 +367,7 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
   const zz = 1 + (z - 1) * calmK;
   const cam: Cam = { z: zz, cx: mix(L.W / 2, mid[0], w), cy: mix(H / 2, mid[1], w) - 22 * w, tilt: o.calm ? 0 : climax ? 6 * sm(Math.min(k * 1.2, 1)) * (ph === "aftermath" ? 1 - sm(p) : 1) : 0 };
   void names;
-  return { type: m.type, phase: ph, k, p, tone, iso, tokens, parts, core, line: pts, drawn, cause, effect, hot, target, actorTok, flash, titleO, title: m.title, cap, blast, held, rings, cam };
+  return { type: m.type, phase: ph, k, p, tone, iso, tokens, parts, core, line: pts, drawn, cause, effect, hot, target, actorTok, flash, titleO, title: m.title, cap, blast, held, rings, cam, pathLabel, flow, failingNow };
 }
 
 /** the real request pulses (kit: pulsesAt): a small dot along the link, with p 0..1 */

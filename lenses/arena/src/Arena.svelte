@@ -2,7 +2,7 @@
   import { H, WALL_R, RING_R, FOCUS_R, type Layout, type P } from "./layout";
   import { strikePath, timings, type Scene } from "./scene";
   import { readable, ICONS, STAGE_COLORS, iconFor } from "./look";
-  import { pulses, swapAt, partPos, requestsAt, warnAt, type MomentDraw } from "./moment";
+  import { pulses, swapAt, partPos, requestsAt, warnAt, poly, along, type MomentDraw } from "./moment";
   // @ts-ignore: plain JS block
   import { REQUEST_TYPES } from "../../../blocks/story/index.mjs";
 
@@ -21,6 +21,7 @@
   const pul = $derived(calm || quiet ? [] : pulses(S, L, t, fix));
   // a release story: ten requests stream into the core (four red while the break is live), and the wall is amber until the rescue
   const req = $derived(requestsAt(S, L, t, fix, calm));
+  const flowPoly = $derived(poly(mo?.line?.length ? mo.line : [[0, 0], [1, 1]]));
   const warn = $derived(calm ? (warnAt(S, L, t, null, fix) > 0.5 ? 1 : 0) : warnAt(S, L, t, fz, fix));
   // colour isolation: everything outside the focus drains to grey (not a wash of red)
   const grey = (inFocus: boolean, f = 1) => (mo && !inFocus && mo.iso > 0 ? `filter:grayscale(${(mo.iso * f).toFixed(3)}) opacity(${(1 - 0.48 * mo.iso * f).toFixed(3)});` : "");
@@ -30,28 +31,42 @@
   const wc = (x: string) => x.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   // outside the climax the stage is held to the same 8 words (depth 1): the step's tag and the moment's own words first, then the speaker,
   // the core, the parts that have been looked at, then the other actors while there is room; every actor stays a control (aria-label)
+  // the row's own words (kit: items): "4 servers failing" while some are red, else just what the dots are; the moment's path names come before the rest
+  const rowLong = $derived(req && req.failing > 0 ? `${req.failing} ${req.failing === 1 ? req.label.replace(/s$/, "") : req.label} failing` : "");
+  const rowOn = $derived(!!req && req.o > 0.5);
+  const tagOn = $derived(!!sc.tag && !quiet && !mo?.pathLabel); // the rescue names its path on the path itself, so the step's pill gives way
+  const pathWords = $derived(mo?.pathLabel && mo.pathLabel.o > 0.05 ? wc(mo.pathLabel.text) : 0);
   const calmShow = $derived.by(() => {
     if (quiet || fix || depth !== 1) return null;
-    let room = 8 - (sc.tag && sc.tag.o > 0.3 ? wc(sc.tag.text) : 0) - (mo && mo.titleO > 0.01 && mo.title ? Math.min(3, wc(mo.title)) : 0) - (mo?.effect ? Math.min(5, wc(mo.effect.text)) : 0) - (focusPort ? 1 : 0);
+    let room = 8 - (tagOn && sc.tag!.o > 0.3 ? wc(sc.tag!.text) : 0) - pathWords - (mo && mo.titleO > 0.01 && mo.title ? Math.min(3, wc(mo.title)) : 0) - (mo?.effect ? Math.min(5, wc(mo.effect.text)) : 0);
     const out = new Set<string>();
-    const add = (key: string, text: string) => { const n = wc(text); if (n && n <= room) { room -= n; out.add(key); } };
+    const add = (key: string, text: string) => { const n = wc(text); if (n && n <= room) { room -= n; out.add(key); return true; } return false; };
+    if (pathWords && rowOn) add("row", rowLong);
+    // inside a moment: the names on its path first (the actor, the part that comes back, the core), so they stay through the rescue
+    if (mo) {
+      for (const tid of mo.tokens) add("t:" + tid, L.tokens[tid]?.name || "");
+      for (const id of mo.parts) add("p:" + id, L.parts[id]?.name || "");
+      if (mo.core) add("focus", focusName);
+    }
     if (sc.speaking && sc.speaking !== "focus" && L.tokens[sc.speaking]) add("t:" + sc.speaking, L.tokens[sc.speaking].name);
     add("focus", focusName);
     for (const id of L.partOrder) if (sc.seen.has(id) || sc.proven) add("p:" + id, L.parts[id]?.name + (!sc.seen.has(id) && sc.proven ? " " + (S.impact?.untested || "not tested") : ""));
     for (const tid of Object.keys(L.tokens)) add("t:" + tid, L.tokens[tid].name);
+    if (rowOn && !out.has("row") && !add("row", rowLong)) add("row1", req!.label);
     return out;
   });
   const show = $derived.by(() => {
     if (!quiet || !mo) return calmShow;
     let room = 8 - (mo.titleO > 0.01 && mo.title ? Math.min(3, wc(mo.title)) : 0);
     const out = new Set<string>();
-    const add = (key: string, text: string) => { const n = wc(text); if (n && n <= room) { room -= n; out.add(key); } };
+    const add = (key: string, text: string) => { const n = wc(text); if (n && n <= room) { room -= n; out.add(key); return true; } return false; };
     const parts = [...mo.parts];
     if (mo.effect) add("effect", words(mo.effect.text, 5));
     for (const tid of mo.tokens) add("t:" + tid, L.tokens[tid]?.name || "");
     if (parts.length) add("p:" + parts[0], L.parts[parts[0]]?.name || "");
     if (mo.core) add("focus", focusName);
     for (const id of parts.slice(1)) add("p:" + id, L.parts[id]?.name || "");
+    if (rowOn && !add("row", rowLong)) add("row1", req!.label);
     return out;
   });
   // the effect's own label wins over the core's name tag while it passes by (two labels never lie on each other;
@@ -309,7 +324,6 @@
       <g class="part" class:fog={!seen} class:path={!swap && (onPath || (!!mo && mo.parts.has(id) && mo.hot > 0.5))} class:gone={!!swap && swap.out === id && swap.s > 0.5} class:back={!!swap && swap.into === id && swap.s > 0.5} class:sel={sel === id} transform="translate({p.x},{p.y}) scale({(0.5 + 0.5 * rv) * (swap && swap.out === id ? 1 - 0.22 * swap.s : 1)},{swap && swap.out === id ? 1 - 0.22 * swap.s : 1})" style={grey(!!mo && mo.parts.has(id)) + fogQ(seen)}
         {...btn(named ? 0 : -1)} aria-label={named ? p.name + (sub ? ", " + sub : seen ? "" : ", not looked at yet") : "A part not looked at yet"} onclick={() => onselect(id)} onkeydown={(e) => sel2(e, id)}>
         <circle r="15" />
-        {#if swap && swap.out === id && swap.s > 0.5}<path class="x" d="M-6,-6 L6,6 M6,-6 L-6,6" />{/if}
         {#if swap && swap.into === id && swap.s > 0.5}<path class="ck" d="M-6,0 L-2,5 L7,-5" />{/if}
       </g>
       {#if !seen && !quiet}<text class="q" x={p.x} y={p.y + 5} text-anchor="middle" aria-hidden="true" style={grey(false)}>?</text>
@@ -324,7 +338,9 @@
   {#if req}
     <g class="requests" aria-hidden="true" style="opacity:{req.o}">
       <line class="req-lane" x1={req.lane.x1} y1={req.lane.y1} x2={req.lane.x2} y2={req.lane.y2} />
-      {#each req.dots as d, i (i)}<circle class="req {d.s}" cx={d.x} cy={d.y} r="7" style="opacity:{d.o.toFixed(3)}" />{/each}
+      {#each req.dots as d, i (i)}<circle class="req {d.s}" class:server={req.servers} cx={d.x} cy={d.y} r={req.servers ? 8 : 7} style="opacity:{d.o.toFixed(3)}" />{/each}
+      {#if lab("row")}{#if rowLong}<text class="req-label" class:bad={req.failing > 0} x={(req.lane.x1 + req.lane.x2) / 2} y={req.lane.y1 + 26} text-anchor="middle" data-label>{rowLong}</text>{:else if lab("row1")}<text class="req-label" x={(req.lane.x1 + req.lane.x2) / 2} y={req.lane.y1 + 26} text-anchor="middle" data-label>{req.label}</text>{/if}
+      {:else if lab("row1")}<text class="req-label" x={(req.lane.x1 + req.lane.x2) / 2} y={req.lane.y1 + 26} text-anchor="middle" data-label>{req.label}</text>{/if}
     </g>
   {/if}
 
@@ -431,7 +447,7 @@
   {/if}
 
   <!-- the speaker's tag: the current step's title over the actor who acts -->
-  {#if sc.tag && !quiet}
+  {#if sc.tag && tagOn}
     <g class="tag" transform="translate({sc.tag.x},{sc.tag.y})" style="opacity:{sc.tag.o}">
       <rect y="-30" height="28" rx="14" style="stroke:{readable(sc.tag.color, dark)}" />
       <path d="M-6,-2 L0,6 L6,-2 z" class="tag-tip" style="stroke:{readable(sc.tag.color, dark)}" />
@@ -460,6 +476,15 @@
     {#if mo.drawn.length > 1 && (mo.type === "climax" || mo.tone === "ok") && !fix}
       <polyline class="mpath" points={mo.drawn.map((q) => q.join(",")).join(" ")} />
       {#each mo.drawn.slice(1, mo.drawn.length === mo.line.length ? -1 : undefined) as q, i (i)}<circle class="mnode" cx={q[0]} cy={q[1]} r="6" />{/each}
+    {/if}
+    {#if mo.flow && mo.flow.o > 0.02 && mo.line.length > 1}
+      {#each [0, 1, 2] as i (i)}{@const q = along(flowPoly, ((mo.flow.u * 0.28 + i / 3) % 1 + 1) % 1)}<circle class="mflow" cx={q[0]} cy={q[1]} r="5" style="opacity:{(mo.flow.o * 0.85 * Math.sin(Math.PI * (((mo.flow.u * 0.28 + i / 3) % 1 + 1) % 1))).toFixed(3)}" />{/each}
+    {/if}
+    {#if mo.pathLabel && mo.pathLabel.o > 0.05 && !fix}
+      <g class="tag pathlab" transform="translate({mo.pathLabel.x},{mo.pathLabel.y})" style="opacity:{mo.pathLabel.o.toFixed(3)}">
+        <rect y="-30" height="28" rx="14" style="stroke:var(--ok)" />
+        <text y="-11" text-anchor="middle" data-label use:pill={mo.pathLabel.x}>{mo.pathLabel.text}</text>
+      </g>
     {/if}
     {#if mo.cause}
       {#each mo.cause.trail as q, i (i)}<circle cx={q[0]} cy={q[1]} r={9 - i * 1.3} style="fill:var(--tone);opacity:{0.55 - i * 0.09}" />{/each}
@@ -546,12 +571,14 @@
   .req-lane { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 3 7; opacity: 0.5; }
   .req { stroke-width: 2.5; pointer-events: none; }
   .req.ok { fill: var(--ok-soft); stroke: var(--ok); }
+  .req.server { stroke-width: 2; }
+  .req-label { font-size: 13px; font-weight: 750; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 4px; pointer-events: none; }
+  .mflow { fill: var(--tone); pointer-events: none; }
   .req.bad { fill: var(--proof-soft); stroke: var(--proof); filter: drop-shadow(0 0 5px var(--proof)); }
   .swap-dot { fill: var(--proof); pointer-events: none; }
   .swap-dot.in { fill: var(--ok); }
   .part.gone circle { fill: var(--paper); stroke: var(--line-strong); stroke-dasharray: 3 3; }
   .part.back circle { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 3; }
-  .part .x { fill: none; stroke: var(--proof); stroke-width: 2.5; stroke-linecap: round; }
   .part .ck { fill: none; stroke: var(--ok); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   .mpath { fill: none; stroke: var(--tone); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 7px var(--tone)); pointer-events: none; }
   .mnode { fill: var(--surface); stroke: var(--tone); stroke-width: 3; pointer-events: none; }
