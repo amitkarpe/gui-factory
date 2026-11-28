@@ -74,10 +74,20 @@ At the climax the box pulls apart into its layers (`src/explode.ts`, own SVG pro
 
 - **Lands on the scene:** no white document panel at the impact; the effect is a pill on the exploded view that dodges the labels. The title uses a frosted glow in light mode (the dark scrim is dark mode only), and the caption shows the cause (`cause` from the kit, else the path names).
 - **Try the fix:** the token stops at the gate card ("Fix stops it here"), the returning effect does not show, the title says "Fix stops it".
-- **Hand-over, not a mix:** the dive from the map to the layers fades the map to 10% and stops drawing it (`visibility: hidden`) early, then the layers fade in. The map's boxes, scaled up, never share the screen with the layers' labels or run over the controls, at any speed. The title takes the nearest free spot (it counts drawn words too) and shrinks to 68% in a crowded layout.
+- **Hand-over (changed in iteration 5):** see below. The map's labels and the stack's labels are never on screen together. The title takes the nearest free spot (it counts drawn words too) and shrinks to 68% in a crowded layout.
 - **Paper blueprint:** warm paper and a soft shadow in light mode; unrelated labels dim to 20% in beats 1 to 4.
 - **Map:** meaning-coloured links, a crossing-free fallback route (no stray line over a node), a linear next-step line with a moving head.
 - **Calm and 2x and up:** the explosion is a cut, no orbit, a steady (not pulsing) hit. Flash check (real luminance, 30 fps, 1280x800): light worst 1 per second; dark has tiny swings (2.5% of full brightness) that stay under the WCAG 10% rule, and a stricter relative count reads 3 per second at 4x and 8x.
+
+## Goal 4, iteration 5: the dive opens apart, the rescue ends clean
+
+- **Explode from the labelled box, both ways.** The box starts pulling apart before the exploded view comes in, so the first frame of the dive is a labelled stack (never a lone slab). The two views cross-fade (no cut, no 50 ms step); on the way out the stack only folds part of the way, then the map comes back through it. The map's labels hide before the stack's labels show, so two sets of labels are never on one spot.
+- **Layers with real names.** A box with no layers of its own opens into what the story says about it: `Server <ip:port>`, its service, the box, and the layer the parts sit on, named by the parts ("Release 2.4 / Release 2.3"). "Container" is not in the story, so it is not drawn.
+- **The items.** The ten servers come from the kit: `itemsAt(story, t)` (`{ total, failing, label }`) and `momentAt()` (`failingNow`, `titleOn`); the lens never reads a count from a caption, and a story without `items` shows no dots. They sit on the broken layer and under the box on the map: grey, 4 red from the impact (they breathe while they wait), then green one at a time at the rescue as `failingNow` falls, and the count ends on "errors 0". The box turns green only when the last one is green (`.healed`); no red glow is left.
+- **The rescue title.** It shows only when `momentAt().titleOn` is true (after the last server is green) and stays about 3 s past the moment. The element that shows it carries `data-moment-title` only while it is visible, so the gate's `RESCUE_TITLE_EARLY` rule checks it.
+- **Held means calm, not frozen.** In the aftermath and the rescue the flat map drifts about 2% of its width a second and dashes run along the real path. Calm mode and 2x and up: none of it.
+- **Safe band.** The title text starts 48 px from the top; the stack is placed below it.
+- **Map crop.** The camera never zooms above 1, so the wide map is not cropped at its right edge at 5 s.
 
 ## Stack and why
 

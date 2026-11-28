@@ -444,6 +444,11 @@ svg.map.iso .node:not(.mfocus), svg.map.iso .grp, svg.map.iso .edge:not(.mpath),
 .srv { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
 .srv.srv-bad { fill: var(--reach); stroke: var(--reach); }
 .srv.srv-ok { fill: var(--fix); stroke: var(--fix); }
+.srv-label { font-size: 14px; font-weight: 700; fill: var(--reach); paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+.srv-label.ok { fill: var(--fix); }
+.m-flow { fill: none; stroke: var(--bg); stroke-width: 3; stroke-dasharray: 5 18; stroke-linecap: round; pointer-events: none; }
+.node.revealed.failing .node-box { fill: var(--reach-bg); stroke: var(--reach); filter: drop-shadow(0 0 18px color-mix(in srgb, var(--reach) 55%, transparent)); } /* red while an item still fails, even in a rescue (green tone) */
+.node.healed .node-box { fill: var(--fix-bg); stroke: var(--fix); stroke-width: 3; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--fix) 45%, transparent)); }
 .m-pulse { fill: var(--now); stroke: var(--panel); stroke-width: 2; }
 .grp.held .grp-box { stroke: var(--fix); stroke-width: 3.5; stroke-dasharray: none; filter: drop-shadow(0 0 12px color-mix(in srgb, var(--fix) 60%, transparent)); }
 .ring.blast { stroke-dasharray: 10 8; stroke-opacity: .8; stroke-width: 4; filter: none; }
@@ -504,6 +509,10 @@ div.m-eff { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: non
 .xv-card.cut .xv-ctop { opacity: .55; stroke-dasharray: 6 4; }
 .xv-card.gate .xv-ctop { fill: var(--fix-bg); stroke: var(--fix); stroke-width: 4; stroke-dasharray: none; }
 .xv-cglow { fill: var(--tone); opacity: calc(var(--hit, 0) * .6); }
+.xv-dot { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
+.xv-dot.bad { fill: var(--reach); stroke: var(--reach); }
+.xv-dot.ok { fill: var(--fix); stroke: var(--fix); }
+.xv-dlabel.struck .xv-dtext { fill: var(--reach); }
 .xv-lplate { fill: var(--panel); stroke: var(--line-soft); stroke-width: 1.2; }
 .xv-ctext { font-size: 15px; font-weight: 700; fill: var(--ink); }
 .xv-clabel.lit .xv-lplate { stroke: var(--tone); stroke-width: 2; }
@@ -524,5 +533,6 @@ div.m-eff { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: non
 :root { --ink-title: #0b2a6f; }
 :root[data-theme="dark"] { --ink-title: #e7eef8; }
 .m-title.on-x .m-title-t { color: var(--ink-title); text-decoration: underline; text-decoration-color: var(--reach); text-decoration-thickness: 6px; text-underline-offset: 9px; }
+.stage.lab-map-off .s-map [data-wow="label"], .stage.lab-x-off .s-x [data-wow="label"] { visibility: hidden !important; }
 .stage.xfade .s-map { visibility: visible; transform: none; }
 .stage.xfade .s-why { z-index: 3; }

@@ -7,7 +7,7 @@
 // Found moment: impact and reveal only, a short zoom, no slow-mo.
 import { momentAt, MOMENT } from "./contract";
 import type { World } from "./model";
-import { clamp01 } from "./model";
+import { clamp01, failingAt, rescueTitleAt } from "./model";
 
 const smooth = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
 const words = (s: string, n: number) => { const w = s.trim().split(/\s+/); return w.length > n ? w.slice(0, n).join(" ") + "…" : w.join(" "); };
@@ -41,12 +41,13 @@ export interface MFrame {
   win: boolean; // t is inside the climax window (the beats 1 to 5)
   hot: boolean; // the moment has struck (from the impact on): only then may anything show red (the kit's `hot` flag)
   rescue: boolean; // a rescue moment: green token on the path, green rings, no flash
+  failing: number; // items (servers or requests) still failing at t: from the impact to the rescue, then counted down to 0
   shock2: number; // the second ring of a rescue, 0..1 (-1 = none)
 }
 
 export const NO_MOMENT = (): MFrame => ({
   m: null, climax: false, iso: 0, d: 0, zoom: 1, mapC: -1, inC: -1, mapE: -1, inE: -1, flash: 0, shock: -1, impacted: false, struck: false, blocked: false, open: 0, orbit: 0, hit: 0, afterP: 0,
-  titleOn: 0, title: "", line: "", stage: "", nodes: new Set(), parts: new Set(), tNode: null, tPart: null, seq: [], inParts: [], inside: false, win: false, hot: false, rescue: false, shock2: -1,
+  titleOn: 0, title: "", line: "", stage: "", nodes: new Set(), parts: new Set(), tNode: null, tPart: null, seq: [], inParts: [], inside: false, win: false, hot: false, rescue: false, failing: 0, shock2: -1,
 });
 
 /** [from, to] story seconds of the whole climax (anticipation to the end of the aftermath), or null. */
@@ -65,10 +66,16 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   const blocked = o.fix && !!world.gate && !!world.climax;
   f.blocked = blocked; f.struck = f.impacted && !blocked;
   const m = momentAt(story, t);
+  f.failing = failingAt(world, t);
   // After the aftermath the blast radius stays on the map: the story keeps what it learned.
   f.afterP = !w || !world.climax ? 0 : t > w[1] ? 1 : m && m.type === "climax" && m.phase === "aftermath" ? smooth((m.p - 0.3) / 0.65) : t > climaxT ? 0 : 0;
   if (o.fix) f.afterP = 0;
-  if (!m) return f;
+  if (!m) {
+    // After the rescue the moment is over, but its title stays a few seconds: the last server is green and the viewer reads the good news.
+    const e = world.items ? rescueTitleAt(world, t) : 0;
+    if (e > 0 && !o.fix) { f.title = world.items!.title; f.titleOn = e; }
+    return f;
+  }
   f.m = m; f.climax = m.type === "climax"; f.win = f.climax;
   f.hot = m.hot;
   const places = world.places, actorName = story.actors?.[m.actor]?.name || m.actor, targetName = places[m.target]?.name || m.target;
@@ -93,9 +100,12 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
     f.rescue = true;
     f.iso = 0.3 * m.k;
     f.zoom = 1 + (motion ? 0.06 : 0.03) * m.k;
-    f.titleOn = m.k;
+    // The title waits for the last item to turn healthy (the kit's `titleOn` / `failingNow` when it gives them, else the same count here): good news never shows over a red item.
+    // The kit's titleOn is the rule (false while a red item is left); a story without `items` gives null, then the lens's own count (none) lets it show.
+    // With items the title then holds a few seconds past the moment (below); without items it keeps its own envelope.
+    f.titleOn = m.titleOn === null ? (m.phase === "reveal" ? smooth(m.p / 0.15) * (1 - smooth((m.p - 0.65) / 0.35)) : 0) : m.phase === "reveal" && m.titleOn ? rescueTitleAt(world, t) : 0;
     f.line = m.phase === "impact" ? `Cause: ${(m as any).cause}` : m.aftermath || "";
-    f.stage = words(m.title, 3);
+    f.stage = m.phase === "impact" ? "" : words(m.title, 3);
     f.flash = 0;
     if (!o.calm) f.mapC = m.phase === "impact" ? m.p : -1;
     if (!o.calm && !o.still && m.phase === "reveal") { f.shock = m.p; f.shock2 = m.p > 0.25 ? (m.p - 0.25) / 0.75 : -1; }
@@ -121,8 +131,11 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   // (.35 to .65), the token drops through them and runs on its parts (.5 to 1). Calm: the same steps as cuts.
   // The layers stay open, with the red path through them, for the whole reveal (the title sits over them); they fold back up slowly in the
   // aftermath, the reverse of the dive, and the wide map with the wall comes in as they leave.
-  let d = m.phase === "anticipation" ? smooth((p - 0.18) / 0.37) : m.phase === "impact" || m.phase === "reveal" ? 1 : m.phase === "aftermath" ? 1 - smooth((p - 0.12) / 0.5) : 0;
-  let open = m.phase === "anticipation" ? smooth((p - 0.28) / 0.32) : m.phase === "impact" || m.phase === "reveal" ? 1 : m.phase === "aftermath" ? 1 - smooth(p / 0.5) : 0;
+  // The box is already pulling apart when the exploded view comes in (it starts before the dive does and is half open at the cross-fade), so
+  // the first frame of the dive is a labelled stack, never a lone slab. In the aftermath it folds only part of the way: the stack is still a
+  // labelled stack when the map comes back through it.
+  let d = m.phase === "anticipation" ? smooth((p - 0.14) / 0.42) : m.phase === "impact" || m.phase === "reveal" ? 1 : m.phase === "aftermath" ? 1 - smooth((p - 0.06) / 0.52) : 0;
+  let open = m.phase === "anticipation" ? smooth((p - 0.08) / 0.34) : m.phase === "impact" || m.phase === "reveal" ? 1 : m.phase === "aftermath" ? 1 - 0.55 * smooth(p / 0.5) : 0;
   if (o.calm) { d = d >= 0.5 ? 1 : 0; open = open >= 0.5 ? 1 : 0; if (m.phase === "aftermath") d = open; } // one cut out, never the empty inside view between two cuts
   f.d = d; f.open = open; f.orbit = motion ? open : 0;
   // The cause goes out in the anticipation; the effect comes back in the reveal.
@@ -147,7 +160,7 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   // The camera: a slow push-in through the anticipation, a small punch at the impact, back out in the reveal.
   f.zoom = !motion ? 1 : m.phase === "anticipation" ? 1 + 0.05 * smooth(p / 0.6) : m.phase === "impact" ? 1.09 : m.phase === "reveal" ? 1 + 0.09 * (1 - smooth(p / 0.5)) : 1;
   // The title is on the scene from the reveal; it fades during the aftermath.
-  f.titleOn = m.phase === "reveal" ? smooth(p / 0.25) : m.phase === "aftermath" ? 1 - smooth((p - 0.45) / 0.45) : 0;
+  f.titleOn = m.phase === "reveal" ? smooth(p / 0.25) : m.phase === "aftermath" ? 1 - smooth((p - 0.04) / 0.3) : 0; // gone before the map is back through the stack
   // Words: at most 8 on the stage; the caption line holds the plain sentence: the cause while it travels, then the effect, then the aftermath.
   // With the fix on, the title says so and the cause stops at the gate.
   const names = m.path.map((id: string) => places[id]?.name || id);

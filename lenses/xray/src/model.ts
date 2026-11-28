@@ -1,6 +1,6 @@
 // Reads a story 1.0 object into the shapes the X-ray draws. No ids, times or texts are invented here:
 // everything below is a lookup or a rule over the story.
-import { holdSeconds, momentAt } from "./contract";
+import { holdSeconds, momentAt, itemsAt, RESCUE, ITEMS } from "./contract";
 import type { Story } from "./contract";
 
 export const GROUP_KINDS = ["area", "network", "outside"];
@@ -23,7 +23,7 @@ export interface World {
   finding: any | null;
   climax: any | null; // the beat that carries the climax moment: the moment kit draws it (moment.ts)
   climaxPath: string[]; // the moment's path as momentAt() normalises it (the target alone when the story gives no path)
-  requests: { node: string; total: number; bad: number; from: number; to: number } | null; // "four of ten user requests fail" read from the climax caption (only when it says requests): red from the impact, green at the rescue
+  items: { node: string; total: number; bad: number; label: string; from: number; to: number; title: string } | null; // the items that fail in the climax ("four of ten"): red from the impact, green one by one at the rescue. From the moment's `items` (the kit), else from the caption when it says "four of ten ... requests"
   done: any | null;
   carryOut: any | null;
   links: { a: string; b: string; label: string; blocked?: boolean }[];
@@ -76,14 +76,12 @@ export function buildWorld(story: Story): World {
   const done = beats.find((b) => b.type === "done") || null;
   const climax = beats.find((b) => b.moment && b.moment.type === "climax") || null;
   const climaxPath: string[] = climax ? [...((momentAt(story, climax.t) as any)?.path || [climax.moment.target])] : [];
-  // Requests: the climax caption says "four of ten user requests fail" and a later rescue moment fixes it. The story has no server list and
-  // the lens never invents one: it draws the caption's own picture, that many request dots into the struck box (only when the caption says requests).
-  const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
-  const num = (w: string) => (/^\d+$/.test(w) ? +w : NUM[w.toLowerCase()]);
+  // Items: the kit's `items` ({ total, failing, label }, via itemsAt) when the story counts things (deploy-rollback: ten servers, four fail). The lens
+  // draws exactly `total` of them and never reads a count from a caption. A story without `items` has none.
   const rescue = climax ? beats.find((b) => b.moment && b.moment.type === "rescue" && b.t > climax.t) || null : null;
-  const rm = climax && rescue ? /\b(\w+) of (\w+) (?:\w+ )?requests?\b/i.exec(String(climax.plain || "")) : null;
   const reqNode = climax ? nodeOf(climax.moment.target) : null;
-  const requests = rm && reqNode && num(rm[1]) > 0 && num(rm[2]) >= num(rm[1]) && num(rm[2]) <= 12 ? { node: reqNode, total: num(rm[2]), bad: num(rm[1]), from: climax!.t, to: rescue!.t } : null;
+  const ia = climax ? itemsAt(story, climax.t) : null;
+  const items = climax && reqNode && ia && ia.failing > 0 && ia.total >= ia.failing && ia.total <= 20 ? { node: reqNode, total: ia.total, bad: ia.failing, label: ia.label, from: climax.t, to: rescue ? rescue.t : Infinity, title: rescue?.moment?.title ? String(rescue.moment.title) : "" } : null;
   const carryOut = beats.find((b) => b.carry && !b.finding && (!finding || b.t <= finding.t)) || null;
 
   // Links: an end on a part moves to its node; ends that are not nodes are dropped (R1 rules).
@@ -138,10 +136,23 @@ export function buildWorld(story: Story): World {
     for (const c of changes) { if (c.at > t) break; const d = Math.max(1, Math.min(4, c.d)); if (d !== cur) { prev = cur; cur = d; at = c.at; } }
     return { at, from: prev };
   };
-  return { story, places, nodes, groups, focus, focusGroup, parts, layers, chain, gate, finding, climax, climaxPath, requests, done, carryOut, links, diveAt, sig, nodeOf, actorNode, touches, autoDepth, autoEdge };
+  return { story, places, nodes, groups, focus, focusGroup, parts, layers, chain, gate, finding, climax, climaxPath, items, done, carryOut, links, diveAt, sig, nodeOf, actorNode, touches, autoDepth, autoEdge };
 }
 
 export const beatIndexAt = (story: Story, t: number) => { let k = 0; story.beats.forEach((b: any, i: number) => { if (t >= b.t) k = i; }); return k; };
 export const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 export const ease = (x: number) => 1 - Math.pow(1 - clamp01(x), 3);
 export const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+
+/** Items still red at story time t: the kit's itemsAt (0 before the climax, all failing until the rescue, one fewer at a time, 0 from ITEMS.fixedBy of the rescue reveal). */
+export const failingAt = (w: World, t: number) => (w.items ? itemsAt(w.story, t)?.failing ?? 0 : 0);
+/** The rescue title shows from the moment the last red item is green (kit: ITEMS.fixedBy of the reveal) and holds a little past the moment: 0..1. */
+export const FIXED_AT = (w: World) => (w.items ? w.items.to + RESCUE.impact + ITEMS.fixedBy * RESCUE.reveal : Infinity);
+export const rescueTitleAt = (w: World, t: number) => { const e = t - FIXED_AT(w); return e < 0 || !w.items!.title ? 0 : Math.min(clamp01(e / 0.3), 1 - clamp01((e - 3) / 0.6)); };
+/** Dot i (0 .. total-1): green once the rescue's impact is over and the red count has fallen to i or less; the healthy ones turn green when the last red one has. */
+export const itemOk = (w: World, i: number, t: number) => {
+  const it = w.items;
+  if (!it || t < it.to + RESCUE.impact) return false;
+  const f = failingAt(w, t);
+  return i < it.bad ? i >= f : f === 0;
+};

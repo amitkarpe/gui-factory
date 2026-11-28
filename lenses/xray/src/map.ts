@@ -2,7 +2,7 @@
 // so a new story needs no fixed positions. Drawn once; update(t) only moves the pulse and sets classes.
 import dagre from "@dagrejs/dagre";
 import type { World } from "./model";
-import { clamp01, ease } from "./model";
+import { clamp01, ease, itemOk, failingAt } from "./model";
 import type { MFrame } from "./moment";
 import { s, setText, toggle, wrap, measure, FONT, MONO } from "./dom";
 
@@ -257,18 +257,22 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   L.pulse.append(nextLine, nextHead, trail, selfRing, ping, dot);
   // Moment kit: the cause token, its trail, the effect pill, the ring at the impact and the pulses of the real requests.
   const mTrail = s("path", { class: "m-trail", d: "", visibility: "hidden" });
+  const mFlow = s("path", { class: "m-flow", d: "", visibility: "hidden" }); // the requests that keep flowing on the path in the aftermath and the rescue: held means calm, not frozen
   const mTok = s("g", { class: "m-tok", visibility: "hidden" }, s("circle", { r: 20, class: "m-halo" }), s("circle", { r: 8.5, class: "m-core" }));
   const effText = world.climax?.moment?.effect ? String(world.climax.moment.effect) : "";
   const effW = effText ? measure(effText, `700 14px ${FONT}`) + 22 : 0;
   const mEff = s("g", { class: "m-eff", visibility: "hidden" }, s("rect", { x: -effW / 2, y: -13, width: effW, height: 26, rx: 13 }), s("text", { x: 0, y: 5, "text-anchor": "middle" }, effText));
   const mShock = s("rect", { class: "m-shock", rx: 14, visibility: "hidden" });
   const mShock2 = s("rect", { class: "m-shock", rx: 14, visibility: "hidden" });
-  // The requests into the struck box (the caption's "four of ten user requests fail"): one dot each, grey until the impact, red from it, green at the rescue.
-  const srv = world.requests, SZ = 9, GAP = 4;
+  // The items that fail in the struck box ("four of ten requests", or the kit's `items`): one dot each, grey until the impact, red from it, green one by one
+  // at the rescue, and a count under them that ends on "errors 0".
+  const srv = world.items, SZ = 9, GAP = 4;
   const srvEls = srv ? Array.from({ length: srv.total }, () => s("circle", { class: "srv", r: SZ / 2, visibility: "hidden" })) : [];
-  const srvTitle = srv ? s("title", {}, `${srv.bad} of ${srv.total} requests fail`) : null;
-  const srvG = srv ? s("g", { class: "srv-g", role: "img" }, srvTitle!, ...srvEls) : null;
+  const srvTitle = srv ? s("title", {}, `${srv.bad} of ${srv.total} ${srv.label} fail`) : null;
+  const srvText = srv ? s("text", { class: "srv-label", "text-anchor": "middle", "data-wow": "label" }, "") : null;
+  const srvG = srv ? s("g", { class: "srv-g", role: "img" }, srvTitle!, ...srvEls, srvText!) : null;
   const srvState: string[] = [];
+  let srvLabel = "";
   const pulseEls = Array.from({ length: 6 }, () => s("circle", { class: "m-pulse", r: 5, visibility: "hidden" }));
   // The effect pill keeps clear of every box and label, and inside the stage (under the buttons and above the bottom strip): the nearest free spot to (x, y + 26).
   const freeSpot = (ax: number, ay: number) => {
@@ -303,7 +307,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     }
     return { x: px, y: Math.max(top + 14, Math.min(bot - 14, py)) }; // also when no spot was free
   };
-  L.mk.append(...(srvG ? [srvG] : []), mShock, mShock2, mTrail, ...pulseEls, mTok, mEff);
+  L.mk.append(...(srvG ? [srvG] : []), mShock, mShock2, mFlow, mTrail, ...pulseEls, mTok, mEff);
   const routeCache = new Map<string, { pts: { x: number; y: number }[]; len: number[]; total: number }>();
   const centre = (id: string) => ({ x: nodeBox[id].x + nodeBox[id].w / 2, y: nodeBox[id].y + nodeBox[id].h / 2 });
   const route = (a: string, b: string) => {
@@ -495,7 +499,9 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     // The target turns red at the impact and stays red: the story keeps what it learned. The wall that held glows in the aftermath.
     if (world.climax) {
       const tn = world.nodeOf(world.climax.moment.target);
-      if (tn && nodeEls[tn]) toggle(nodeEls[tn], "revealed", mx.impacted);
+      // Healed: the last failing item turned green. The red glow goes with it: "Rollback saves service" ends on a green box, never a red one.
+      const healed = !!world.items && mx.impacted && f.t >= world.items.to && failingAt(world, f.t) === 0;
+      if (tn && nodeEls[tn]) { toggle(nodeEls[tn], "revealed", mx.impacted && !healed); toggle(nodeEls[tn], "healed", healed); toggle(nodeEls[tn], "failing", mx.impacted && !healed && !!world.items); }
       const hit = !blocked && mx.afterP > 0 && !!story.impact && !!world.focusGroup && !!groupEls[world.focusGroup];
       if (world.focusGroup && groupEls[world.focusGroup]) toggle(groupEls[world.focusGroup], "held", hit);
       stopTag?.setAttribute("visibility", hit ? "inherit" : "hidden");
@@ -527,6 +533,14 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       mTrail.setAttribute("d", rt.pts.map((q, i) => (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1)).join(" ")); mTrail.style.opacity = (0.85 * o).toFixed(2); mTrail.setAttribute("visibility", "inherit");
     } else mEff.setAttribute("visibility", "hidden");
     if (mx.m?.phase !== "aftermath") { mEff.style.opacity = ""; mTrail.style.opacity = ""; }
+    // Idle motion: dashes run along the path while the moment holds (aftermath and rescue). Real route, no invented one; still in calm mode and at 2x and up.
+    const flowOn = !!rt && !f.calm && !f.still && mx.d < 0.3 && (mx.rescue || mx.m?.phase === "aftermath");
+    if (flowOn && rt) {
+      mFlow.setAttribute("d", rt.pts.map((q, i) => (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1)).join(" "));
+      mFlow.style.strokeDashoffset = (-f.t * 46).toFixed(1);
+      mFlow.style.opacity = (mx.rescue ? 0.75 : 0.85 * (1 - sm(((mx.m?.p ?? 0) - 0.7) / 0.3))).toFixed(2);
+      mFlow.setAttribute("visibility", "inherit");
+    } else mFlow.setAttribute("visibility", "hidden");
     const tn = mx.tNode && nodeBox[mx.tNode];
     const ringAt = (el: SVGElement, q: number) => {
       if (tn && q >= 0) {
@@ -537,18 +551,26 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       } else el.setAttribute("visibility", "hidden");
     };
     ringAt(mShock, mx.shock); ringAt(mShock2, mx.shock2);
-    // The requests: grey, then red at the impact (the first `bad` of them), then green one by one at the rescue.
-    if (srv && srvG) {
+    // The items: grey, then red at the impact (the first `bad` of them), then green one by one at the rescue; the count ends on "errors 0".
+    // The red ones breathe a little while they wait (a function of t; calm mode and 2x and up hold them still).
+    if (srv && srvG && srvText) {
       const n = nodeBox[srv.node], on2 = f.bi >= (firstTouch[srv.node] ?? 0) && f.depth <= 2;
       srvG.setAttribute("visibility", on2 ? "inherit" : "hidden");
-      const w0 = srv.total * SZ + (srv.total - 1) * GAP;
+      const w0 = srv.total * SZ + (srv.total - 1) * GAP, cx0 = n.x + n.w / 2, cy0 = n.y + n.h + 26 + SZ / 2;
+      const breathe = !f.calm && !f.still;
       srvEls.forEach((el, i) => {
-        el.setAttribute("cx", (n.x + n.w / 2 - w0 / 2 + SZ / 2 + i * (SZ + GAP)).toFixed(1)); el.setAttribute("cy", (n.y + n.h + 26 + SZ / 2).toFixed(1));
+        el.setAttribute("cx", (cx0 - w0 / 2 + SZ / 2 + i * (SZ + GAP)).toFixed(1)); el.setAttribute("cy", cy0.toFixed(1));
         const bad = i < srv.bad;
-        const st = !bad ? "" : f.t >= srv.to + (i / srv.bad) * 0.5 ? "ok" : f.t >= srv.from ? "bad" : "";
+        const st = itemOk(world, i, f.t) ? "ok" : bad && f.t >= srv.from ? "bad" : "";
         if (srvState[i] !== st) { srvState[i] = st; el.setAttribute("class", "srv" + (st ? " srv-" + st : "")); }
+        el.setAttribute("r", (SZ / 2 + (st === "bad" && breathe ? 1.6 * (0.5 + 0.5 * Math.sin(f.t * 5.2 + i)) : 0)).toFixed(2));
         el.setAttribute("visibility", "inherit");
       });
+      const fl = failingAt(world, f.t);
+      const lab = f.t < srv.from ? "" : fl > 0 ? `${fl} of ${srv.total} ${srv.label} fail` : "errors 0";
+      if (lab !== srvLabel) { srvLabel = lab; srvText.textContent = lab; }
+      srvText.setAttribute("x", cx0.toFixed(1)); srvText.setAttribute("y", (cy0 + 24).toFixed(1));
+      toggle(srvText, "ok", lab === "errors 0"); srvText.setAttribute("visibility", lab ? "inherit" : "hidden");
     }
     // The dead zone: every real request is a small pulse along its link. Nothing is invented.
     pulseEls.forEach((el, i) => {
