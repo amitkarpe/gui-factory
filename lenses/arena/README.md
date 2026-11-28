@@ -135,6 +135,14 @@ Iteration 3:
 - Quiet stretches: every real request is a small pulse; after 3 s with none the camera drifts to the next actor to speak. Calm mode and reduced motion: no shake, tilt, rings, lane or drift,
   a gentle zoom, colour isolation stays; the swap shows as a still state.
 
+Iteration 5:
+- **The push-in shows on the frame.** The rest zoom of a story with a climax is the size the push-in starts from, so the whole scene grows by about 15% (ring +16% from the anticipation start to the impact, 12 to 14% from the rest frame) and pulls back in the aftermath.
+- **No camera staircase.** The camera is a continuous function of story time (`quietAt`, `restCam`): a request lets the pull to the next actor go over 1.2 s, nothing is averaged or sampled. At most 6.3 px per frame in 1x play (it was 73).
+- **Names stay.** The path nodes (actor, parts, core) keep their labels through the aftermath and the rescue; the rescue names its green path on the path itself ("Rolls back to 2.3", the beat's own title). The grey cross is gone.
+- **Servers and requests are labelled.** A story with `items` (kit) draws exactly `total` dots, labelled with its word ("4 servers failing", counting down to 0); a story without draws ten requests and says "requests". The rescue title and the "Fixed" label wait until the last red dot is green (`data-moment-title` marks the title for the gate).
+- **Held means calm, not frozen.** The aftermath drifts in at about 2% a second and real requests run along the path, then both fade with the tail (no drift in Calm). The rescue holds its last picture for 1.2 s so the title can be read.
+- The replay ("what if it was fixed?") and Calm ease the camera in at the anticipation start instead of cutting.
+
 The stage is the viewport minus a fixed 148 px caption block, so the picture never moves when the chrome folds to a thin bar (it returns on hover,
 pause, focus or a key press). During the moment the cause and effect sit in their own caption row; the Now line stays gate-locked to the story.
 In Explore (the X-ray panel open) the camera holds still.

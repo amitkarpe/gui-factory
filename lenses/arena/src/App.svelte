@@ -40,14 +40,16 @@
   const cam = $derived.by(() => {
     if (!S || !L) return { z: 1, cx: 0, cy: 0, tilt: 0 };
     if (panelOpen) return { z: 1, cx: L.W / 2, cy: H / 2, tilt: 0 }; // Explore: the map holds still beside the panel
-    const r = restCam(S, L, t, { calm, pt: calm ? 0 : pt }, H);
+    const r0 = restCam(S, L, t, { calm, pt: calm ? 0 : pt }, H);
     const fit = (c: any, top: number, bot = 8) => fitCam(L, c, { cw, ch, ms }, top, bot);
     // A climax's zoom is relative to the biggest ring that fits under the safe band (1.0 = the end of the push-in): the ring grows 15% over the
     // anticipation, pulls back 10% at the reveal and a little more in the aftermath. Before the anticipation the camera eases from the rest to the smaller
     // starting ring (PRE), so the push-in starts settled. A found / rescue moment eases its camera in over its impact: no cut.
     const zRef = fit({ z: 9, cx: L.W / 2, cy: H / 2, tilt: 0 }, 56, 8 + 10).z;
+    // The rest zoom of a story with a climax is the size the push-in starts from, so the whole 15% shows on the frame (not 15% on top of a bigger rest).
+    const r = hasClimax && !calm && !fix ? { ...r0, z: r0.z * zRef / 1.15 } : r0;
     // a rescue is a calm fix: the camera keeps where it looks and only leans in a little (no swing back to the middle of the map)
-    const goal = (d: any) => { const c = d.cam; return d.type === "climax" ? { ...c, z: zRef * (c.z / 1.15) } : d.tone === "ok" ? { ...c, cx: r.cx, cy: r.cy } : c; };
+    const goal = (d: any) => { const c = d.cam; return d.type === "climax" ? { ...c, z: zRef * (c.z / 1.15) } : d.tone === "ok" ? { ...c, z: r.z * c.z, cx: r.cx, cy: r.cy } : { ...c, z: r.z * c.z }; };
     const mix2 = (g: any, k: number) => ({ z: r.z + (g.z - r.z) * k, cx: r.cx + (g.cx - r.cx) * k, cy: r.cy + (g.cy - r.cy) * k, tilt: g.tilt * k });
     if (!mo) {
       const ah = !calm && !fix ? climaxAhead(S, t) : null;
@@ -58,7 +60,8 @@
     const climax = mo.type === "climax", live = climax && mo.phase !== "aftermath";
     // found / rescue: the camera eases in over 0.9 story s from the beat (the impact is only 0.15 s for a find), never a cut
     const W = !climax && mo.tone === "ok" ? RESCUE : FOUND, el = mo.phase === "impact" ? mo.p * W.impact : W.impact + mo.p * W.reveal;
-    const k = live ? 1 : sm(climax ? mo.k : Math.min(mo.k, sm(el / 0.9)));
+    // the replay ("what if it was fixed?") and Calm ease in at the anticipation start; a normal play already eased in (PRE)
+    const k = live ? (calm || fix ? sm(mo.k) : 1) : sm(climax ? mo.k : Math.min(mo.k, sm(el / 0.9)));
     const c = mix2(goal(mo), k);
     // the whole wall stays in the stage, under a 56 px safe band (the thin bar); while a title shows the band is deeper, so the title has clear space above the ring
     return fit(c, 56 + 36 * sm(mo.titleO), 8 + (c.tilt > 0.5 ? 10 : 0));
@@ -178,7 +181,7 @@
         </div>
         {#if flash > 0}<div class="flash" aria-hidden="true" style="opacity:{(flash * 0.6).toFixed(3)}"></div>{/if}
         {#if mo && mo.titleO > 0.01 && mo.title}
-          <div class="scrim" class:ok={mo.tone === "ok"} class:found={mo.tone === "found"} aria-hidden="true" style="opacity:{mo.titleO.toFixed(3)};left:{titleAt.x.toFixed(0)}px;top:{titleAt.y.toFixed(0)}px"><h2 style="font-size:{titleFs.toFixed(1)}px">{words(mo.title, 3)}</h2></div>
+          <div class="scrim" data-moment-title class:ok={mo.tone === "ok"} class:found={mo.tone === "found"} aria-hidden="true" style="opacity:{mo.titleO.toFixed(3)};left:{titleAt.x.toFixed(0)}px;top:{titleAt.y.toFixed(0)}px"><h2 style="font-size:{titleFs.toFixed(1)}px">{words(mo.title, 3)}</h2></div>
         {/if}
 
         <!-- the thin top bar: the phase and the counters while the story plays; the full header when paused or on hover / focus -->
