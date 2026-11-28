@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MOMENT, RESCUE, momentAt, momentRate, pulsesAt, stateAt, anticipationCause } from "../../blocks/story/index.mjs";
+import { MOMENT, RESCUE, ITEMS, momentAt, itemsAt, momentRate, pulsesAt, stateAt, anticipationCause } from "../../blocks/story/index.mjs";
 import { parseStory } from "../../blocks/story/load.mjs";
 import { createPlayer } from "../../blocks/player/player.mjs";
 
@@ -200,4 +200,55 @@ test("the real stories: every moment has a cause or a plain beat, and demo-1's c
   const m = momentAt(d, d.beats.find((b) => b.moment?.type === "climax").t);
   assert.equal(m.effect, "the server ran our command");
   assert.match(m.cause, /sign-up form/);
+});
+
+// Counted items (servers): the climax turns 4 of 10 red at the impact; the rescue turns them green one at a time and its title waits.
+const SRV = { total: 10, failing: 4, label: "servers" };
+const IT = story([beat("b0", 0), beat("c", 20, { moment: { ...CLIMAX, items: SRV } }), beat("r", 50, { moment: { type: "rescue", target: "tg", path: ["pa", "tg"], title: "Saved", items: SRV } }), beat("end", 80)], 100);
+
+test("items: climax failingNow is 0 until the impact, then all failing; a moment without items has null", () => {
+  assert.deepEqual(momentAt(IT, 19.7).items, { total: 10, failing: 4, label: "servers" });
+  for (const t of [19.5, 19.9]) assert.equal(momentAt(IT, t).failingNow, 0, "t=" + t);
+  for (const t of [20, 20.2, 21.5, 22.5]) assert.equal(momentAt(IT, t).failingNow, 4, "t=" + t);
+  assert.equal(momentAt(IT, 19.9).titleOn, false, "no title before the impact"); assert.equal(momentAt(IT, 20).titleOn, true);
+  const n = momentAt(S, 29.8); assert.deepEqual({ items: n.items, failingNow: n.failingNow, titleOn: n.titleOn }, { items: null, failingNow: null, titleOn: null });
+});
+
+test("items: a rescue turns the red ones green one at a time, and its title waits for the last one", () => {
+  assert.equal(ITEMS.fixedBy, 0.7);
+  for (const t of [50, 50.3, 50.59]) { const m = momentAt(IT, t); assert.deepEqual([m.phase, m.failingNow, m.titleOn], ["impact", 4, false], "t=" + t); }
+  const seen = [];
+  for (let t = 50.6; t <= 52 + 1e-9; t += 0.01) { const m = momentAt(IT, +t.toFixed(2)); seen.push(m.failingNow); assert.equal(m.titleOn, m.failingNow === 0, "titleOn follows failingNow at " + t.toFixed(2)); }
+  assert.deepEqual([...new Set(seen)], [4, 3, 2, 1, 0], "one at a time, never up");
+  assert.ok(seen.every((x, i) => i === 0 || x <= seen[i - 1]));
+  assert.equal(momentAt(IT, 52).failingNow, 0); assert.equal(momentAt(IT, 52).titleOn, true);
+  assert.equal(momentAt(IT, 52.01), null);
+});
+
+test("itemsAt: the red count between moments, so a lens never invents a number", () => {
+  assert.equal(itemsAt(S, 10), null, "a story without items");
+  const at = (t) => itemsAt(IT, t).failing;
+  assert.deepEqual([at(0), at(19.9), at(20), at(30), at(49.9), at(50), at(50.59), at(52), at(60)], [0, 0, 4, 4, 4, 4, 4, 0, 0]);
+  assert.deepEqual({ ...itemsAt(IT, 30) }, { total: 10, failing: 4, label: "servers" });
+  for (let t = 19; t < 53; t += 0.07) { const m = momentAt(IT, +t.toFixed(2)); if (m) assert.equal(itemsAt(IT, +t.toFixed(2)).failing, m.failingNow, "same as failingNow at " + t.toFixed(2)); }
+});
+
+test("itemsAt: items on the rescue only, the climax only, both, or neither (nothing fails before the climax)", () => {
+  const mk = (cItems, rItems) => story([beat("b0", 0), beat("c", 20, { moment: { ...CLIMAX, ...(cItems && { items: SRV }) } }),
+    beat("r", 50, { moment: { type: "rescue", target: "tg", title: "Saved", ...(rItems && { items: SRV }) } }), beat("end", 80)], 100);
+  const row = (st) => [0, 19.9, 20, 30, 50, 52, 60].map((t) => { const x = itemsAt(st, t); return x && x.failing; });
+  assert.deepEqual(row(mk(false, true)), [0, 0, 4, 4, 4, 0, 0], "rescue only: 0 before the climax, then its count");
+  assert.deepEqual(row(mk(true, false)), [0, 0, 4, 4, 4, 4, 4], "climax only: red from the impact, no rescue count to clear it");
+  assert.deepEqual(row(mk(true, true)), [0, 0, 4, 4, 4, 0, 0]);
+  assert.deepEqual(row(mk(false, false)), [null, null, null, null, null, null, null], "neither: null");
+  assert.deepEqual({ ...itemsAt(mk(false, true), 30) }, { total: 10, failing: 4, label: "servers" });
+});
+
+test("deploy-rollback: ten servers, four fail, one beat names who acts", () => {
+  const d = real("deploy-rollback.story.js"), c = d.beats.find((b) => b.moment && b.moment.type === "climax"), r = d.beats.find((b) => b.moment && b.moment.type === "rescue");
+  assert.deepEqual(c.moment.items, { total: 10, failing: 4, label: "servers" }); assert.deepEqual(r.moment.items, c.moment.items);
+  assert.equal(momentAt(d, r.t + 0.1).titleOn, false); assert.equal(momentAt(d, r.t + RESCUE.impact + RESCUE.reveal).titleOn, true);
+  const who = d.beats.filter((b) => b.t < r.t && /Ops agent sees errors at 40% and starts the rollback/.test(b.plain));
+  assert.equal(who.length, 1);
+  assert.ok(d.beats.length >= 12 && d.beats.length <= 18);
 });

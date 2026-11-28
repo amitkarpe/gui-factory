@@ -15,6 +15,9 @@ export const FOUND = Object.freeze({ impact: 0.15, reveal: 1 });
 // A "rescue" moment is the good news after trouble (a rollback, a fix): it never slows the clock and never flashes. Its impact is
 // long enough for the green token to travel the whole path (story seconds), then the reveal.
 export const RESCUE = Object.freeze({ impact: 0.6, reveal: 1.4 });
+// A moment with `items` counts things (servers): the red ones turn green one at a time, all of them by this share of the rescue reveal (0..1),
+// so the title can show before the moment ends.
+export const ITEMS = Object.freeze({ fixedBy: 0.7 });
 // The pulse of a real request lasts this many story seconds after its beat (pulsesAt).
 export const PULSE = 1;
 
@@ -38,10 +41,18 @@ export function momentZone(story) {
   return [t - SLOW_BEFORE - MOMENT.ramp, t + SLOW_AFTER + MOMENT.ramp];
 }
 
+// Red items left when a rescue reveal is at progress p (0..1): failing at 0, one fewer at each step, 0 from ITEMS.fixedBy on.
+const leftAt = (it, p) => Math.max(0, Math.ceil(it.failing * (1 - Math.min(1, p / ITEMS.fixedBy)) - 1e-9));
+
 function make(b, index, phase, p, k) {
-  const m = b.moment, actor = m.actor === undefined ? b.actor : m.actor, path = m.path || [m.target];
+  const m = b.moment, actor = m.actor === undefined ? b.actor : m.actor, path = m.path || [m.target], it = m.items;
+  // failingNow: red items now (climax: 0 until the impact, then all failing; rescue: all failing in the impact, then one fewer at a time).
+  // titleOn: a rescue shows its title only once the last red item is green; any other moment shows it when hot. Both null without items.
+  const failingNow = it === undefined ? null : m.type === "climax" ? (phase === "anticipation" ? 0 : it.failing) : m.type === "rescue" && phase === "reveal" ? leftAt(it, p) : it.failing;
+  const titleOn = it === undefined ? null : m.type === "rescue" ? failingNow === 0 : phase !== "anticipation";
   return {
     type: m.type, beat: b, index, phase, p, k, hot: phase !== "anticipation", actor, target: m.target, path, effect: m.effect === undefined ? null : m.effect,
+    items: it === undefined ? null : { total: it.total, failing: it.failing, label: it.label === undefined ? "items" : it.label }, failingNow, titleOn,
     title: m.title, cause: m.cause === undefined ? b.plain : m.cause, aftermath: m.aftermath === undefined ? null : m.aftermath, focus: [...new Set([actor, m.target, ...path])],
   };
 }
@@ -65,6 +76,8 @@ export function anticipationCause(story, t) {
  * strength (ramps in, holds, ramps out; for found it is 1 at the impact and eases out). hot is false in the anticipation and true from
  * the impact on (always true for found): until hot, the target and the token must not show the effect colour. The climax wins when windows overlap;
  * between found moments the nearer beat wins.
+ * With `items` on the moment it also has items { total, failing, label }, failingNow (red now: climax 0 then failing; rescue failing
+ * then one fewer at a time, 0 from ITEMS.fixedBy of the reveal) and titleOn (a rescue title waits for failingNow 0; else hot). Else null.
  */
 export function momentAt(story, t) {
   t = Number(t);
@@ -90,6 +103,21 @@ export function momentAt(story, t) {
       : make(b, i, "reveal", (d - W.impact) / W.reveal, 1 - smooth((d - W.impact) / W.reveal));
   });
   return best;
+}
+
+/**
+ * The counted items (a story whose climax or rescue has `items`) at story time t, or null: { total, failing, label }, where `failing`
+ * is the red count now. It is 0 before the climax (whether or not the climax has `items`), the count of the first moment that has `items` from the impact until the rescue, then falls one at a time over
+ * the rescue reveal to 0 (as `failingNow` does). Use it between moments, where momentAt is null, so a lens never invents a number.
+ */
+export function itemsAt(story, t) {
+  t = Number(t);
+  const first = story.beats.find((b) => b.moment && b.moment.items && (climaxOf(b) || b.moment.type === "rescue")), base = first ? first.moment.items : null;
+  const c = story.beats.find(climaxOf), r = story.beats.find((b) => b.moment && b.moment.type === "rescue" && b.moment.items);
+  if (!base || !Number.isFinite(t)) return null;
+  let failing = c && t < c.t - EPS ? 0 : base.failing; // before the climax nothing fails, with or without `items` on the climax
+  if (r && t >= r.t - EPS) { const d = t - r.t; failing = d < RESCUE.impact ? r.moment.items.failing : leftAt(r.moment.items, (d - RESCUE.impact) / RESCUE.reveal); }
+  return { total: base.total, failing, label: base.label === undefined ? "items" : base.label };
 }
 
 /** Story-time multiplier at story time t: MOMENT.slow in anticipation and reveal, easing to 1 over MOMENT.ramp story s; 1 elsewhere. */

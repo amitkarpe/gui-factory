@@ -701,9 +701,42 @@
    "set": {
     "beats.3.plain": "The engineer says all clear, for the development account only."
    }
+  },
+  {
+   "name": "items: more failing than total",
+   "code": "MOMENT_ITEMS",
+   "from": "goal 4 iteration 5",
+   "set": {
+    "beats.4.moment.items": {
+     "total": 3,
+     "failing": 5
+    }
+   }
+  },
+  {
+   "name": "items: total over 20",
+   "code": "RANGE",
+   "from": "goal 4 iteration 5",
+   "set": {
+    "beats.4.moment.items": {
+     "total": 25,
+     "failing": 2
+    }
+   }
   }
  ],
  "allowed": [
+  {
+   "name": "items on a climax",
+   "from": "goal 4 iteration 5",
+   "set": {
+    "beats.4.moment.items": {
+     "total": 10,
+     "failing": 4,
+     "label": "servers"
+    }
+   }
+  },
   {
    "name": "no done beat and no finding (the Ops story itself)",
    "from": "goal 2"
