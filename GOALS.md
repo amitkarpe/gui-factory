@@ -17,7 +17,7 @@ Charter, week 1: [#4](https://github.com/amitkarpe/gui-factory/issues/4) (it hol
 | 2 | Story format v1 + schema + demo-1 converted | [#6](https://github.com/amitkarpe/gui-factory/issues/6) | done: PR 12 merged (validator PASS, round 3) |
 | 3 | Move in 3 lenses (X-ray, Arena, Film) + shared blocks + gates | [#7](https://github.com/amitkarpe/gui-factory/issues/7) | closed as is (answer A): built, gated, merged; wow under 4.5 after round 3 ([proof](docs/proof/goal-3.md)) |
 | 4 | Generic moment kit + five build-and-score iterations | [#33](https://github.com/amitkarpe/gui-factory/issues/33) | closed as is after iteration 5: X-ray and Arena meet the target; Film misses only "wins blind" ([proof](docs/proof/goal-4.md)) |
-| 5 | Candidates: Film title slam, a moving anticipation in the kit (from goal 4) | not filed | candidate; not started |
+| 5 | Film wins on impact; the anticipation moves (lessons from goal 4) | [#56](https://github.com/amitkarpe/gui-factory/issues/56) | draft, filed; no builders until Amit or the chief says go |
 
 R4, existing skill repos to reuse: done, [pick list](docs/research/R4-skills.md)
 ([#5](https://github.com/amitkarpe/gui-factory/issues/5)). Two trials are proposed, not run.
@@ -29,7 +29,7 @@ Release plan: v0.1.0 = goals 1 to 3.
 Ask each as one clear question, with a recommended answer. Remove a question
 when it is answered, and record the answer in the right file.
 
-- None open. Goal 5 is a candidate list in the [goal 4 proof](docs/proof/goal-4.md); it starts when the owner or the chief files it.
+- **Start goal 5** ([#56](https://github.com/amitkarpe/gui-factory/issues/56))? It is filed as a draft; a round costs about 5M tokens. Recommended: say go when you want the Film title slam and the moving anticipation.
 
 ## Progress
 
