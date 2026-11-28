@@ -103,7 +103,7 @@
     "moment": {
       "type": "object", "additionalProperties": false, "required": ["type", "target", "title"],
       "properties": {
-        "type": {"enum": ["climax", "found"]}, "actor": {"$ref": "#/$defs/id"}, "target": {"$ref": "#/$defs/id"},
+        "type": {"enum": ["climax", "found", "rescue"]}, "actor": {"$ref": "#/$defs/id"}, "target": {"$ref": "#/$defs/id"},
         "path": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/id"}},
         "effect": {"$ref": "#/$defs/short"}, "title": {"$ref": "#/$defs/short"}, "cause": {"$ref": "#/$defs/text"}, "aftermath": {"$ref": "#/$defs/text"}
       }

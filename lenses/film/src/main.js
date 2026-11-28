@@ -256,7 +256,7 @@ async function start() {
   let lastKey = "";
   function drawDom(t) {
     const st = stateAt(story, t), c = M.at(t), b = c.beat, rs = c.rs, si = st.stageIndex, stage = story.stages[si];
-    const key = st.beatId + "|" + st.stage;
+    const key = st.beatId + "|" + st.stage + "|" + st.now; // the caption changes inside a beat: the cause in a climax anticipation
     if (key !== lastKey) {
       $("now").textContent = st.now; $("now").classList.toggle("long", st.now.length > 100);
       $("beattitle").textContent = st.beat ? st.beat.title : "";
@@ -300,7 +300,7 @@ async function start() {
     // one flash per moment, at the freeze frame (the player holds story time for 0.3 s: player.freezeP 0..1). Never in calm.
     const fp = player.freezeP;
     let fl = 0;
-    if (show && !view.calm && mp === "impact") fl = mo.type === "climax" ? (fp == null ? 0 : 0.6 * Math.pow(1 - fp, 2)) : (player.speed >= 4 ? 0 : 0.35 * Math.pow(1 - mo.p, 2)); // found moments skip the flash at 4x and 8x
+    if (show && !view.calm && mp === "impact") fl = mo.type === "climax" ? (fp == null ? 0 : 0.6 * Math.pow(1 - fp, 2)) : mo.type === "rescue" ? 0 : (player.speed >= 4 ? 0 : 0.35 * Math.pow(1 - mo.p, 2)); // found moments skip the flash at 4x and 8x; a rescue never flashes
     // WCAG 2.3.1: flashes are at least FLASH_GAP ms apart on the wall, at any speed
     if (fl > 0 && flashOn === 0) { if (performance.now() - flashAt >= FLASH_GAP) { flashOn = 1; flashAt = performance.now(); } else flashOn = -1; }
     if (fl === 0) flashOn = 0;

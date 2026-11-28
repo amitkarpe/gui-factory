@@ -153,8 +153,8 @@
 {:else if S && L && st && sc}
   <div class="app" style="--tone:{toneCss};--cap:{CAP}px" onfocusin={onFocusIn} onfocusout={() => (focusIn = false)}>
     <section class="stage" class:open={panelOpen}>
-      <div class="arena-wrap" data-wow="stage" bind:clientWidth={cw} bind:clientHeight={ch}>
-        <div class="cam" style={camCss}>
+      <div class="arena-wrap" bind:clientWidth={cw} bind:clientHeight={ch}>
+        <div class="cam" data-wow="stage" style={camCss}>
           <Arena {S} {L} {sc} {t} pt={calm ? 0 : pt} {depth} {calm} {fix} {dark} {sel} {mo} dimmed={ended} onselect={(id) => { sel = id; panelOpen = true; if (depth === 1) depth = 2; }} />
         </div>
         {#if flash > 0}<div class="flash" aria-hidden="true" style="opacity:{(flash * 0.6).toFixed(3)}"></div>{/if}

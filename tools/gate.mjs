@@ -29,13 +29,18 @@ const RULE = {
   CONTRACT: "contract", STATE: "contract", NOW: "contract", PHASE: "contract", SEEK_VS_PLAY: "contract", DEPTH: "contract",
   R1_FIT: "R1", R3_NOW_SIZE: "R3", R3_NOW_MOVES: "R3", R5_DEFAULT: "R5", R5_HOLD: "R5",
   R6_PAUSE: "R6", R6_STILL: "R6", R6_KEYS: "R6", R6_SCRUB: "R6",
-  R14_OVERLAP: "R14", R14_OVERFLOW: "R14", R14_SMALL_TEXT: "R14",
+  R14_OVERLAP: "R14", R14_OVERFLOW: "R14", R14_SMALL_TEXT: "R14", STAGE_EMPTY: "R14",
   R16_LIGHT: "R16", R16_DARK: "R16", R17_CALM: "R17", R17_PREF: "R17", R18_ALIVE: "R18",
   NOTICES_MISSING: "notices", NOTICES_INCOMPLETE: "notices", NOTICES_LICENSE: "notices", FPS_LOW: "fps",
 };
 const MACHINE = ["H1", "H2", "H3", "H4", "H5", "H6", "contract", "R1", "R3", "R5", "R6", "R14", "R16", "R17", "R18", "notices"];
 const CRITIC = ["R7", "R10", "R11", "R12", "R13"];
 const NOT_CHECKED = ["R2", "R4", "R8", "R9", "R12 cold-user trial", "R15 (beyond the a11y engine)", "R19"];
+
+// A stage frame needs at least this many labelled shapes (STAGE_EMPTY): visible leaf elements that hold text (HTML or SVG), shown at
+// opacity 0.3 or more, INSIDE the [data-wow="stage"] element (the scene only; header, footer, caption bar and controls are outside it).
+// Two, so a blank slab (0) and a lone title over an empty grid (1) fail. The run record has the lowest count seen (labelledMin, labelledAt).
+const MIN_LABELLED = 2;
 
 // Signs of code, payloads, secrets or raw traffic (H5). Visible text, titles, labels and alt text are scanned.
 const PAYLOAD = [/<\?php/i, /\b(passthru|eval|exec|system|popen)\s*\(/i, /\/bin\/(ba)?sh\b/, /\brm\s+-rf\b/, /\bcurl\s+-/, /\bwget\s+http/i,
@@ -178,6 +183,14 @@ async function pageFacts(page) {
     // Label, toast and control boxes (R14).
     const items = [...document.querySelectorAll('[data-wow="label"],[data-wow="toast"],button,[role="button"],input,select')].filter(vis);
     const boxes = items.map((e) => ({ ...box(e), text: (e.innerText || e.getAttribute("aria-label") || e.tagName).slice(0, 40), over: e.matches('[data-wow="label"]') && e.scrollWidth > e.clientWidth + 1 }));
+    // Labelled shapes (STAGE_EMPTY): leaf text only inside the visible stage element, never the page chrome or caption bar.
+    const stages = [...document.querySelectorAll(`[data-wow="stage"]`)].filter(vis), skip = '[data-wow="now"],[data-wow="phase"],[data-wow="total"],[data-wow="theme"],[data-wow="calm"]';
+    let labelled = 0;
+    for (const st of stages) for (const e of st.querySelectorAll("*")) {
+      if (e.children.length || !(e.textContent || "").trim() || e.closest(skip) || !vis(e)) continue;
+      let op = 1; for (let n = e; n; n = n.parentElement) op *= parseFloat(getComputedStyle(n).opacity);
+      if (op >= 0.3) labelled++;
+    }
     let labels = [];
     try { labels = (window.__lens.labels && window.__lens.labels()) || []; } catch { labels = []; }
     // Smallest rendered text size.
@@ -197,7 +210,7 @@ async function pageFacts(page) {
       nowBox: now ? box(now) : null, nowPos: now ? layout(now) : null, nowFont: now ? parseFloat(getComputedStyle(now).fontSize) : null, nowVisible: nowShown.length > 0, phaseVisible: phaseShown.length > 0,
       primaryBox: primary && vis(primary) ? box(primary) : null,
       scrollW: document.documentElement.scrollWidth, scrollH: document.documentElement.scrollHeight,
-      boxes, labels, minFont, minText,
+      boxes, labels, minFont, minText, labelled,
     };
   }, NS);
 }
@@ -231,6 +244,7 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   const page = await ctx.newPage();
   let stateLabel = "load";
   const counts = {}, nowBoxes = [];
+  let labelledMin = null, labelledAt = null;
   const bump = (k) => { counts[stateLabel] = counts[stateLabel] || {}; counts[stateLabel][k] = (counts[stateLabel][k] || 0) + 1; };
   await watch(page, origin, storyPath, () => stateLabel, bump);
   let loaded = false;
@@ -239,8 +253,8 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   async function check(label) {
     stateLabel = label;
     let f = await pageFacts(page);
-    // A Now or phase element that is mid-fade is not yet "visible": look once more before failing.
-    if (!f.nowVisible || !f.phaseVisible) { await page.waitForTimeout(450); f = await pageFacts(page); }
+    // A Now or phase element, or a scene, that is mid-fade is not yet "visible": look once more before failing.
+    if (!f.nowVisible || !f.phaseVisible || f.labelled < MIN_LABELLED) { await page.waitForTimeout(450); f = await pageFacts(page); }
     if (!f.state) { fail("CONTRACT", storyPath, label, "__lens.state() failed"); return f; }
     const want = stateAt(story, f.state.t);
     if (f.state.beatId !== want.beatId || f.state.stage !== want.stage || f.state.now !== want.now) fail("STATE", storyPath, label, `state() at t=${f.state.t.toFixed(2)} is ${f.state.beatId}/${f.state.stage}, stateAt is ${want.beatId}/${want.stage}`);
@@ -258,6 +272,8 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
       for (const s of ownLong) rest = rest.split(s).join(" ");
       for (const s of primaryStrings) if (rest.includes(s)) fail("FOREIGN_TEXT", storyPath, label, `"${s.slice(0, 60)}" is from another story`);
     }
+    if (labelledMin === null || f.labelled < labelledMin) { labelledMin = f.labelled; labelledAt = `${label} (t=${f.state.t.toFixed(2)}, depth ${f.state.depth})`; }
+    if (f.labelled < MIN_LABELLED) fail("STAGE_EMPTY", storyPath, label, `t=${f.state.t.toFixed(2)}: ${f.labelled} labelled shapes on the stage, needs ${MIN_LABELLED}`);
     if (f.scrollW > W || f.scrollH > H) fail("R1_FIT", storyPath, label, `page is ${f.scrollW}x${f.scrollH}`);
     if (f.nowBox && !inView(f.nowBox)) fail("R1_FIT", storyPath, label, "Now line is not fully in view");
     if (f.primaryBox && !inView(f.primaryBox)) fail("R1_FIT", storyPath, label, "main button is not fully in view");
@@ -299,7 +315,10 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
       const lag = 0.1 + 0.05 * (x.speed || 1);
       const lo = stateAt(story, x.t - lag), hi = stateAt(story, x.t);
       const nows = new Set(), phases = new Set();
-      for (let i = lo.index; i <= hi.index; i++) nows.add(norm(nowText(story, i >= 0 ? story.beats[i] : null)));
+      // The caption is the climax cause during its anticipation (stateAt), the beat's text elsewhere: take both ends exactly, and
+      // the beats between them. A screen that still shows the old beat once the anticipation began fails, and so does a late switch.
+      nows.add(norm(lo.now)); nows.add(norm(hi.now));
+      for (let i = lo.index + 1; i < hi.index; i++) nows.add(norm(nowText(story, story.beats[i])));
       for (let i = lo.stageIndex; i <= hi.stageIndex; i++) phases.add(norm(story.stages[i].name));
       if (!nows.has(norm(x.now))) bad.NOW.push({ x, want: hi.now });
       if (!phases.has(norm(x.phase))) bad.PHASE.push({ x, want: hi.stageName });
@@ -411,6 +430,14 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
     }
   } else fail("R6_SCRUB", storyPath, "scrub", 'no input[type="range"] scrubber');
 
+  // 5b. Inside a climax anticipation (paused): the caption is the climax cause (stateAt), checked like every state.
+  const climax = story.beats.find((b) => b.moment && b.moment.type === "climax");
+  if (climax) {
+    await lens("seek", +(climax.t - 0.25).toFixed(2));
+    await frames2(page);
+    await check("anticipation");
+  }
+
   // 6. Every depth, at the finding (or the middle).
   const atT = (story.beats.find((b) => b.finding) || story.beats[Math.floor(story.beats.length / 2)]).t;
   await lens("seek", atT);
@@ -456,7 +483,7 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   const moved = nowBoxes.filter((b) => Math.abs(b.x - nowBoxes[0].x) > 2 || Math.abs(b.y - nowBoxes[0].y) > 2);
   if (moved.length) fail("R3_NOW_MOVES", storyPath, moved[0].label, `Now line moved from (${nowBoxes[0].x},${nowBoxes[0].y}) to (${moved[0].x},${moved[0].y})`);
   await ctx.close();
-  return { story: storyPath, counts, samples: samples.length, playSamples, fps };
+  return { story: storyPath, counts, samples: samples.length, playSamples, labelledMin, labelledAt, fps };
 }
 
 // R17: with prefers-reduced-motion the lens opens in calm mode and does not autoplay.
