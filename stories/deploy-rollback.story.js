@@ -81,7 +81,7 @@ window.STORY = {
       "ip": "10.30.1.10",
       "port": 8080,
       "service": "web service",
-      "about": "The shop service. Three servers run it behind one address."
+      "about": "The shop service. Ten servers run it behind one address."
     },
     "rel-new": {
       "kind": "part",
@@ -208,7 +208,7 @@ window.STORY = {
       "from": "monitor",
       "to": "service",
       "title": "Errors jump to 40 percent",
-      "plain": "More servers switch to 2.4, and now four of ten user requests fail.",
+      "plain": "More servers switch to 2.4, and now four of ten servers fail their health checks.",
       "why": "A fast, clear signal is what makes a quick rescue possible.",
       "place": "web",
       "result": "fail",
@@ -225,7 +225,12 @@ window.STORY = {
         "effect": "health checks fail",
         "title": "Release 2.4 breaks",
         "cause": "Release 2.4 reached more servers, and the health checks on them began to fail.",
-        "aftermath": "Release 2.4 broke, and real users saw errors."
+        "aftermath": "Release 2.4 broke, and real users saw errors.",
+        "items": {
+          "total": 10,
+          "failing": 4,
+          "label": "servers"
+        }
       }
     },
     {
@@ -301,6 +306,19 @@ window.STORY = {
     },
     {
       "id": "b11",
+      "t": 55,
+      "type": "prepare",
+      "stage": "rescue",
+      "actor": "agent",
+      "from": "agent",
+      "to": "service",
+      "title": "Starts the rollback",
+      "plain": "The Ops agent sees errors at 40% and starts the rollback.",
+      "why": "Say who acts: the agent, inside the one thing it may do.",
+      "place": "console"
+    },
+    {
+      "id": "b12",
       "t": 58,
       "type": "try",
       "stage": "rescue",
@@ -324,11 +342,16 @@ window.STORY = {
         "effect": "service healthy",
         "title": "Rollback saves service",
         "cause": "The agent switched every server back to release 2.3, the last version that worked.",
-        "aftermath": "Rollback to 2.3: errors back to zero."
+        "aftermath": "Rollback to 2.3: errors back to zero.",
+        "items": {
+          "total": 10,
+          "failing": 4,
+          "label": "servers"
+        }
       }
     },
     {
-      "id": "b12",
+      "id": "b13",
       "t": 66,
       "type": "look",
       "stage": "recover",
@@ -342,7 +365,7 @@ window.STORY = {
       "result": "ok"
     },
     {
-      "id": "b13",
+      "id": "b14",
       "t": 73,
       "type": "record",
       "stage": "recover",
@@ -355,7 +378,7 @@ window.STORY = {
       "place": "chat"
     },
     {
-      "id": "b14",
+      "id": "b15",
       "t": 79,
       "type": "review",
       "stage": "recover",
@@ -368,7 +391,7 @@ window.STORY = {
       "place": "chat"
     },
     {
-      "id": "b15",
+      "id": "b16",
       "t": 85,
       "type": "done",
       "stage": "recover",
