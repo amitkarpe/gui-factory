@@ -107,15 +107,15 @@ export function momentAt(story, t) {
 
 /**
  * The counted items (a story whose climax or rescue has `items`) at story time t, or null: { total, failing, label }, where `failing`
- * is the red count now. It is 0 before the climax, the climax's count from the impact until the rescue, then falls one at a time over
+ * is the red count now. It is 0 before the climax (whether or not the climax has `items`), the count of the first moment that has `items` from the impact until the rescue, then falls one at a time over
  * the rescue reveal to 0 (as `failingNow` does). Use it between moments, where momentAt is null, so a lens never invents a number.
  */
 export function itemsAt(story, t) {
   t = Number(t);
-  const c = story.beats.find((b) => climaxOf(b) && b.moment.items), r = story.beats.find((b) => b.moment && b.moment.type === "rescue" && b.moment.items);
-  const base = c ? c.moment.items : r ? r.moment.items : null;
+  const first = story.beats.find((b) => b.moment && b.moment.items && (climaxOf(b) || b.moment.type === "rescue")), base = first ? first.moment.items : null;
+  const c = story.beats.find(climaxOf), r = story.beats.find((b) => b.moment && b.moment.type === "rescue" && b.moment.items);
   if (!base || !Number.isFinite(t)) return null;
-  let failing = c && t < c.t - EPS ? 0 : base.failing;
+  let failing = c && t < c.t - EPS ? 0 : base.failing; // before the climax nothing fails, with or without `items` on the climax
   if (r && t >= r.t - EPS) { const d = t - r.t; failing = d < RESCUE.impact ? r.moment.items.failing : leftAt(r.moment.items, (d - RESCUE.impact) / RESCUE.reveal); }
   return { total: base.total, failing, label: base.label === undefined ? "items" : base.label };
 }
