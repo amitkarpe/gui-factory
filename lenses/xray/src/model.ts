@@ -23,6 +23,7 @@ export interface World {
   finding: any | null;
   climax: any | null; // the beat that carries the climax moment: the moment kit draws it (moment.ts)
   climaxPath: string[]; // the moment's path as momentAt() normalises it (the target alone when the story gives no path)
+  requests: { node: string; total: number; bad: number; from: number; to: number } | null; // "four of ten user requests fail" read from the climax caption (only when it says requests): red from the impact, green at the rescue
   done: any | null;
   carryOut: any | null;
   links: { a: string; b: string; label: string; blocked?: boolean }[];
@@ -30,6 +31,7 @@ export interface World {
   actorNode(actorId: string): string | null;
   touches(id: string): number[];
   autoDepth(t: number): number;
+  autoEdge(t: number): { at: number; from: number }; // when the depth on screen last changed by itself, and the depth it came from
   diveAt: number;
   sig: number;
 }
@@ -74,6 +76,14 @@ export function buildWorld(story: Story): World {
   const done = beats.find((b) => b.type === "done") || null;
   const climax = beats.find((b) => b.moment && b.moment.type === "climax") || null;
   const climaxPath: string[] = climax ? [...((momentAt(story, climax.t) as any)?.path || [climax.moment.target])] : [];
+  // Requests: the climax caption says "four of ten user requests fail" and a later rescue moment fixes it. The story has no server list and
+  // the lens never invents one: it draws the caption's own picture, that many request dots into the struck box (only when the caption says requests).
+  const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+  const num = (w: string) => (/^\d+$/.test(w) ? +w : NUM[w.toLowerCase()]);
+  const rescue = climax ? beats.find((b) => b.moment && b.moment.type === "rescue" && b.t > climax.t) || null : null;
+  const rm = climax && rescue ? /\b(\w+) of (\w+) (?:\w+ )?requests?\b/i.exec(String(climax.plain || "")) : null;
+  const reqNode = climax ? nodeOf(climax.moment.target) : null;
+  const requests = rm && reqNode && num(rm[1]) > 0 && num(rm[2]) >= num(rm[1]) && num(rm[2]) <= 12 ? { node: reqNode, total: num(rm[2]), bad: num(rm[1]), from: climax!.t, to: rescue!.t } : null;
   const carryOut = beats.find((b) => b.carry && !b.finding && (!finding || b.t <= finding.t)) || null;
 
   // Links: an end on a part moves to its node; ends that are not nodes are dropped (R1 rules).
@@ -123,7 +133,12 @@ export function buildWorld(story: Story): World {
     return Math.max(1, Math.min(4, d));
   };
 
-  return { story, places, nodes, groups, focus, focusGroup, parts, layers, chain, gate, finding, climax, climaxPath, done, carryOut, links, diveAt, sig, nodeOf, actorNode, touches, autoDepth };
+  const autoEdge = (t: number) => {
+    let at = -Infinity, prev = 1, cur = 1;
+    for (const c of changes) { if (c.at > t) break; const d = Math.max(1, Math.min(4, c.d)); if (d !== cur) { prev = cur; cur = d; at = c.at; } }
+    return { at, from: prev };
+  };
+  return { story, places, nodes, groups, focus, focusGroup, parts, layers, chain, gate, finding, climax, climaxPath, requests, done, carryOut, links, diveAt, sig, nodeOf, actorNode, touches, autoDepth, autoEdge };
 }
 
 export const beatIndexAt = (story: Story, t: number) => { let k = 0; story.beats.forEach((b: any, i: number) => { if (t >= b.t) k = i; }); return k; };
