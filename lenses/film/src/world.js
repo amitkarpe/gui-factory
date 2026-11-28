@@ -15,10 +15,10 @@ export const PALETTE = {
   light: {
     bg: "#e9ebee", ground: "#efeee9", groundLine: "#cfd3d9",
     area: "#fffdf7", areaEdge: "#c79a5b", outside: "#f1eefc", outsideEdge: "#8b7fd1", tint: 0.5, wire: "#0f9488", tower: 0.2,
-    net: "#0f766e", netFill: 0.06, netEdge: "#0f766e", node: "#ffffff", nodeEdge: "#56606e",
+    net: "#0f766e", netFill: 0.06, netEdge: "#0f766e", node: "#ffffff", nodeEdge: "#2d3644",
     shell: "#0f766e", shellFill: 0.08, part: "#eef2f1", partEdge: "#7b8794",
     lit: "#d97706", find: "#c2261d", fix: "#15803d", fence: "#d97706", link: "#334155",
-    shadow: 0.26, glowBlend: THREE.NormalBlending, actorDark: 0.22, hemi: 2.05, sun: 0.95, hemiGround: "#f6ead6", glow: 0.55,
+    shadow: 0.4, realShadow: 0.34, fleet: "#cdd6e2", fleetEdge: "#2d3644", glowBlend: THREE.NormalBlending, actorDark: 0.22, hemi: 1.25, sun: 1.5, hemiGround: "#e6dfd0", glow: 0.4,
   },
   dark: {
     bg: "#0a0f1c", ground: "#0d131e", groundLine: "#1f3550",
@@ -26,7 +26,7 @@ export const PALETTE = {
     net: "#2dd4bf", netFill: 0.05, netEdge: "#2dd4bf", node: "#1c2638", nodeEdge: "#7dd3c8",
     shell: "#34d399", shellFill: 0.06, part: "#1d3532", partEdge: "#5eead4",
     lit: "#fbbf24", find: "#ff5a4a", fix: "#4ade80", fence: "#fbbf24", link: "#a5b4c8",
-    shadow: 0.55, glowBlend: THREE.AdditiveBlending, actorDark: 0, hemi: 0.95, sun: 0.9, hemiGround: "#0a0f1a", glow: 1,
+    shadow: 0.55, realShadow: 0.5, fleet: "#2a3752", fleetEdge: "#7dd3c8", glowBlend: THREE.AdditiveBlending, actorDark: 0, hemi: 0.95, sun: 0.9, hemiGround: "#0a0f1a", glow: 1,
   },
 };
 
@@ -51,12 +51,13 @@ export function createWorld(model, canvas, bloomCanvas) {
   const L = layout.boxes;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
   renderer.setClearColor(0x000000, 0);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   const bctx = bloomCanvas ? bloomCanvas.getContext("2d") : null; // a quarter-size copy of every frame, blurred by CSS: the bloom
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 800);
   const hemi = new THREE.HemisphereLight("#eef3ff", "#e9e4d8", 1); scene.add(hemi);
-  const sun = new THREE.DirectionalLight("#fff4e5", 1.1); sun.position.set(-40, 70, 55); scene.add(sun); // warm key, cool sky fill
+  const sun = new THREE.DirectionalLight("#fff4e5", 1.1); scene.add(sun); // warm key, cool sky fill
   const glow = radialTex(), shadowT = shadowTex();
   const roles = []; // [material, role, kind]
   let own = null; // the place whose parts are being built: the colour isolation (moment kit) leaves the focus places in colour
@@ -82,6 +83,8 @@ export function createWorld(model, canvas, bloomCanvas) {
 
   // ---- ground: a quiet studio floor (static)
   const grid = new THREE.GridHelper(220, 44); grid.material = lineM("groundLine", 0.5); grid.position.y = -0.01; scene.add(grid);
+  // real shadows: a catcher on the floor that draws nothing but the shadows of the boxes, so they sit on the ground in light and dark
+  const catcher = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), new THREE.ShadowMaterial({ opacity: 0.3 })); catcher.rotation.x = -Math.PI / 2; catcher.position.y = 0.012; catcher.receiveShadow = true; scene.add(catcher);
 
   // every place lives in a group that grows from its floor, so the opening "start" beat can build the set
   const groups = new Map(); let order = 0;
@@ -101,7 +104,7 @@ export function createWorld(model, canvas, bloomCanvas) {
     const id = b.id, k = P[id].kind, g = groupFor(id, b.y); own = id;
     if (k === "area" || k === "outside") {
       const geo = new THREE.BoxGeometry(b.w, b.h, b.d); geo.translate(b.x, b.y + b.h / 2, b.z);
-      const m = addTo(g, mark(new THREE.Mesh(geo, lambert(k === "area" ? "area" : "outside")), id, true));
+      const m = addTo(g, mark(new THREE.Mesh(geo, lambert(k === "area" ? "area" : "outside")), id, true)); m.receiveShadow = true;
       addTo(g, edges(geo, k === "area" ? "areaEdge" : "outsideEdge", 0.9));
       blob(g, b.x, b.z + 0.8, b.w * 1.12, b.d * 1.22, b.y - 0.02);
       V3[id] = { body: m };
@@ -115,7 +118,7 @@ export function createWorld(model, canvas, bloomCanvas) {
       const isTower = id === focusNode && parts.length;
       const shape = isTower ? "box" : shapeOf(id), resident = Object.entries(A).find(([, a]) => a.place === id), rc = resident && resident[1].color ? resident[1].color : "#94a3b8";
       const geo = isTower ? new THREE.BoxGeometry(b.w, b.h, b.d).translate(b.x, b.y + b.h / 2, b.z) : shapeGeo(shape, b);
-      const body = addTo(g, mark(new THREE.Mesh(geo, isTower ? basic("shell", { side: THREE.DoubleSide }) : tinted(rc)), id, !isTower));
+      const body = addTo(g, mark(new THREE.Mesh(geo, isTower ? basic("shell", { side: THREE.DoubleSide }) : tinted(rc)), id, !isTower)); body.castShadow = !isTower && b.y < 4; // a place that floats (outside the lab) casts none
       addTo(g, edges(geo, isTower ? "netEdge" : "nodeEdge", isTower ? 0.95 : 0.8));
       blob(g, b.x, b.z, b.w * 1.9, b.d * 1.9, b.y);
       if (!isTower) { // a coloured plate on top (or on the front of a box): the colour of the actor who lives here
@@ -135,7 +138,7 @@ export function createWorld(model, canvas, bloomCanvas) {
     own = pid;
     const b = L.get(pid), geo = new THREE.BoxGeometry(b.w, b.h, b.d);
     const body = mark(new THREE.Mesh(geo, reg(new THREE.MeshLambertMaterial({ color: "#fff", transparent: true, opacity: 0.92 }), "part")), pid);
-    body.position.set(b.x, b.y, b.z); addTo(fg, body);
+    body.position.set(b.x, b.y, b.z); body.castShadow = true; addTo(fg, body);
     const e = edges(geo, "partEdge", 0.9); e.position.set(b.x, b.y, b.z); addTo(fg, e);
     const hiMat = new THREE.MeshBasicMaterial({ color: "#fff", transparent: true, opacity: 0, depthWrite: false });
     const hi = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.14, b.h + 0.14, b.d + 0.14), hiMat); hi.position.set(b.x, b.y, b.z); addTo(fg, hi);
@@ -283,7 +286,26 @@ export function createWorld(model, canvas, bloomCanvas) {
   // ---- camera direction. Shots are pure functions of the beat (and the depth); moves ease over at most 1.2 s.
   const bb = layout.bounds, cx = (bb.min[0] + bb.max[0]) / 2, cz = (bb.min[2] + bb.max[2]) / 2;
   const span = Math.max(bb.max[0] - bb.min[0], (bb.max[2] - bb.min[2]) * 1.3, 24);
+  sun.position.set(cx - span * 0.45, span * 0.9, cz + span * 0.55); sun.target.position.set(cx, 0, cz); scene.add(sun.target);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: span * 3 }); sun.shadow.camera.updateProjectionMatrix();
   const wide = { x: cx, y: 1, z: cz + 1, dist: span * 1.08, az: -0.42, el: 0.6, fov: 40 };
+  // the failing requests: when the climax says "four of ten user requests fail", ten request dots queue up in front of the focus tower, each with a short beam into it.
+  // The bad ones turn red at the impact and green again, one by one, at the rescue. Only requests, never servers: the count is the caption's own (model.fleet).
+  const fleet = model.fleet && fb ? (() => {
+    const { n, bad } = model.fleet, gap = 1.1, r = 0.42, h = 1.3, z0 = fb.z + fb.d / 2 + 1.7, x0 = fb.x - (n - 1) * gap / 2;
+    const g = new THREE.Group(); g.position.y = fb.y; scene.add(g);
+    const geo = new THREE.SphereGeometry(r, 24, 16), bgeo = new THREE.BoxGeometry(0.12, 0.12, 1.1);
+    const badIdx = Array.from({ length: bad }, (_, k) => Math.floor((k + 0.5) * n / bad));
+    const towers = Array.from({ length: n }, (_, j) => {
+      const mat = new THREE.MeshLambertMaterial({ color: "#cdd6e2" }), m = new THREE.Mesh(geo, mat);
+      m.position.set(x0 + j * gap, h, z0); m.castShadow = m.receiveShadow = true; g.add(m);
+      const e = new THREE.Mesh(bgeo, new THREE.MeshBasicMaterial({ color: "#2d3644", transparent: true, opacity: 0.8 })); e.position.set(m.position.x, h, z0 - r - 0.55); g.add(e); // the beam into the tower
+      return { m, mat, e, x: m.position.x, bad: badIdx.indexOf(j) }; // bad: its turn in the rollback, or -1
+    });
+    return { g, towers, x: fb.x, y: fb.y + h, z: z0, span: (n - 1) * gap + 2 * r };
+  })() : null;
+  const fcol = new THREE.Color(), fcol2 = new THREE.Color();
   const crane = { ...wide, dist: span * 1.5, el: 0.95, az: -0.85 };
   const towerShot = fb ? { x: fb.x, y: fb.y + fb.h * 0.45, z: fb.z, dist: Math.max(18, fb.h * 2.6), az: -0.35, el: 0.3, fov: 40 } : wide;
   const shots = beats.map((b, i) => shotFor(b, i));
@@ -324,7 +346,9 @@ export function createWorld(model, canvas, bloomCanvas) {
     const tb = L.get(nodeOf(mo.target) || mo.target) || fb, tbox = L.get(mo.target);
     const toward = { x: tgt.x, y: tgt.y + (P[mo.target] && P[mo.target].kind === "part" ? 0.8 : 0.4), z: tgt.z };
     const pathShot = { x: c.x, y: Math.max(1, c.y - 1), z: c.z, dist: Math.min(span * 1.15, Math.max(24, spread * 1.25 + 12)), az: -0.5, el: 0.5, fov: 38 };
-    const targetShot = { ...toward, dist: Math.max(17, (tb ? tb.h : 4) * 2.1 + 6), az: -0.4, el: 0.3, fov: 32 };
+    let targetShot = { ...toward, dist: Math.max(17, (tb ? tb.h : 4) * 2.1 + 6), az: -0.4, el: 0.3, fov: 32 };
+    if (fleet && mo.type === "climax") { const ft = fleet.towers.find((o) => o.bad === 1) || fleet.towers[0]; targetShot = { x: ft.x, y: fleet.y + 0.6, z: fleet.z, dist: 17, az: -0.3, el: 0.3, fov: 32 }; } // push in on one red tower
+    else if (fleet && key.rescue && mo.beat === key.rescue) targetShot = { x: fleet.x, y: fleet.y, z: fleet.z, dist: (fleet.span * 0.95 + 5) / 1.3, az: -0.3, el: 0.34, fov: 34 }; // the whole row, to watch them turn green
     r = { index: mo.index, pts, cp, back, frac, places, actors, pathShot, targetShot, tbox, tgt, wall: wallId(mo.target), tone: mo.beat.finding || mo.beat.result === "fail" || mo.beat.severity ? "bad" : "good", effGeo: null, causeGeo: null };
     r.causeGeo = new THREE.TubeGeometry(cp, SEG, 0.13, RADIAL, false); r.effGeo = new THREE.TubeGeometry(back, SEG, 0.16, RADIAL, false);
     rigs.set(mo.index, r); return r;
@@ -333,12 +357,12 @@ export function createWorld(model, canvas, bloomCanvas) {
   // reveal, then a pull-out to the whole set. Calm: a cut, no zoom.
   function momentCam(mo, r, calm, fp) {
     const ts = r.targetShot, ps = r.pathShot, p = mo.p;
-    if (mo.type === "found") return calm ? { ...ts, dist: ts.dist * 1.3 } : { ...ts, dist: ts.dist * 1.3, fov: 34 };
-    if (calm) return mo.phase === "anticipation" ? null : mo.phase === "aftermath" ? ps : ts;
+    if (mo.type === "found" || mo.type === "rescue") return calm ? { ...ts, dist: ts.dist * 1.3 } : { ...ts, dist: ts.dist * 1.3, fov: 34 };
+    if (calm) return mo.phase === "anticipation" ? null : mo.phase === "aftermath" ? wide : ts;
     if (mo.phase === "anticipation") { const s = blendShot(ps, ts, ease((p - 0.3) / 0.7)); s.dist *= 1 - 0.06 * p; return s; }
     if (mo.phase === "impact") { const s = { ...ts }; s.dist *= 0.94 - 0.05 * (fp == null ? 1 : out3(fp)); return s; }
     if (mo.phase === "reveal") { const s = blendShot({ ...ts, dist: ts.dist * 0.89 }, ps, ease(p)); return s; }
-    return blendShot(ps, wide, ease(p / 0.8));
+    return blendShot(ps, wide, ease(p / 0.45)); // reaches the whole set (the wall that held in view) early and holds it; update() keeps holding it past the end of the zone
   }
   // depth changes the shot: 2 = the whole set (connections), 3 and 4 = the focus tower (parts, the fix)
   let depthShot = { from: null, to: null, at: 0 }, lastShot = null, animating = false;
@@ -348,7 +372,7 @@ export function createWorld(model, canvas, bloomCanvas) {
 
   function setTheme(name) {
     themeName = name; pal = PALETTE[name];
-    scene.background = null; scene.fog = new THREE.Fog(pal.bg, span * 1.2, span * 3.2);
+    scene.background = null; scene.fog = new THREE.Fog(pal.bg, span * 2.6, span * 6); catcher.material.opacity = pal.realShadow;
     hemi.intensity = pal.hemi; sun.intensity = pal.sun; hemi.groundColor.set(pal.hemiGround);
     for (const [m, role, kind] of roles) {
       if (kind === "shadow") { m.opacity = pal.shadow; continue; }
@@ -401,13 +425,19 @@ export function createWorld(model, canvas, bloomCanvas) {
         const q = (T === causeTok ? r.cp : r.back).getPointAt(clamp01(u)); T.sp.position.copy(q); T.co.position.copy(q); T.sp.material.color.set(col); T.co.material.color.set(themeName === "light" ? col : "#ffffff");
         T.sp.material.opacity = 0.95; T.sp.visible = T.co.visible = true;
       };
+      if (mo.type === "rescue") { // the good news: a green token runs the same path, then green rings; never a flash
+        const run = ph === "impact" ? (calm ? 1 : ease(p)) : 1, fade = ph === "impact" ? 1 : k;
+        causeTube.geometry = r.causeGeo; causeMat.color.set(hot); causeMat.opacity = 0.9 * fade;
+        causeTube.geometry.setDrawRange(0, Math.max(6, Math.floor(run * SEG) * RADIAL * 6)); causeTube.visible = true;
+        if (ph === "impact" && !calm) tok(causeTok, run, hot);
+      }
       if (climax && (ph === "anticipation" || ph === "impact" || ph === "reveal" || ph === "aftermath")) {
         const u = ph === "anticipation" ? (calm ? 1 : ease(p)) : 1;
         causeTube.geometry = r.causeGeo; causeMat.color.set(hot); causeMat.opacity = (ph === "aftermath" ? 0.9 * (1 - p) : 0.9) * (ph === "anticipation" ? Math.min(1, 0.3 + k) : 1);
         causeTube.geometry.setDrawRange(0, Math.max(6, Math.floor(u * SEG) * RADIAL * 6)); causeTube.visible = true;
         if (ph === "anticipation") tok(causeTok, u, hot);
       }
-      if (mo.effect && (ph === "reveal" || ph === "aftermath")) {
+      if (mo.effect && mo.type !== "rescue" && (ph === "reveal" || ph === "aftermath")) {
         const u = ph === "reveal" ? (calm ? 1 : ease(p)) : 1;
         effTube.geometry = r.effGeo; effMat.color.copy(actCol); effMat.opacity = ph === "aftermath" ? 0.85 * (1 - p) : 0.85;
         effTube.geometry.setDrawRange(0, Math.max(6, Math.floor(u * SEG) * RADIAL * 6)); effTube.visible = true;
@@ -415,15 +445,15 @@ export function createWorld(model, canvas, bloomCanvas) {
       }
       // the target turns hot at the impact and stays so to the end of the aftermath
       if (r.tbox && (ph === "impact" || ph === "reveal" || ph === "aftermath")) {
-        const f = ph === "impact" ? (fp == null ? 1 : out3(fp)) : 1, a = (ph === "aftermath" ? 1 - 0.5 * p : 1) * f;
+        const f = mo.type === "rescue" ? (ph === "impact" ? ease(p) : k) :  ph === "impact" ? (fp == null ? 1 : out3(fp)) : 1, a = (ph === "aftermath" ? 1 - 0.5 * p : 1) * f * (mo.tail ? k : 1);
         const b = r.tbox; hotBox.position.set(b.x, b.y + b.h / 2, b.z); hotBox.scale.set(b.w * 1.05, b.h * 1.08, b.d * 1.05);
         hotBox.material.color.copy(boxC); hotBox.material.opacity = (themeName === "light" ? 0.5 : 0.45) * a; hotBox.visible = true;
         hotGlow.position.copy(hotBox.position); hotGlow.scale.setScalar(Math.max(b.w, b.d) * 2.6); hotGlow.material.color.copy(boxC); hotGlow.material.opacity = 0.55 * a; hotGlow.visible = true;
       }
       // the blast radius: from the impact on, a dashed ring spreads on the ground around the target and stays through the aftermath
       if (r.tbox && (ph === "impact" || ph === "reveal" || ph === "aftermath")) {
-        const b = r.tbox, wbx = r.wall && L.get(r.wall), a = ph === "impact" ? (fp == null ? 1 : out3(fp)) * 0.5 : ph === "reveal" ? 0.5 + 0.5 * p : 1;
-        let R = Math.max(b.w, b.d) * 1.15 + 2; if (wbx) R = Math.min(R, Math.min(wbx.w, wbx.d) / 2 - 0.4); // it never crosses the wall
+        const b = r.tbox, wbx = r.wall && L.get(r.wall), a = mo.type === "rescue" ? 0.7 * (ph === "impact" ? ease(p) : k) : ph === "impact" ? (fp == null ? 1 : out3(fp)) * 0.5 : ph === "reveal" ? 0.5 + 0.5 * p : 1;
+        let R = Math.max(b.w, b.d) * 1.15 + 2; if (wbx) R = Math.min(R, Math.min(b.x - (wbx.x - wbx.w / 2), wbx.x + wbx.w / 2 - b.x, b.z - (wbx.z - wbx.d / 2), wbx.z + wbx.d / 2 - b.z) - 0.4); // it never crosses the wall: capped by the target's distance to each edge
         const grow = calm ? 1 : 0.55 + 0.45 * out3(ph === "aftermath" ? 1 : ph === "reveal" ? p : 0);
         blast.position.set(b.x, b.y + 0.12, b.z); blast.scale.setScalar(Math.max(1, R * grow)); blast.rotation.set(-Math.PI / 2, 0, calm ? 0 : (ph === "reveal" ? p : 1 + p) * 0.9);
         blastMat.color.copy(boxC); blastMat.opacity = 0.95 * a * (ph === "aftermath" ? k : 1);
@@ -455,7 +485,7 @@ export function createWorld(model, canvas, bloomCanvas) {
       }
     }
   }
-  let pulseList = [], lastMo = null, lastIso = 0, isoWall = 0, isoNow = 0, isoPending = false, smoothShot = null, smoothWall = 0;
+  let pulseList = [], lastMo = null, lastTail = 0, lastIso = 0, isoWall = 0, isoNow = 0, isoPending = false, smoothShot = null, smoothWall = 0;
   const ISO_WALL = 0.4; // seconds on the wall for a full colour fade
   const view_pulses = () => pulseList;
 
@@ -496,15 +526,37 @@ export function createWorld(model, canvas, bloomCanvas) {
     }
 
     // moment kit: what is on right now (a viewer's depth, the explore camera and the "what if" replay show the plain story)
-    const mo = !explore && depth === 1 && !fixOn ? momentAt(story, t) : null, rig = mo ? rigFor(mo) : null; lastMo = mo;
+    // the tail: the climax's zone ends 2.5 s after its beat. The result stays on a held wide shot for TAIL_HOLD s, then eases away over TAIL_FADE s (calm: a cut after the hold). Never a jump to the first camera.
+    const bt = key.moment ? key.moment.t : -1, tEnd = bt + 2.5, TAIL_HOLD = 1.6, TAIL_FADE = calm ? 0 : 3;
+    let mo = !explore && depth === 1 && !fixOn ? momentAt(story, t) : null, tailK = 0;
+    if (mo && mo.type === "climax" && mo.phase === "aftermath") mo = { ...mo, k: 1 };
+    else if (!mo && bt >= 0 && !explore && depth === 1 && !fixOn && t > tEnd && t < tEnd + TAIL_HOLD + TAIL_FADE) {
+      tailK = TAIL_FADE ? 1 - ease(clamp01((t - tEnd - TAIL_HOLD) / TAIL_FADE)) : 1;
+      mo = { ...momentAt(story, tEnd), phase: "aftermath", p: 1, k: tailK, tail: true };
+    }
+    lastTail = tailK;
+    const rescueMo = key.rescue && fleet && !explore && depth === 1 && !fixOn ? momentAt(story, key.rescue.t) : null, rescueW = rescueMo && (!mo || mo.type === "rescue") ? ease(clamp01(t < key.rescue.t ? (t - (key.rescue.t - 2)) / 2 : 1 - (t - (key.rescue.t + 1)) / 3)) : 0; // its own slow camera weight: in over 2 s, out over 3 s (never the zone edge)
+    const rig = mo ? rigFor(mo) : null; lastMo = mo;
     const climax = !!mo && mo.type === "climax", mp = mo ? mo.phase : "", fp = view.freezeP == null ? null : view.freezeP;
-    const hot = rig && rig.tone === "bad" ? pal.find : pal.fix;
+    const hot = rig && !mo.hot ? pal.lit : rig && rig.tone === "bad" ? pal.find : pal.fix; // mo.hot (the kit): no red or green before the impact, the scene stays neutral
     // colour isolation: a fade never takes less than ISO_WALL seconds on the wall, at any speed (WCAG 2.3.1: no fast large-area change). Paused, a seek lands at once.
-    const isoTo = !mo ? 0 : (climax ? 1 : 0.55) * mo.k;
+    const isoTo = !mo || mo.type === "rescue" ? 0 : (climax ? 1 : 0.55) * mo.k;
     let iso = isoTo;
     if (view.playing && !calm && isoWall > 0 && wall > isoWall) { const step = Math.min(0.25, (wall - isoWall) / 1000) / ISO_WALL; iso = isoNow + Math.max(-step, Math.min(step, isoTo - isoNow)); }
     isoWall = wall; isoNow = iso; lastIso = iso;
     isoPending = Math.abs(iso - isoTo) > 1e-4;
+
+    // the request dots: the bad ones turn red at the impact and green one by one at the rescue (a pure function of t)
+    if (fleet) {
+      const rt = key.rescue ? key.rescue.t : Infinity, redK = bt < 0 || t < bt ? 0 : t > bt ? 1 : fp == null ? 1 : out3(fp); // red from the impact on (it fades in over the 0.3 s freeze)
+      fleet.g.scale.y = opening ? Math.max(0.001, out3((rs - 1.2) / 0.6)) : 1;
+      for (const o of fleet.towers) {
+        const r = o.bad >= 0 ? redK : 0, gk = o.bad >= 0 && t >= rt ? clamp01((t - rt - 0.3 - o.bad * 0.28) / 0.4) : 0; // one by one inside the rescue reveal (0.6 s impact, then 1.4 s): the last is green at +1.5 s
+        o.mat.color.set(pal.fleet).lerp(fcol.set(pal.find), r).lerp(fcol2.set(pal.fix), gk);
+        o.mat.emissive.copy(o.mat.color).multiplyScalar(0.28 * Math.max(r, gk));
+        o.e.material.color.set(pal.fleetEdge).lerp(o.mat.color, Math.max(r, gk));
+      }
+    }
 
     // camera
     if (!explore) {
@@ -516,7 +568,8 @@ export function createWorld(model, canvas, bloomCanvas) {
       if (!calm && i >= 0 && b !== key.done) { const pk = clamp01(rs / Math.max(2, c.real)); shot = { ...shot, dist: shot.dist * (1 - 0.06 * pk), az: shot.az + 0.045 * pk }; }
       // quiet stretch: when nothing real has happened for 3 s, the camera drifts to the next actor to speak (the next beat's shot)
       if (!calm && !mo && i >= 0 && i + 1 < beats.length && rs > 3 && !pulsesAt(story, t).length) shot = blendShot(shot, shots[i + 1], 0.55 * ease((rs - 3) / Math.max(2, c.real - 3)));
-      if (mo) { const cam = momentCam(mo, rig, calm, fp); if (cam) shot = blendShot(shot, cam, calm ? 1 : mo.k); }
+      if (rescueW > 0 && !calm) shot = blendShot(shot, momentCam(rescueMo, rigFor(rescueMo), false, null), rescueW / (view.playing && view.speed > 1 ? view.speed : 1)); // the rescue never cuts: the camera eases to the row of servers before it and away after it; fast-forward shrinks that move to 1/speed (WCAG 2.3.1)
+      else if (mo) { const cam = momentCam(mo, rig, calm, fp); if (cam) shot = blendShot(shot, cam, calm ? 1 : mo.k); }
       // depth framing: a viewer action, eased over 0.6 s of wall time from whatever was on screen
       const want = depth >= 3 ? towerShot : depth === 2 ? wide : null;
       if (want !== depthShot.to) depthShot = { from: lastShot, to: want, at: wall };
@@ -525,7 +578,7 @@ export function createWorld(model, canvas, bloomCanvas) {
       else if (depthShot.from && dk < 1) shot = blendShot(depthShot.from, shot, dk);
       animating = dk < 1;
       // fast-forward (2x-8x): the camera follows the film through a wall-clock low-pass, so a quick sweep never reads as a flash (WCAG 2.3.1). Paused, it lands at once.
-      if (view.playing && view.speed > 1 && !calm && smoothShot && wall > smoothWall) shot = blendShot(smoothShot, shot, 1 - Math.exp(-Math.min(0.25, (wall - smoothWall) / 1000) / (0.08 * view.speed)));
+      if (view.playing && view.speed > 1 && !calm && smoothShot && wall > smoothWall) shot = blendShot(smoothShot, shot, 1 - Math.exp(-Math.min(0.25, (wall - smoothWall) / 1000) / (0.12 * view.speed)));
       smoothShot = shot; smoothWall = wall;
       lastShot = shot;
       applyShot(shot);
@@ -628,7 +681,7 @@ export function createWorld(model, canvas, bloomCanvas) {
     if (sb && !building && sb.kind !== "area" && !climax) {
       const size = Math.max(sb.w, sb.d) * 1.9 + 3;
       pool.position.set(sb.x, sb.y + 0.03, sb.z); pool.scale.set(size, size, 1);
-      pool.material.color.copy(ac); pool.material.blending = pal.glowBlend; pool.material.opacity = (themeName === "light" ? 0.42 : 0.38) * (calm ? 1 : out3(rs / 0.35));
+      pool.material.color.copy(ac); pool.material.blending = pal.glowBlend; pool.material.opacity = (themeName === "light" ? 0.3 : 0.38) * (calm ? 1 : out3(rs / 0.35));
       pool.visible = true;
     } else pool.visible = false;
     // the acting orb wears a ring (one short scale-in when the beat starts, then still)
@@ -692,7 +745,7 @@ export function createWorld(model, canvas, bloomCanvas) {
     // the target tower: a halo and a beam from the first second
     if (fb) {
       const grow = opening ? out3((rs - 0.7) / 0.9) : 1, quiet = sf >= 0 && sc < 0 ? 0.5 : 1;
-      towerHalo.material.opacity = (themeName === "light" ? 0.42 : 0.6) * grow * quiet; towerHalo.visible = grow > 0.01 && depth < 3;
+      towerHalo.material.opacity = (themeName === "light" ? 0.24 : 0.6) * grow * quiet; towerHalo.visible = grow > 0.01 && depth < 3;
       towerBeam.material.opacity = pal.tower * grow * quiet * (calm ? 1 : 0.8 + 0.2 * Math.sin(clock * 1.6) + (lk >= 0 && lk <= 1 ? 1.2 * Math.sin(lk * Math.PI) : 0)); towerBeam.visible = grow > 0.01 && depth < 3 && !found;
     }
 
@@ -741,5 +794,5 @@ export function createWorld(model, canvas, bloomCanvas) {
     }
     return out;
   }
-  return { update, resize, setTheme, wallPoint() { return wallPt ? project(wallPt) : null; }, get moment() { return lastMo; }, get iso() { return lastIso; }, setExplore, anchors, pick, orbBoxes, get explore() { return explore; } };
+  return { update, resize, setTheme, wallPoint() { return wallPt ? project(wallPt) : null; }, get tail() { return lastTail; }, get moment() { return lastMo; }, get iso() { return lastIso; }, setExplore, anchors, pick, orbBoxes, get explore() { return explore; } };
 }

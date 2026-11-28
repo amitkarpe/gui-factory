@@ -28,3 +28,7 @@ Critic round 2 scored the new Film Delight 4.0 and Alive-in-5 s 4.0 (old Film 4.
 3. A target-lock moment at 2 s of film (ring, sparks, "Target" card from `subject`), so something happens inside the first 5 s on every story.
 
 Not fixed by the lens: the story's own text stays on beat 1 for 3.5 s (hold `max(1 s, chars/25)` on an 87-character line). Self-scores are unchanged until the critic runs; the builder expects Alive 4.5 and Delight 4.5 but did not measure them.
+
+## Goal 4, iteration 4 (28 Nov 2026 SGT)
+
+Changes, all in `lenses/film/` (Issue #33): light-mode contrast (real shadows, far fog, solid label chips, dimmed labels at 5:1 or better, title glow only behind the letters), anticipation stays neutral, the aftermath ends on a held wide shot with the wall in view and eases away (no jump to the first view), the aftermath sentence moved to the caption strip, the TARGET card uses the story's plain words, the blast ring is capped by the target's distance to each wall edge, and a request stream on deploy (ten request dots, four red, then green one by one at the `rescue` moment: green token on the same path, green rings, no flash, a slow camera). Anticipation colour follows `momentAt().hot`. Self-scores are unchanged until the critic runs.

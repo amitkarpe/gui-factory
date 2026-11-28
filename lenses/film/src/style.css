@@ -5,8 +5,8 @@
   --teal: #0f766e; --teal-ink: #ffffff; --amber: #b45309; --red: #c2261d; --green: #15803d;
   --focus: #1d4ed8; --shadow: 0 1px 2px rgba(20, 22, 28, .06), 0 8px 24px rgba(20, 22, 28, .10);
   --chip: #ffffff; --chip-line: #d9d6ce; --leader: #6b7280;
-  --sweep1: #fffaf1; --sweep2: #eceef4; --sweep3: #d3d9e8;
-  --warm: rgba(255, 196, 140, .50); --cool: rgba(139, 124, 246, .22); --teal-glow: rgba(15, 148, 136, .16); --vig: rgba(40, 48, 90, .20);
+  --sweep1: #f3f1ea; --sweep2: #dde2ea; --sweep3: #b4c0d6;
+  --warm: rgba(255, 190, 130, .34); --cool: rgba(120, 105, 230, .16); --teal-glow: rgba(15, 148, 136, .10); --vig: rgba(30, 38, 80, .34);
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -66,7 +66,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #vig { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 160px 10px var(--vig); }
 #flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 46%, rgba(255, 255, 255, .95) 0%, var(--hotflash, rgba(255, 96, 72, .55)) 34%, transparent 74%); }
 #stage { --hot: var(--red); --hotflash: rgba(255, 96, 72, .55); } #stage.good { --hot: var(--green); --hotflash: rgba(40, 190, 110, .5); }
-#bloom { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: screen; opacity: .35; filter: blur(14px) saturate(1.7) brightness(1.25); }
+#bloom { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: screen; opacity: .1; filter: blur(14px) saturate(1.7) brightness(1.25); }
 :root[data-theme="dark"] #bloom { opacity: .85; filter: blur(12px) saturate(1.8) brightness(1.6); }
 :root.calm #bloom { opacity: .25; }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -75,25 +75,28 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #leaders line { stroke: var(--leader); stroke-width: 1; }
 #labels { position: absolute; inset: 0; pointer-events: none; }
 .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.lbl { position: absolute; left: 0; top: 0; pointer-events: auto; display: flex; align-items: center; gap: 6px; padding: 4px 9px; min-height: 26px;
-  border: 1px solid var(--chip-line); border-radius: 8px; background: var(--chip); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.2;
-  white-space: nowrap; box-shadow: 0 1px 2px rgba(0,0,0,.06); transition: opacity .2s ease; }
-.lbl .sub { font-weight: 500; color: var(--muted); }
+.lbl { position: absolute; left: 0; top: 0; pointer-events: auto; display: flex; align-items: center; gap: 6px; padding: 4px 10px; min-height: 28px;
+  border: 1px solid var(--chip-line); border-radius: 8px; background: var(--chip); color: var(--ink); font-size: 14px; font-weight: 700; line-height: 1.2;
+  white-space: nowrap; box-shadow: 0 1px 2px rgba(20,22,28,.12), 0 4px 12px rgba(20,22,28,.14); transition: opacity .2s ease; }
+.lbl .sub { font-weight: 600; color: var(--muted); }
 .lbl .dots { display: inline-flex; gap: 3px; }
 .lbl .dots i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.lbl.area { background: transparent; border-color: transparent; box-shadow: none; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
-.lbl.network { background: transparent; border-color: transparent; box-shadow: none; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--teal); }
-.lbl.outside { background: transparent; border-color: transparent; box-shadow: none; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
-.lbl.link { font-weight: 500; font-size: 12px; background: var(--card2); }
+.lbl.area { background: color-mix(in srgb, var(--chip) 90%, transparent); border-color: transparent; box-shadow: none; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.lbl.network { background: color-mix(in srgb, var(--chip) 90%, transparent); border-color: transparent; box-shadow: none; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--teal); }
+.lbl.outside { background: color-mix(in srgb, var(--chip) 90%, transparent); border-color: transparent; box-shadow: none; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.lbl.link { font-weight: 600; font-size: 13px; background: var(--card2); }
 .lbl.link.blocked { color: var(--red); border-color: var(--red); }
-.lbl.part .hit { font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--amber); color: #fff; }
+.lbl.part .hit { font-size: 13px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--amber); color: #fff; }
 .lbl.part .hit.path { background: transparent; color: var(--amber); border: 1px solid var(--amber); }
 .lbl.part .hit.off { background: transparent; color: var(--muted); border: 1px solid var(--line2); }
 .lbl.reach { color: var(--red); border-style: dashed; border-color: var(--red); background: var(--card); }
 .lbl.active { border-color: var(--amber); box-shadow: 0 0 0 2px var(--amber); }
 .lbl.sel { border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal); }
-.lbl.dim { opacity: .55; }
-.lbl.mdim { opacity: .2; }
+.lbl.dim, .lbl.mdim { color: var(--muted); background: var(--card2); border-color: var(--line); box-shadow: none; }
+.lbl.dim .sub, .lbl.mdim .sub, .lbl.dim .name, .lbl.mdim .name { color: var(--muted); }
+.lbl.dim .dots, .lbl.mdim .dots { opacity: .45; }
+/* a dimmed label stays readable (muted ink on a plain chip is 5.5:1 or better); it is a quieter label, not a fainter one */
+.lbl.mdim.network, .lbl.mdim.reach, .lbl.mdim.link.blocked { color: var(--muted); border-color: var(--line); }
 
 /* cards on the stage: always solid, never over a bright glow */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
@@ -130,18 +133,22 @@ button { font: inherit; color: inherit; cursor: pointer; }
    Text is fixed light on a dark soft gradient in both themes: the scrim is a gradient that fades to nothing, never a solid band. */
 .mtxt { position: absolute; left: 50%; transform: translateX(-50%); z-index: 2; opacity: 0; visibility: hidden; pointer-events: none; text-align: center; color: #fff; white-space: nowrap; transition: opacity .2s ease, visibility 0s .2s; }
 .mtxt.on { opacity: 1; visibility: visible; transition: opacity .2s ease, visibility 0s; }
-.mtxt::before { content: ""; position: absolute; z-index: -1; inset: -34px -150px; background: radial-gradient(closest-side, rgba(8, 10, 16, .70) 0%, rgba(8, 10, 16, .52) 55%, transparent 100%); }
-/* light mode: a frosted white glow behind dark text, with a soft glow in the moment colour (red for a bug, green for a rescue); the dark scrim is for dark mode only */
-:root[data-theme="light"] .mtxt { color: var(--ink); }
-:root[data-theme="light"] .mtxt::before { background: radial-gradient(closest-side, rgba(255, 255, 255, .94) 0%, rgba(255, 255, 255, .86) 60%, transparent 100%); }
-:root[data-theme="light"] #mtitle { text-shadow: 0 0 26px color-mix(in srgb, var(--hot) 45%, white); }
-#mtitle { top: 17%; font-size: 76px; line-height: 1.05; font-weight: 900; letter-spacing: -.01em; text-shadow: 0 2px 18px rgba(0, 0, 0, .5); }
+
+/* the glow sits only behind the letters (a text halo), never a cloud over the scene. Light: ink and a white halo; dark: light text and a dark halo.
+   The title wears the moment colour (red for a bug, green for a rescue); a dark red or green on the white halo is 5:1 or better. */
+:root[data-theme="light"] .mtxt { color: var(--ink); text-shadow: 0 0 2px #fff, 0 0 4px #fff, 0 0 9px #fff, 0 0 20px rgba(255, 255, 255, .95), 0 3px 10px rgba(20, 22, 28, .18); }
+:root[data-theme="dark"] .mtxt { color: #fff; text-shadow: 0 0 2px #05070e, 0 0 6px #05070e, 0 0 16px rgba(5, 7, 14, .9), 0 2px 14px rgba(0, 0, 0, .6); }
+#mtitle { top: 17%; font-size: 76px; line-height: 1.05; font-weight: 900; letter-spacing: -.01em; }
+:root[data-theme] #mtitle { color: var(--hot); }
 #mtitle::after { content: ""; display: block; height: 5px; width: 120px; margin: 10px auto 0; border-radius: 3px; background: var(--hot, var(--red)); }
 #mflow { top: calc(17% + 112px); font-size: 24px; font-weight: 700; }
-#maft { bottom: 22%; font-size: 30px; line-height: 1.25; font-weight: 700; }
-#maft span { display: block; }
-#mwall { position: absolute; left: 0; top: 0; z-index: 2; padding: 5px 14px; border-radius: 999px; font-size: 15px; font-weight: 800; letter-spacing: .06em; font-variant-caps: all-small-caps; color: #fff; background: var(--green); box-shadow: var(--shadow); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s ease, visibility 0s .2s; }
-#mwall.on { opacity: 1; visibility: visible; transition: opacity .2s ease, visibility 0s; }
+/* the aftermath sentence rides in the caption bar (a strip on top of the dock), not on the stage: the stage keeps its 8 words */
+#aft { --hot: var(--red); position: absolute; z-index: 6; left: 24px; right: 24px; top: -52px; display: flex; align-items: center; gap: 12px; padding: 9px 16px; background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--hot); border-radius: 12px; box-shadow: var(--shadow); font-size: 21px; line-height: 1.25; font-weight: 700; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .35s ease, visibility 0s .35s; }
+#aft.good { --hot: var(--green); }
+#aft.on { opacity: 1; visibility: visible; transition: opacity .35s ease, visibility 0s; }
+#aft small { flex: none; }
+#mwall { position: absolute; left: 0; top: 0; z-index: 2; padding: 5px 14px; border-radius: 999px; font-size: 15px; font-weight: 800; letter-spacing: .06em; font-variant-caps: all-small-caps; color: #fff; background: var(--green); box-shadow: var(--shadow); opacity: 0; visibility: hidden; pointer-events: none; }
+#mwall.on { opacity: 1; visibility: visible; } /* no fade: a half-faded chip is below AA contrast at the moment a paused frame is read */
 :root[data-theme="dark"] #mwall { color: #052e16; }
 #mcount { position: absolute; z-index: 2; right: 24px; bottom: 190px; padding: 3px 10px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; background: rgba(8, 10, 16, .62); border-radius: 999px; opacity: 0; transition: opacity .3s ease, transform .2s ease; pointer-events: none; }
 #mcount.on { opacity: 1; } #mcount.tick { transform: scale(1.14); }

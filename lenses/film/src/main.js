@@ -18,16 +18,6 @@ const el = (tag, props = {}, ...kids) => {
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 const DEPTHS = ["Story", "Connections", "Parts", "Why"];
 const words = (x, n) => { const w = String(x || "").trim().split(/\s+/).filter(Boolean); return w.length <= n ? w.join(" ") : w.slice(0, n).join(" ").replace(/[,;:.\s]+$/, ""); }; // the stage carries few words; the caption carries the sentence
-// the aftermath is one sentence: it goes on the stage in short lines (n words each, cut at a comma or a stop when there is one), so the whole sentence is read
-const lines = (x, n, max = 3) => {
-  let w = String(x || "").trim().split(/\s+/).filter(Boolean); const out = [];
-  while (w.length && out.length < max) {
-    if (w.length <= n) { out.push(w.join(" ")); break; }
-    let cut = n; for (let i = n - 1; i >= 2; i--) if (/[,;:.]$/.test(w[i - 1])) { cut = i; break; }
-    out.push(w.slice(0, cut).join(" ")); w = w.slice(cut);
-  }
-  return out;
-};
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
 async function start() {
@@ -152,8 +142,8 @@ async function start() {
     const sr = stageEl.getBoundingClientRect();
     const rel = (r) => ({ x: r.left - sr.left - 6, y: r.top - sr.top - 6, w: r.width + 12, h: r.height + 12 });
     const thin = $("app").classList.contains("thin");
-    const blocks = ["whatif", "actcard", "lock", "findchip", "drawer", "endcard", "whatifbanner", "mtitle", "mflow", "maft", "mwall", "mcount"].map((id) => $(id))
-      .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "lock", "mtitle", "mflow", "maft", "mwall", "mcount"].includes(n.id)) && !(thin && n.id === "whatif"))
+    const blocks = ["whatif", "actcard", "lock", "findchip", "drawer", "endcard", "whatifbanner", "mtitle", "mflow", "aft", "mwall", "mcount"].map((id) => $(id))
+      .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "lock", "mtitle", "mflow", "mwall", "mcount"].includes(n.id)) && !(thin && n.id === "whatif"))
       .map((n) => rel((n.id === "actcard" ? n.firstElementChild || n : n).getBoundingClientRect()));
     // the chrome overlays: the whole bars when they show, only the caption when they have faded to a thin bar
     for (const n of thin ? [$("now")] : [$("top"), $("dock")]) blocks.push(rel(n.getBoundingClientRect()));
@@ -279,7 +269,9 @@ async function start() {
     // target lock: about 2 s into the film the set powers up and the subject of the story is named (a few words)
     const clock0 = Math.max(0, M.since(M.beats[0], t)), subj = story.subject;
     const lockOn = !!subj && !actOn && !show && view.depth === 1 && !view.fixOn && b !== M.key.finding && b !== M.key.done && (view.calm ? b === M.beats[0] : clock0 >= 2 && clock0 < 7);
-    if (subj) { $("lockeye").textContent = "Target"; $("lockref").textContent = subj.ref; $("locksub").textContent = subj.severity || ""; }
+    // the card names the thing under test in the story's own plain words (the focus actor's name and role), not an id like a CVE number
+    const fa = A[story.focus] || null;
+    if (subj) { $("lockeye").textContent = "Target"; $("lockref").textContent = fa ? fa.name : subj.ref; $("locksub").textContent = fa ? fa.role || "" : subj.severity || ""; }
     $("lock").classList.toggle("on", lockOn);
     // the moment (momentAt): colour isolation is drawn by the world; here the title, the effect, the aftermath line, the one flash
     const bad = !!(mo && (mo.beat.finding || mo.beat.result === "fail" || mo.beat.severity));
@@ -288,14 +280,13 @@ async function start() {
     const txt = (id, on, v) => { const n = $(id); if (on && n.textContent !== v) n.textContent = v; n.classList.toggle("on", on); };
     txt("mtitle", titleOn, titleOn ? words(mo.title, 3) : "");
     txt("mflow", show && mp === "reveal" && !!mo.effect, show && mo.effect ? words(mo.effect, 5) : "");
-    // the aftermath sentence: short lines (8 words at most each) and it stays 2.5 s longer, so it can be read to the end
-    const cb = M.key.moment, lingerOn = !mo && !!cb && !!cb.moment.aftermath && view.depth === 1 && !view.fixOn && t > cb.t + 2.5 && t <= cb.t + 5 && !M.at(t).beat.finding && player.playing;
-    const aft = show && mp === "aftermath" && !!mo.aftermath ? mo.aftermath : lingerOn ? cb.moment.aftermath : "", al = lines(aft, 8);
-    if (aft && $("maft").dataset.v !== aft) { $("maft").dataset.v = aft; $("maft1").textContent = al[0] || ""; $("maft2").textContent = al[1] || ""; $("maft3") && ($("maft3").textContent = al[2] || ""); }
-    $("maft").classList.toggle("on", !!aft);
+    // the aftermath sentence rides in the caption bar (the strip above the dock) through the pull-out, the held wide shot and the slow ease away (world.moment keeps the aftermath through that tail)
+    const aft = show && mp === "aftermath" && !!mo.aftermath ? mo.aftermath : "";
+    if (aft && $("aft").textContent !== aft) $("aft").textContent = aft;
+    $("aft").classList.toggle("on", !!aft); $("aft").classList.toggle("good", !!aft && !bad);
     // the wall that held: the words "Stops here" sit on its front edge while it glows green
     const wp = show && mp === "aftermath" && bad ? world.wallPoint() : null, mw = $("mwall");
-    mw.classList.toggle("on", !!wp);
+    mw.classList.toggle("on", !!wp && !(mo.tail && world.tail < 0.8)); // it leaves first when the wide shot starts to ease away
     if (wp) { const sw = stageEl.clientWidth, sh = stageEl.clientHeight; mw.style.transform = "translate(" + Math.round(Math.max(70, Math.min(sw - 70, wp.x))) + "px," + Math.round(Math.max(90, Math.min(sh - 200, wp.y))) + "px) translate(-50%, -50%)"; }
     // one flash per moment, at the freeze frame (the player holds story time for 0.3 s: player.freezeP 0..1). Never in calm.
     const fp = player.freezeP;

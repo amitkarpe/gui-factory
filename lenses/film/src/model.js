@@ -38,6 +38,14 @@ export function buildModel(story) {
     prepare: first((b) => b.type === "prepare"),
     tryBeat: first((b) => b.type === "try"),
   };
+  // the failing requests: when the climax says "four of ten ... requests ..." the set shows ten request dots and four turn red. The numbers come only from the story's own words, and only when it says requests (never a server count from prose).
+  const NUMS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+  const numOf = (w) => (/^\d+$/.test(w) ? +w : NUMS[w.toLowerCase()]);
+  const fm = key.moment && /\b(\d+|[a-z]+) of (\d+|[a-z]+)(?: [a-z]+)? requests?\b/i.exec(key.moment.plain || "");
+  const fleet = fm && numOf(fm[1]) > 0 && numOf(fm[2]) >= numOf(fm[1]) && numOf(fm[2]) <= 12 ? { bad: numOf(fm[1]), n: numOf(fm[2]) } : null;
+  // the rescue: the last later moment that says what came back (an effect, and not a finding or a failure); the red towers turn green from there
+  const goodBeat = (b) => !(b.finding || b.result === "fail" || b.severity);
+  key.rescue = fleet ? [...beats].reverse().find((b) => b.t > key.moment.t && b.moment && b.moment.effect && goodBeat(b)) || null : null;
 
   // beat clock: for time t, which beat, how far through it (0..1), and "rs" = seconds since its start at 1x with the hold
   const seg = beats.map((b, i) => {
@@ -69,7 +77,7 @@ export function buildModel(story) {
   }
 
   const layout = layoutSet(story, { kids, roots, parts, focusNode });
-  return { story, P, A, ids, kids, roots, beats, stages, D, focus, focusNode, parts, path, fix, key, at, since, layout, parentOf };
+  return { story, P, A, ids, kids, roots, beats, stages, D, focus, focusNode, parts, path, fix, key, fleet, at, since, layout, parentOf };
 }
 
 // ---- layout: boxes for areas, networks and nodes; a tower of slabs for the focus node's parts ----
