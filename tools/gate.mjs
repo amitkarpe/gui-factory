@@ -12,6 +12,7 @@ import { serve } from "./serve.mjs";
 import { cspFindings, cspMetas, noticesFindings } from "./static-checks.mjs";
 import { backgroundLuminance } from "./png.mjs";
 import { stateAt, holdSeconds, nowText } from "../blocks/story/stateAt.mjs";
+import { momentAt, RESCUE } from "../blocks/story/moment.mjs";
 import { parseStory, checkStoryPath } from "../blocks/story/load.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
@@ -26,7 +27,7 @@ const RULE = {
   NON_GET: "H4", FETCH_OFFSITE: "H4", WEBSOCKET: "H4", EVENTSOURCE: "H4", BEACON: "H4", RTC: "H4", FORM_SUBMIT: "H4",
   NAVIGATION: "H4", PRECONNECT: "H4", WINDOW_OPEN: "H4", CSP_MISSING: "H4", CSP_WEAK: "H4", CSP_VIOLATION: "H4",
   PAYLOAD: "H5", FOREIGN_TEXT: "H6", STORY_LOAD: "H6",
-  CONTRACT: "contract", STATE: "contract", NOW: "contract", PHASE: "contract", SEEK_VS_PLAY: "contract", DEPTH: "contract",
+  CONTRACT: "contract", RESCUE_TITLE_EARLY: "contract", STATE: "contract", NOW: "contract", PHASE: "contract", SEEK_VS_PLAY: "contract", DEPTH: "contract",
   R1_FIT: "R1", R3_NOW_SIZE: "R3", R3_NOW_MOVES: "R3", R5_DEFAULT: "R5", R5_HOLD: "R5",
   R6_PAUSE: "R6", R6_STILL: "R6", R6_KEYS: "R6", R6_SCRUB: "R6",
   R14_OVERLAP: "R14", R14_OVERFLOW: "R14", R14_SMALL_TEXT: "R14", STAGE_EMPTY: "R14",
@@ -436,6 +437,20 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
     await lens("seek", +(climax.t - 0.25).toFixed(2));
     await frames2(page);
     await check("anticipation");
+  }
+
+  // 5c. Inside a rescue while red items remain (momentAt().titleOn is false): the moment title waits for the last one to turn green.
+  // A lens marks the element that shows its moment title with data-moment-title (docs/STORY-FORMAT.md, "Moments"); none = nothing to check.
+  for (const r of story.beats.filter((b) => b.moment && b.moment.type === "rescue" && b.moment.items)) {
+    for (const dt of [0.3, RESCUE.impact + 0.3]) {
+      const t = +(r.t + dt).toFixed(2), m = momentAt(story, t);
+      if (!m || m.titleOn !== false) continue;
+      stateLabel = `rescue ${t}`;
+      await lens("seek", t);
+      await frames2(page);
+      const titles = await page.evaluate((NS) => window[NS + "Shown"]("[data-moment-title]").map((e) => (e.textContent || "").trim()).filter(Boolean), NS);
+      if (titles.length) fail("RESCUE_TITLE_EARLY", storyPath, `rescue ${t}`, `t=${t}: ${m.failingNow} of ${m.items.total} ${m.items.label} still red, but the moment title "${titles[0].slice(0, 40)}" is on screen`);
+    }
   }
 
   // 6. Every depth, at the finding (or the middle).
