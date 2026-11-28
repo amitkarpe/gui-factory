@@ -4,10 +4,10 @@
   import Panel from "./Panel.svelte";
   import { layout, H, RING_R, WALL_R } from "./layout";
   import { scene, timings } from "./scene";
-  import { momentDraw, restCam, sm } from "./moment";
+  import { momentDraw, restCam, fitCam, climaxAhead, sm } from "./moment";
   // The shared blocks (bundled at build): the strict story loader, stateAt, and the one player clock.
   // @ts-ignore
-  import { loadStory, storyPathFrom, stateAt, totals, momentRate } from "../../../blocks/story/index.mjs";
+  import { loadStory, storyPathFrom, stateAt, totals, momentRate, FOUND, RESCUE } from "../../../blocks/story/index.mjs";
   // @ts-ignore
   import { createPlayer } from "../../../blocks/player/player.mjs";
   // @ts-ignore
@@ -41,29 +41,48 @@
     if (!S || !L) return { z: 1, cx: 0, cy: 0, tilt: 0 };
     if (panelOpen) return { z: 1, cx: L.W / 2, cy: H / 2, tilt: 0 }; // Explore: the map holds still beside the panel
     const r = restCam(S, L, t, { calm, pt: calm ? 0 : pt }, H);
-    if (!mo) return r;
-    const k = sm(mo.k), m = mo.cam;
-    return { z: r.z + (m.z - r.z) * k, cx: r.cx + (m.cx - r.cx) * k, cy: r.cy + (m.cy - r.cy) * k, tilt: m.tilt * k };
+    const fit = (c: any, top: number, bot = 8) => fitCam(L, c, { cw, ch, ms }, top, bot);
+    // A climax's zoom is relative to the biggest ring that fits under the safe band (1.0 = the end of the push-in): the ring grows 15% over the
+    // anticipation, pulls back 10% at the reveal and a little more in the aftermath. Before the anticipation the camera eases from the rest to the smaller
+    // starting ring (PRE), so the push-in starts settled. A found / rescue moment eases its camera in over its impact: no cut.
+    const zRef = fit({ z: 9, cx: L.W / 2, cy: H / 2, tilt: 0 }, 56, 8 + 10).z;
+    // a rescue is a calm fix: the camera keeps where it looks and only leans in a little (no swing back to the middle of the map)
+    const goal = (d: any) => { const c = d.cam; return d.type === "climax" ? { ...c, z: zRef * (c.z / 1.15) } : d.tone === "ok" ? { ...c, cx: r.cx, cy: r.cy } : c; };
+    const mix2 = (g: any, k: number) => ({ z: r.z + (g.z - r.z) * k, cx: r.cx + (g.cx - r.cx) * k, cy: r.cy + (g.cy - r.cy) * k, tilt: g.tilt * k });
+    if (!mo) {
+      const ah = !calm && !fix ? climaxAhead(S, t) : null;
+      if (!ah) return fit(r, 56);
+      const d0 = momentDraw(S, L, ah.ta + 1e-4, { calm, fix, pt, freezeP: null, stepR: RING_R + 20, reqs: st!.requests }, H);
+      return d0 ? fit(mix2(goal(d0), ah.k), 56 + 36 * sm(d0.titleO), 8 + 10 * sm(ah.k)) : fit(r, 56);
+    }
+    const climax = mo.type === "climax", live = climax && mo.phase !== "aftermath";
+    // found / rescue: the camera eases in over 0.9 story s from the beat (the impact is only 0.15 s for a find), never a cut
+    const W = !climax && mo.tone === "ok" ? RESCUE : FOUND, el = mo.phase === "impact" ? mo.p * W.impact : W.impact + mo.p * W.reveal;
+    const k = live ? 1 : sm(climax ? mo.k : Math.min(mo.k, sm(el / 0.9)));
+    const c = mix2(goal(mo), k);
+    // the whole wall stays in the stage, under a 56 px safe band (the thin bar); while a title shows the band is deeper, so the title has clear space above the ring
+    return fit(c, 56 + 36 * sm(mo.titleO), 8 + (c.tilt > 0.5 ? 10 : 0));
   });
+  const ms = $derived(L ? Math.min(cw / L.W, ch / H) : 1);
   const camCss = $derived.by(() => {
     if (!L) return "";
     const ms = Math.min(cw / L.W, ch / H), ox = (cw - L.W * ms) / 2, oy = (ch - H * ms) / 2;
     const sx = ox + cam.cx * ms, sy = oy + cam.cy * ms;
     return `transform:translate(${(cw / 2).toFixed(1)}px,${(ch / 2).toFixed(1)}px) perspective(1800px) rotateX(${cam.tilt.toFixed(2)}deg) scale(${cam.z.toFixed(4)}) translate(${(-sx).toFixed(1)}px,${(-sy).toFixed(1)}px)`;
   });
-  // where the title goes: centred over the ring, above the wall, so it never lies across the cause line (screen px in the stage)
+  // where the title goes: centred over the ring, its bottom edge 40 px inside the wall's top, never under the 48 px safe band at the top of the stage (screen px)
+  const titleFs = $derived(Math.max(28, Math.min(48, cw * 0.033)));
   const titleAt = $derived.by(() => {
     if (!L) return { x: 0, y: 0 };
-    const ms = Math.min(cw / L.W, ch / H), ox = (cw - L.W * ms) / 2, oy = (ch - H * ms) / 2, R = L.wall ? WALL_R + 14 : RING_R + 30;
-    const sx = ox + cam.cx * ms, sy = oy + cam.cy * ms;
-    const X = cw / 2 + cam.z * (ox + L.focus.x * ms - sx), Y = ch / 2 + cam.z * (oy + (L.focus.y - R) * ms - sy);
-    return { x: Math.max(160, Math.min(cw - 160, X)), y: Math.max(84, Y) };
+    const R = L.wall ? WALL_R : RING_R + 30, X = cw / 2 + cam.z * ms * (L.focus.x - cam.cx), Wt = ch / 2 + cam.z * ms * (L.focus.y - cam.cy) - R * cam.z * ms;
+    const half = Math.min(cw / 2 - 8, (Math.min(26, (mo?.title || "").length) * 0.55 * titleFs + 112) / 2);
+    return { x: Math.max(half, Math.min(cw - half, X)), y: Math.max(Wt + 40, 52 + titleFs * 1.05 + 26) };
   });
   const words = (x: string, n: number) => { const w = (x || "").split(/\s+/).filter(Boolean); return w.length > n ? w.slice(0, n).join(" ") : w.join(" "); };
   // the full header folds to the thin bar while the title shows, so it never covers the title (also when paused or on hover)
   const titleOn = $derived(!!mo && mo.titleO > 0.01 && !!mo.title);
   const hudOpen = $derived(!folded && !titleOn);
-  const toneCss = $derived(mo ? (mo.tone === "ok" ? "var(--ok)" : mo.tone === "found" ? "var(--scope)" : "var(--proof)") : "var(--proof)");
+  const toneCss = $derived(mo ? (mo.tone === "ok" ? "var(--ok)" : mo.tone === "found" ? "var(--scope)" : mo.tone === "cause" ? "var(--accent)" : "var(--proof)") : "var(--proof)");
   const flash = $derived(!mo || calm ? 0 : mo.flash);
   const progress = $derived(S ? Math.max(0, Math.min(1, t / (S.duration || 1))) : 0);
   const stage = $derived(S && st ? S.stages.find((s: any) => s.id === st.stage) : null);
@@ -155,11 +174,11 @@
     <section class="stage" class:open={panelOpen}>
       <div class="arena-wrap" bind:clientWidth={cw} bind:clientHeight={ch}>
         <div class="cam" data-wow="stage" style={camCss}>
-          <Arena {S} {L} {sc} {t} pt={calm ? 0 : pt} {depth} {calm} {fix} {dark} {sel} {mo} dimmed={ended} onselect={(id) => { sel = id; panelOpen = true; if (depth === 1) depth = 2; }} />
+          <Arena {S} {L} {sc} {t} pt={calm ? 0 : pt} {fz} {depth} {calm} {fix} {dark} {sel} {mo} dimmed={ended} onselect={(id) => { sel = id; panelOpen = true; if (depth === 1) depth = 2; }} />
         </div>
         {#if flash > 0}<div class="flash" aria-hidden="true" style="opacity:{(flash * 0.6).toFixed(3)}"></div>{/if}
         {#if mo && mo.titleO > 0.01 && mo.title}
-          <div class="scrim" class:ok={mo.tone === "ok"} class:found={mo.tone === "found"} aria-hidden="true" style="opacity:{mo.titleO.toFixed(3)};left:{titleAt.x.toFixed(0)}px;top:{titleAt.y.toFixed(0)}px"><h2>{words(mo.title, 3)}</h2></div>
+          <div class="scrim" class:ok={mo.tone === "ok"} class:found={mo.tone === "found"} aria-hidden="true" style="opacity:{mo.titleO.toFixed(3)};left:{titleAt.x.toFixed(0)}px;top:{titleAt.y.toFixed(0)}px"><h2 style="font-size:{titleFs.toFixed(1)}px">{words(mo.title, 3)}</h2></div>
         {/if}
 
         <!-- the thin top bar: the phase and the counters while the story plays; the full header when paused or on hover / focus -->
@@ -227,7 +246,7 @@
         <p class="now" data-wow="now">{st.now}</p>
       </section>
       <div class="mline" aria-live="off">
-        {#if mo?.cap}<span class="mk" class:ok={mo.tone === "ok"} class:found={mo.tone === "found"}>{mo.cap.label}</span><span class="mt">{mo.cap.text}</span>{/if}
+        {#if mo?.cap}<span class="mk" class:ok={mo.tone === "ok"} class:found={mo.tone === "found"} class:cause={mo.tone === "cause"}>{mo.cap.label}</span><span class="mt">{mo.cap.text}</span>{/if}
       </div>
       <div class="ctrlrow" class:folded>
         <div class="ctrl" bind:this={ctrlEl}></div>
@@ -261,11 +280,13 @@
      Dark: a soft dark scrim behind white text. */
   .scrim { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, -100%); margin-top: -2px; padding: 12px 56px 14px; text-align: center; white-space: nowrap;
     background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.72) 55%, rgba(255, 255, 255, 0) 100%); }
-  .scrim h2 { margin: 0; font-size: clamp(30px, 3.9vw, 56px); line-height: 1.05; font-weight: 850; letter-spacing: -0.02em; color: var(--proof-ink); text-shadow: 0 0 10px #fff, 0 0 22px #fff, 0 1px 0 #fff; }
+  .scrim h2 { margin: 0; line-height: 1.05; font-weight: 850; letter-spacing: -0.02em; color: var(--proof-ink); text-shadow: 0 0 10px #fff, 0 0 22px #fff, 0 1px 0 #fff; }
   .scrim.ok h2 { color: var(--ok-ink); }
   .scrim.found h2 { color: var(--scope-ink); }
   :global(:root[data-theme="dark"]) .scrim { background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(8, 12, 26, 0.8) 0%, rgba(8, 12, 26, 0.6) 55%, rgba(8, 12, 26, 0) 100%); }
-  :global(:root[data-theme="dark"]) .scrim h2 { color: #ffffff; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6); }
+  :global(:root[data-theme="dark"]) .scrim h2 { color: var(--proof); text-shadow: 0 0 3px #080c1a, 0 0 8px #080c1a, 0 0 16px #080c1a, 0 2px 18px rgba(0, 0, 0, 0.7); }
+  :global(:root[data-theme="dark"]) .scrim.ok h2 { color: var(--ok); }
+  :global(:root[data-theme="dark"]) .scrim.found h2 { color: var(--scope); }
 
   .hud { position: absolute; z-index: 4; left: 14px; top: 12px; max-width: calc(100% - 200px); display: flex; align-items: center; gap: 14px; padding: 7px 14px 7px 12px; border-radius: 999px;
     background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid color-mix(in srgb, var(--line-strong) 45%, transparent); box-shadow: 0 6px 22px var(--shadow); }
@@ -296,6 +317,7 @@
   .now { margin: 0; font-size: 26px; line-height: 1.22; font-weight: 650; letter-spacing: -0.012em; max-width: 1300px; }
   .mline { height: 26px; flex: none; display: flex; align-items: center; gap: 10px; padding-left: 182px; font-size: 15px; }
   .mk { font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; padding: 2px 10px; border-radius: 999px; background: var(--proof-soft); color: var(--proof-ink); border: 1px solid var(--proof); }
+  .mk.cause { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
   .mk.ok { background: var(--ok-soft); color: var(--ok-ink); border-color: var(--ok); }
   .mk.found { background: color-mix(in srgb, var(--scope) 16%, var(--surface)); color: var(--scope-ink); border-color: var(--scope); }
   .mt { color: var(--ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
