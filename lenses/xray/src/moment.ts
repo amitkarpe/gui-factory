@@ -39,12 +39,14 @@ export interface MFrame {
   seq: string[]; inParts: string[]; // route on the map (node ids), path parts inside (part ids)
   inside: boolean; // the dive goes into the focus node
   win: boolean; // t is inside the climax window (the beats 1 to 5)
-  hot: boolean; // the moment has struck (from the impact on): only then may anything show red. The kit's `hot` flag, until it lands: phase !== "anticipation"
+  hot: boolean; // the moment has struck (from the impact on): only then may anything show red (the kit's `hot` flag)
+  rescue: boolean; // a rescue moment: green token on the path, green rings, no flash
+  shock2: number; // the second ring of a rescue, 0..1 (-1 = none)
 }
 
 export const NO_MOMENT = (): MFrame => ({
   m: null, climax: false, iso: 0, d: 0, zoom: 1, mapC: -1, inC: -1, mapE: -1, inE: -1, flash: 0, shock: -1, impacted: false, struck: false, blocked: false, open: 0, orbit: 0, hit: 0, afterP: 0,
-  titleOn: 0, title: "", line: "", stage: "", nodes: new Set(), parts: new Set(), tNode: null, tPart: null, seq: [], inParts: [], inside: false, win: false, hot: false,
+  titleOn: 0, title: "", line: "", stage: "", nodes: new Set(), parts: new Set(), tNode: null, tPart: null, seq: [], inParts: [], inside: false, win: false, hot: false, rescue: false, shock2: -1,
 });
 
 /** [from, to] story seconds of the whole climax (anticipation to the end of the aftermath), or null. */
@@ -68,7 +70,7 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   if (o.fix) f.afterP = 0;
   if (!m) return f;
   f.m = m; f.climax = m.type === "climax"; f.win = f.climax;
-  f.hot = (m as any).hot ?? m.phase !== "anticipation";
+  f.hot = m.hot;
   const places = world.places, actorName = story.actors?.[m.actor]?.name || m.actor, targetName = places[m.target]?.name || m.target;
 
   // Focus: the places of the moment, their map nodes and the parts inside.
@@ -85,6 +87,21 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   const hasMap = f.seq.length >= 2, hasIn = f.inside;
   const motion = !o.calm; // calm: no shake, no glitch, no drift; the zoom is a cut
 
+  if (m.type === "rescue") {
+    // Rescue: the good news. The green token runs the path in the impact, then two green rings spread from the target in the reveal.
+    // It never flashes and never shakes: the rings are outlines, and at 2x and up or in calm mode the state is shown without motion.
+    f.rescue = true;
+    f.iso = 0.3 * m.k;
+    f.zoom = 1 + (motion ? 0.06 : 0.03) * m.k;
+    f.titleOn = m.k;
+    f.line = m.phase === "impact" ? `Cause: ${(m as any).cause}` : m.aftermath || "";
+    f.stage = words(m.title, 3);
+    f.flash = 0;
+    if (!o.calm) f.mapC = m.phase === "impact" ? m.p : -1;
+    if (!o.calm && !o.still && m.phase === "reveal") { f.shock = m.p; f.shock2 = m.p > 0.25 ? (m.p - 0.25) / 0.75 : -1; }
+    f.hit = m.phase === "reveal" ? 0.6 * (1 - m.p) : 0;
+    return f;
+  }
   if (!f.climax) {
     // Found: impact (0.15 s) then reveal (1 s) in story time. A short zoom on the target, a light grey, the title on the scene.
     f.iso = 0.55 * m.k;

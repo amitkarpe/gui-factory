@@ -262,6 +262,13 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
   const effW = effText ? measure(effText, `700 14px ${FONT}`) + 22 : 0;
   const mEff = s("g", { class: "m-eff", visibility: "hidden" }, s("rect", { x: -effW / 2, y: -13, width: effW, height: 26, rx: 13 }), s("text", { x: 0, y: 5, "text-anchor": "middle" }, effText));
   const mShock = s("rect", { class: "m-shock", rx: 14, visibility: "hidden" });
+  const mShock2 = s("rect", { class: "m-shock", rx: 14, visibility: "hidden" });
+  // The servers behind the struck box ("four of ten ..." in the story): small marks, grey until the impact, red from it, green at the rescue.
+  const srv = world.servers, SZ = 9, GAP = 4;
+  const srvEls = srv ? Array.from({ length: srv.total }, () => s("rect", { class: "srv", width: SZ, height: SZ, rx: 2, visibility: "hidden" })) : [];
+  const srvTitle = srv ? s("title", {}, `${srv.bad} of ${srv.total} servers`) : null;
+  const srvG = srv ? s("g", { class: "srv-g", role: "img" }, srvTitle!, ...srvEls) : null;
+  const srvState: string[] = [];
   const pulseEls = Array.from({ length: 6 }, () => s("circle", { class: "m-pulse", r: 5, visibility: "hidden" }));
   // The effect pill keeps clear of every box and label, and inside the stage (under the buttons and above the bottom strip): the nearest free spot to (x, y + 26).
   const freeSpot = (ax: number, ay: number) => {
@@ -296,7 +303,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     }
     return { x: px, y: Math.max(top + 14, Math.min(bot - 14, py)) }; // also when no spot was free
   };
-  L.mk.append(mShock, mTrail, ...pulseEls, mTok, mEff);
+  L.mk.append(...(srvG ? [srvG] : []), mShock, mShock2, mTrail, ...pulseEls, mTok, mEff);
   const routeCache = new Map<string, { pts: { x: number; y: number }[]; len: number[]; total: number }>();
   const centre = (id: string) => ({ x: nodeBox[id].x + nodeBox[id].w / 2, y: nodeBox[id].y + nodeBox[id].h / 2 });
   const route = (a: string, b: string) => {
@@ -498,7 +505,7 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
       }
       fixTag?.setAttribute("visibility", blocked && mx.impacted ? "inherit" : "hidden");
     }
-    if (mx.win) { for (const el of [dot, selfRing, ping, nextLine, nextHead]) el.setAttribute("visibility", "hidden"); trail.setAttribute("d", ""); }
+    if (mx.win || mx.rescue) { for (const el of [dot, selfRing, ping, nextLine, nextHead]) el.setAttribute("visibility", "hidden"); trail.setAttribute("d", ""); }
     // The cause token travels the real path; the effect comes back along the same line.
     const rt = mx.seq.length >= 2 ? routeOfSeq(mx.seq) : null;
     const sm = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
@@ -521,12 +528,28 @@ export function buildMap(world: World, svg: SVGSVGElement, onSelect: (id: string
     } else mEff.setAttribute("visibility", "hidden");
     if (mx.m?.phase !== "aftermath") { mEff.style.opacity = ""; mTrail.style.opacity = ""; }
     const tn = mx.tNode && nodeBox[mx.tNode];
-    if (tn && mx.shock >= 0) {
-      const g = 6 + 70 * ease(mx.shock);
-      mShock.setAttribute("x", String(tn.x - g)); mShock.setAttribute("y", String(tn.y - g));
-      mShock.setAttribute("width", String(tn.w + g * 2)); mShock.setAttribute("height", String(tn.h + g * 2));
-      mShock.setAttribute("opacity", (0.85 * (1 - mx.shock)).toFixed(2)); mShock.setAttribute("visibility", "inherit");
-    } else mShock.setAttribute("visibility", "hidden");
+    const ringAt = (el: SVGElement, q: number) => {
+      if (tn && q >= 0) {
+        const g = 6 + 70 * ease(q);
+        el.setAttribute("x", String(tn.x - g)); el.setAttribute("y", String(tn.y - g));
+        el.setAttribute("width", String(tn.w + g * 2)); el.setAttribute("height", String(tn.h + g * 2));
+        el.setAttribute("opacity", (0.85 * (1 - q)).toFixed(2)); el.setAttribute("visibility", "inherit");
+      } else el.setAttribute("visibility", "hidden");
+    };
+    ringAt(mShock, mx.shock); ringAt(mShock2, mx.shock2);
+    // The servers: grey, then red at the impact (the first `bad` of them), then green one by one at the rescue.
+    if (srv && srvG) {
+      const n = nodeBox[srv.node], on2 = f.bi >= (firstTouch[srv.node] ?? 0) && f.depth <= 2;
+      srvG.setAttribute("visibility", on2 ? "inherit" : "hidden");
+      const w0 = srv.total * SZ + (srv.total - 1) * GAP;
+      srvEls.forEach((el, i) => {
+        el.setAttribute("x", (n.x + n.w / 2 - w0 / 2 + i * (SZ + GAP)).toFixed(1)); el.setAttribute("y", (n.y + n.h + 8).toFixed(1));
+        const bad = i < srv.bad;
+        const st = !bad ? "" : f.t >= srv.to + (i / srv.bad) * 0.5 ? "ok" : f.t >= srv.from ? "bad" : "";
+        if (srvState[i] !== st) { srvState[i] = st; el.setAttribute("class", "srv" + (st ? " srv-" + st : "")); }
+        el.setAttribute("visibility", "inherit");
+      });
+    }
     // The dead zone: every real request is a small pulse along its link. Nothing is invented.
     pulseEls.forEach((el, i) => {
       const pl = on && mx.win ? undefined : f.pulses[i];

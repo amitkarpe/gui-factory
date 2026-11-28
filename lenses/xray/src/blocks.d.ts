@@ -9,7 +9,7 @@ export function mountControls(root: HTMLElement, p: any, opts?: { keys?: boolean
 export function prefersCalm(): boolean;
 export function exposeLens(p: any, o: { onDepth: (n: number) => void; onCalm: (on: boolean) => void; labels?: () => any[]; depth?: number; calm?: boolean }): { depth: number; calmOn: boolean; setDepth(n: number): void; setCalm(on: boolean): void };
 export function holdSeconds(story: any, beat: any): number;
-export function momentAt(story: any, t: number): { type: "climax" | "found"; beat: any; index: number; phase: "anticipation" | "impact" | "reveal" | "aftermath"; p: number; k: number; actor: string; target: string; path: string[]; effect: string | null; title: string; aftermath: string | null; focus: string[] } | null;
+export function momentAt(story: any, t: number): { type: "climax" | "found" | "rescue"; hot: boolean; cause: string; beat: any; index: number; phase: "anticipation" | "impact" | "reveal" | "aftermath"; p: number; k: number; actor: string; target: string; path: string[]; effect: string | null; title: string; aftermath: string | null; focus: string[] } | null;
 export function pulsesAt(story: any, t: number): { beat: any; index: number; from: string; to: string; place: string | null; p: number }[];
 export const MOMENT: { slow: number; before: number; after: number; freeze: number; aftermath: number; ramp: number };
 export const FOUND: { impact: number; reveal: number };

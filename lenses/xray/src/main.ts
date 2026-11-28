@@ -254,7 +254,7 @@ function start(story: any) {
     // Red from a climax and from a failed step until a later step that went well (the story's own `result`), then green.
     let lastRes = ""; for (const rb of resultBeats) if (rb.t <= t) lastRes = rb.result;
     // Nothing is red before the impact (the caption still tells the cause then): the cause token and the path are amber until the moment strikes.
-    const tone = mx.win && !mx.hot ? "warm" : baseTone === "bad" || (mx.win && mx.m?.type === "climax") || lastRes === "fail" ? "bad" : "good";
+    const tone = mx.m?.type === "rescue" ? "good" : mx.win && !mx.hot ? "warm" : baseTone === "bad" || (mx.win && mx.m?.type === "climax") || lastRes === "fail" ? "bad" : "good";
     if (document.documentElement.dataset.tone !== tone) document.documentElement.dataset.tone = tone;
     // The proof is one continuous zoom into the focus box (depth 2, then 3): the dive follows the moment, not the beat list.
     const diving = ui.manual === null && mx.win && mx.inside;
