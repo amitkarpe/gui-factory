@@ -693,6 +693,14 @@
    "set": {
     "beats.3.plain": "The engineer says it is fine, for the development account only."
    }
+  },
+  {
+   "name": "beat before a climax says all clear",
+   "code": "MOMENT_ANTICIPATION",
+   "from": "goal 4 iteration 4",
+   "set": {
+    "beats.3.plain": "The engineer says all clear, for the development account only."
+   }
   }
  ],
  "allowed": [

@@ -19,7 +19,7 @@ const RESERVED = new Set(["constructor", "prototype", "tostring", "valueof", "ha
   "propertyisenumerable", "tolocalestring", "__proto__", "__definegetter__", "__definesetter__", "__lookupgetter__", "__lookupsetter__"]);
 
 // Words that say "all is well": a beat with one of them must not be on screen during the anticipation of a climax that has no cause.
-const CALM_WORDS = ["fine", "healthy", "ok", "okay", "safe", "pass", "passes", "passed"];
+const CALM_WORDS = ["fine", "healthy", "ok", "okay", "safe", "pass", "passes", "passed", "clear", "good", "normal", "stable", "green"];
 
 const validators = {};
 function validator(version) {
@@ -186,9 +186,12 @@ export function ruleErrors(s) {
   const climax = climaxes[0];
   if (climax && climax.moment.cause === undefined) {
     const start = climax.t - MOMENT.before * MOMENT.slow; // story seconds
-    const before = s.beats.filter((b) => b !== climax && b.t <= start + 1e-6).pop();
-    const calm = before && tokens(before.plain).find((w) => CALM_WORDS.includes(w));
-    if (calm !== undefined) out.push(err("MOMENT_ANTICIPATION", "beats." + s.beats.indexOf(before) + ".plain", "this line is on screen while the climax builds, but it says \"" + calm + "\"; build tension, or give the climax a cause"));
+    // every beat on screen from the start of the anticipation to the climax: the one running at the start, and any that begins inside the window
+    const others = s.beats.filter((b) => b !== climax && b.t < climax.t), running = others.filter((b) => b.t <= start + 1e-6).pop();
+    for (const before of others.filter((b) => b === running || b.t > start + 1e-6)) {
+      const calm = tokens(before.plain).find((w) => CALM_WORDS.includes(w));
+      if (calm !== undefined) out.push(err("MOMENT_ANTICIPATION", "beats." + s.beats.indexOf(before) + ".plain", "this line is on screen while the climax builds, but it says \"" + calm + "\"; build tension, or give the climax a cause"));
+    }
   }
 
   // time: play clock t, real clock time

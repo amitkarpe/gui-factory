@@ -78,10 +78,10 @@ function start(story: any) {
   const endWrap = h("div", { class: "end-wrap" });
   const scan = h("div", { class: "scan", "aria-hidden": "true" });
   // One camera wraps the three scenes: a slow drift, a push-in at the moment, a pull-out after (all from t).
-  const cam = h("div", { class: "cam" }, sMap, sInside, sX, sWhy);
+  const cam = h("div", { class: "cam", "data-wow": "stage" }, sMap, sInside, sX, sWhy);
   const stageLine = h("p", { class: "stage-line", "aria-hidden": "true" });
   const mTitle = h("div", { class: "m-title" }, h("span", { class: "m-title-t" }));
-  const stage = h("main", { class: "stage", "data-wow": "stage" }, scan, cam, slam, h("div", { class: "stage-head" }, depthTag, nextChip, banner), stageLine, mTitle, endWrap);
+  const stage = h("main", { class: "stage" }, scan, cam, slam, h("div", { class: "stage-head" }, depthTag, nextChip, banner), stageLine, mTitle, endWrap);
 
   // Side panel
   const depthBtns = DEPTHS.map((d, i) => {

@@ -90,6 +90,17 @@ test("a climax with a cause may follow a beat that says fine (the caption shows 
   assert.deepEqual(checkStoryText(text, "ops-change.story.js"), []);
 });
 
+test("a calm beat that starts inside the 0.5 s window before a climax is caught too", () => {
+  const doc = JSON.parse(JSON.stringify(BASE));
+  const climax = doc.beats[4], mid = JSON.parse(JSON.stringify(doc.beats[3]));
+  delete mid.moment; mid.id = "mid-window"; mid.t = +(climax.t - 0.2).toFixed(2); mid.plain = "All clear for now.";
+  doc.beats.splice(4, 0, mid);
+  const text = "window.STORY = " + JSON.stringify(doc, null, 2) + ";\n";
+  const found = checkStoryText(text, "ops-change.story.js").filter((f) => f.code === "MOMENT_ANTICIPATION");
+  assert.equal(found.length, 1);
+  assert.equal(found[0].path, "beats.4.plain");
+});
+
 test("the case list covers R2's ported cases", () => {
   const r2 = [...CASES.cases, ...CASES.allowed].filter((c) => c.from.startsWith("R2") && !c.from.includes("positive"));
   assert.equal(r2.length, 33 + 8, "33 schema and 8 reference cases from R2 (one, two done beats, is now allowed)");

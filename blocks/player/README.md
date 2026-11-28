@@ -30,7 +30,7 @@ const lens = exposeLens(p, { onDepth: (n) => draw(p.state()), onCalm: (on) => dr
 | `state()` | `{t, beatId, stage, now, depth, calm, playing, speed, mode}`; `t, beatId, stage, now` equal `stateAt(t)` |
 | `labels()` | Canvas and WebGL lenses: their drawn label boxes `[{x, y, w, h, text}]` in CSS pixels (pass `labels` to `exposeLens`). DOM lenses: `[]` |
 
-The page also marks: `data-wow="now"` (shows `now`), `data-wow="phase"` (shows the stage name), `data-wow="theme"` (one click: light/dark), `data-wow="calm"` (the Calm switch), `data-wow="label"` (labels, for the overlap check), `data-wow="finding"`, `data-wow="primary"` (the play button).
+The page also marks: `data-wow="now"` (shows `now`), `data-wow="phase"` (shows the stage name), `data-wow="theme"` (one click: light/dark), `data-wow="calm"` (the Calm switch), `data-wow="label"` (labels, for the overlap check), `data-wow="stage"` (the scene only: the box that holds the labelled shapes, never the header, the caption bar or the controls; the gate counts labels in it), `data-wow="finding"`, `data-wow="primary"` (the play button).
 
 Keys: Space play/pause, Left/Right previous/next beat, Up/Down speed, Home/End. A focused slider keeps its own arrows; Space on it plays and pauses. `onPlayerKey(p, event)` is the handler.
 

@@ -38,9 +38,9 @@ const CRITIC = ["R7", "R10", "R11", "R12", "R13"];
 const NOT_CHECKED = ["R2", "R4", "R8", "R9", "R12 cold-user trial", "R15 (beyond the a11y engine)", "R19"];
 
 // A stage frame needs at least this many labelled shapes (STAGE_EMPTY): visible leaf elements that hold text (HTML or SVG), shown at
-// opacity 0.3 or more, outside the chrome (Now, phase, buttons, controls, end numbers). Picked from the three lenses as committed:
-// the sparsest sampled frame of any of them (Film, deploy-rollback, the 5 s state while the scene is still opening) has two, so one leaves a margin of one. Zero is an empty stage. The run record has the lowest count seen (labelledMin).
-const MIN_LABELLED = 1;
+// opacity 0.3 or more, INSIDE the [data-wow="stage"] element (the scene only; header, footer, caption bar and controls are outside it).
+// Two, so a blank slab (0) and a lone title over an empty grid (1) fail. The run record has the lowest count seen (labelledMin, labelledAt).
+const MIN_LABELLED = 2;
 
 // Signs of code, payloads, secrets or raw traffic (H5). Visible text, titles, labels and alt text are scanned.
 const PAYLOAD = [/<\?php/i, /\b(passthru|eval|exec|system|popen)\s*\(/i, /\/bin\/(ba)?sh\b/, /\brm\s+-rf\b/, /\bcurl\s+-/, /\bwget\s+http/i,
@@ -183,10 +183,11 @@ async function pageFacts(page) {
     // Label, toast and control boxes (R14).
     const items = [...document.querySelectorAll('[data-wow="label"],[data-wow="toast"],button,[role="button"],input,select')].filter(vis);
     const boxes = items.map((e) => ({ ...box(e), text: (e.innerText || e.getAttribute("aria-label") || e.tagName).slice(0, 40), over: e.matches('[data-wow="label"]') && e.scrollWidth > e.clientWidth + 1 }));
-    const chrome = '[data-wow="now"],[data-wow="phase"],[data-wow="total"],[data-wow="theme"],[data-wow="calm"],button,[role="button"],input,select,label,.controls';
+    // Labelled shapes (STAGE_EMPTY): leaf text only inside the visible stage element, never the page chrome or caption bar.
+    const stages = [...document.querySelectorAll(`[data-wow="stage"]`)].filter(vis), skip = '[data-wow="now"],[data-wow="phase"],[data-wow="total"],[data-wow="theme"],[data-wow="calm"]';
     let labelled = 0;
-    for (const e of document.querySelectorAll("body *")) {
-      if (e.children.length || !(e.textContent || "").trim() || e.closest(chrome) || !vis(e)) continue;
+    for (const st of stages) for (const e of st.querySelectorAll("*")) {
+      if (e.children.length || !(e.textContent || "").trim() || e.closest(skip) || !vis(e)) continue;
       let op = 1; for (let n = e; n; n = n.parentElement) op *= parseFloat(getComputedStyle(n).opacity);
       if (op >= 0.3) labelled++;
     }
@@ -252,8 +253,8 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
   async function check(label) {
     stateLabel = label;
     let f = await pageFacts(page);
-    // A Now or phase element that is mid-fade is not yet "visible": look once more before failing.
-    if (!f.nowVisible || !f.phaseVisible) { await page.waitForTimeout(450); f = await pageFacts(page); }
+    // A Now or phase element, or a scene, that is mid-fade is not yet "visible": look once more before failing.
+    if (!f.nowVisible || !f.phaseVisible || f.labelled < MIN_LABELLED) { await page.waitForTimeout(450); f = await pageFacts(page); }
     if (!f.state) { fail("CONTRACT", storyPath, label, "__lens.state() failed"); return f; }
     const want = stateAt(story, f.state.t);
     if (f.state.beatId !== want.beatId || f.state.stage !== want.stage || f.state.now !== want.now) fail("STATE", storyPath, label, `state() at t=${f.state.t.toFixed(2)} is ${f.state.beatId}/${f.state.stage}, stateAt is ${want.beatId}/${want.stage}`);

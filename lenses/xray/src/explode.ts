@@ -187,7 +187,7 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
 
     // Slabs: the lowest first, so a higher one covers it. The callouts fade in once the gaps are wide enough to hold them.
     const obstacles: Rect[] = [];
-    const callOn = clamp01((open - 0.6) / 0.3);
+    const callOn = 0.4 + 0.6 * clamp01((open - 0.6) / 0.3); // never below 0.4: the layer names are on the slab from the first frame (no blank slab)
     slabs.map((_, i) => i).sort((a, b) => z(a) - z(b)).forEach((i) => gSlabs.append(slabEls[i].g));
     slabs.forEach((sl, i) => {
       const e = slabEls[i], zi = z(i), c = corners(zi), cb = corners(zi - THICK);
@@ -205,7 +205,7 @@ export function buildExplode(world: World, root: HTMLElement): Exploded {
     });
 
     // Cards on the layer that broke, lifted off it as the box opens. Lit as the token reaches them.
-    const cardsOn = clamp01((open - 0.45) / 0.4), cvis = cardsOn > 0.15 ? "inherit" : "hidden";
+    const cardsOn = 0.4 + 0.6 * clamp01((open - 0.45) / 0.4), cvis = cardsOn > 0.15 ? "inherit" : "hidden";
     const rects: Record<string, Rect> = {};
     cardEls.forEach((e) => {
       const c = e.c, x0 = c.x - CW / 2, x1 = c.x + CW / 2, y0 = c.y - CH / 2, y1 = c.y + CH / 2, zt = zb + lift + CT;
