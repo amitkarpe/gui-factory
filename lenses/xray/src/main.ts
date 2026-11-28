@@ -239,6 +239,12 @@ function start(story: any) {
 
   // ---------- render: everything from t ----------
   let lastExplainKey = "", lastEnd = false, wasDiving = false;
+  // While the map zooms through during the dive its boxes grow past the stage (the stage clips them) and are not for clicking: they leave the tab order and the control list until the map is back.
+  let mapNodesOff = false;
+  const setMapNodesOff = (off: boolean) => {
+    if (off === mapNodesOff) return; mapNodesOff = off;
+    sMap.querySelectorAll(".node").forEach((n) => { if (off) { n.removeAttribute("role"); n.removeAttribute("tabindex"); } else { n.setAttribute("role", "button"); n.setAttribute("tabindex", "0"); } });
+  };
   const endT = world.done ? world.done.t : D;
   function render() {
     const t = clock.t;
@@ -283,10 +289,10 @@ function start(story: any) {
       const d = mx.d, xm = smoothS((d - 0.28) / 0.3), sIn = onX ? sX : sInside, mapOut = xm >= 1, inOut = xm <= 0;
       sMap.style.transform = `scale(${(1 + 1.6 * smoothS(d)).toFixed(3)})`; sMap.style.opacity = (1 - xm).toFixed(3); sMap.style.visibility = mapOut ? "hidden" : "visible";
       // The map's own labels leave (hidden, not just faint) before the stack's labels arrive: two sets of labels are never on one spot.
-      toggle(stage, "lab-map-off", xm >= 0.15); toggle(stage, "lab-x-off", xm < 0.3);
+      toggle(stage, "lab-map-off", xm >= 0.15); toggle(stage, "lab-x-off", xm < 0.3); setMapNodesOff(xm >= 0.15);
       sIn.style.transform = `scale(${(0.74 + 0.26 * smoothS(d)).toFixed(3)})`; sIn.style.opacity = xm.toFixed(3); sIn.style.visibility = inOut ? "hidden" : "visible";
       (onX ? sInside : sX).style.visibility = "hidden"; // the other one stays out (the depth class would show the parts panel)
-    } else { toggle(stage, "lab-map-off", false); toggle(stage, "lab-x-off", false); for (const sc of [sMap, sInside, sX]) {
+    } else { toggle(stage, "lab-map-off", false); toggle(stage, "lab-x-off", false); setMapNodesOff(false); for (const sc of [sMap, sInside, sX]) {
       // Leaving the dive is a cut, not the depth animation: the scene must not slide back from its zoomed size.
       if (wasDiving) sc.style.transition = "none";
       sc.style.transform = ""; sc.style.opacity = ""; sc.style.visibility = "";
