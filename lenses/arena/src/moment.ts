@@ -4,7 +4,7 @@
 // a punch-in), reveal (the effect travels back, the title lies on the scene), aftermath (pull-out, blast radius, the wall that held).
 import { WALL_R, PART_R, RING_R, type Layout, type P } from "./layout";
 // @ts-ignore: plain JS block
-import { momentAt, pulsesAt, PULSE, REQUEST_TYPES, MOMENT } from "../../../blocks/story/index.mjs";
+import { momentAt, pulsesAt, PULSE, REQUEST_TYPES, MOMENT, RESCUE } from "../../../blocks/story/index.mjs";
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export const sm = (x: number) => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -150,7 +150,7 @@ export function serversAt(S: any, L: Layout, t: number, fix: boolean): { dots: S
     const a = -Math.PI / 2 + Math.PI / SRV_N + (i * 2 * Math.PI) / SRV_N, k = SRV_BAD.indexOf(i);
     let s: Server["s"] = "ok", pop = 0;
     if (k >= 0) {
-      const tn = ro.tStart + (k + 1) * nGap, tg = ro.tFix + 0.2 + k * gGap;
+      const tn = ro.tStart + (k + 1) * nGap, tg = ro.tFix + RESCUE.impact + k * gGap; // the green token arrives, then the dots turn back one by one
       if (t >= tg) s = "ok"; else if (t >= ro.tBad - 1e-6) s = "bad"; else if (t >= tn) s = "new";
       for (const e of [tn, ro.tBad, tg]) pop = Math.max(pop, 1 - Math.min(1, Math.abs(t - e) / 0.5));
     }
@@ -163,7 +163,7 @@ export function warnAt(S: any, L: Layout, t: number, fz: number | null, fix: boo
   const ro = fix ? null : rolloutOf(S, L);
   if (!ro || t < ro.tBad - 1e-6) return 0;
   const on = sm((t - ro.tBad + (fz == null ? 0.1 : 0.1 * fz)) / 0.3);
-  return t < ro.tFix ? on : on * (1 - sm((t - ro.tFix - 0.3) / 0.6));
+  return t < ro.tFix ? on : on * (1 - sm((t - ro.tFix - RESCUE.impact) / 0.6));
 }
 
 /** The wall circle (R px at scale 1) must stay whole in the stage, below a top band (the thin bar, then the title): the camera
@@ -194,7 +194,7 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
   if (!m) return null;
   const climax = m.type === "climax";
   // nothing is red before the impact: the kit's `hot` flag when it has one, else the phase
-  const hotFlag = (m as { hot?: unknown }).hot, heat: boolean = typeof hotFlag === "boolean" ? hotFlag : m.phase !== "anticipation";
+  const heat: boolean = m.hot;
   const pair = !!rolloutOf(S, L); // the climax is a failing release that a later moment rolls back: the wall does not hold it
   const actorTok = L.actorAt[m.actor] || null;
   const name = (id: string) => S.actors[id]?.name || S.places[id]?.short || S.places[id]?.name || id;
@@ -269,7 +269,7 @@ export function momentDraw(S: any, L: Layout, t: number, o: Opts, H: number): Mo
     iso = 0.4 * k;
     drawn = [];
     if (tone === "ok") { // the rescue: a green token runs the same path to the part that comes back (no flash); the rings close in
-      const u = sm(ph === "impact" ? 0.13 * p : 0.13 + 0.87 * Math.min(1, p / 0.8)), c = along(pl, u);
+      const u = sm(ph === "impact" ? p : 1), c = along(pl, u); // the kit: in a rescue the impact is the token's run along the path
       drawn = upTo(pl, u);
       cause = { x: c[0], y: c[1], trail: [0.04, 0.08, 0.13, 0.19, 0.26].map((d) => along(pl, Math.max(0, u - d))) };
     }
