@@ -1,7 +1,7 @@
 // Bad lens: the stub lens plus ONE planted fault, chosen by ?fault=<name>. The gate must FAIL every fault.
 // tools/test-gate.mjs runs them all and lists the fail code each one must produce.
 import { start } from "/tools/fixtures/stub-lens/stub.mjs";
-import { stateAt } from "/blocks/story/index.mjs";
+import { stateAt, momentAt } from "/blocks/story/index.mjs";
 
 // Remote addresses are built at run time on purpose: the static URL scan cannot see them, so only the runtime watchers can.
 const at = (...parts) => parts.join("");
@@ -86,6 +86,13 @@ switch (fault) {
     document.getElementById("now").textContent = a.now;
     document.getElementById("phase").textContent = a.stageName;
   }; break;
+  // Shows the moment title as soon as a rescue starts, with red servers left (the title must wait for the last one).
+  case "rescue-title-early": hook = (s) => {
+    let el = document.getElementById("mt");
+    if (!el) { el = document.createElement("p"); el.id = "mt"; el.dataset.momentTitle = ""; el.style.cssText = "position:absolute;left:24px;bottom:8px;margin:0;font-size:20px"; document.body.append(el); }
+    const m = ref && momentAt(ref.story, s.t);
+    el.textContent = m && m.type === "rescue" ? m.title : ""; el.hidden = !el.textContent;
+  }; break;
   case "": break;
   default: throw new Error("unknown fault " + fault);
 }
@@ -98,4 +105,4 @@ const lateError = once(() => console.error("planted fault: a console error late 
 const leave = once(() => { location.href = "/tools/fixtures/stub-lens/index.html"; });
 
 opt.renderHook = (s, lens) => hook(s, lens);
-start(opt).then((r) => { if (["ahead-in-play", "prefix-when-paused", "behind-in-play"].includes(fault)) { ref = r; r.player.on("play", () => { pausedAt = Infinity; r.render(); }); r.player.on("pause", () => { pausedAt = performance.now(); r.render(); setTimeout(r.render, 350); }); } }).catch((e) => { document.getElementById("now").textContent = "This story could not be loaded."; throw e; });
+start(opt).then((r) => { if (["ahead-in-play", "prefix-when-paused", "behind-in-play", "rescue-title-early"].includes(fault)) { ref = r; r.player.on("play", () => { pausedAt = Infinity; r.render(); }); r.player.on("pause", () => { pausedAt = performance.now(); r.render(); setTimeout(r.render, 350); }); } }).catch((e) => { document.getElementById("now").textContent = "This story could not be loaded."; throw e; });
