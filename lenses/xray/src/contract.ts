@@ -7,4 +7,4 @@ export { mountControls } from "/blocks/player/controls.mjs";
 export { exposeLens, prefersCalm } from "/blocks/player/lens.mjs";
 export type Story = any;
 // Moment kit (goal 4): the numbers for the climax and found beats. The lens only draws them.
-export { momentAt, pulsesAt, MOMENT, FOUND, PULSE } from "/blocks/story/moment.mjs";
+export { momentAt, pulsesAt, itemsAt, MOMENT, FOUND, RESCUE, ITEMS, PULSE } from "/blocks/story/moment.mjs";

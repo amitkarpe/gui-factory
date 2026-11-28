@@ -7,7 +7,7 @@
 // Found moment: impact and reveal only, a short zoom, no slow-mo.
 import { momentAt, MOMENT } from "./contract";
 import type { World } from "./model";
-import { clamp01, failingAt } from "./model";
+import { clamp01, failingAt, rescueTitleAt } from "./model";
 
 const smooth = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
 const words = (s: string, n: number) => { const w = s.trim().split(/\s+/); return w.length > n ? w.slice(0, n).join(" ") + "…" : w.join(" "); };
@@ -70,7 +70,12 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
   // After the aftermath the blast radius stays on the map: the story keeps what it learned.
   f.afterP = !w || !world.climax ? 0 : t > w[1] ? 1 : m && m.type === "climax" && m.phase === "aftermath" ? smooth((m.p - 0.3) / 0.65) : t > climaxT ? 0 : 0;
   if (o.fix) f.afterP = 0;
-  if (!m) return f;
+  if (!m) {
+    // After the rescue the moment is over, but its title stays a few seconds: the last server is green and the viewer reads the good news.
+    const e = world.items ? rescueTitleAt(world, t) : 0;
+    if (e > 0 && !o.fix) { f.title = world.items!.title; f.titleOn = e; }
+    return f;
+  }
   f.m = m; f.climax = m.type === "climax"; f.win = f.climax;
   f.hot = m.hot;
   const places = world.places, actorName = story.actors?.[m.actor]?.name || m.actor, targetName = places[m.target]?.name || m.target;
@@ -96,8 +101,9 @@ export function momentFrame(world: World, t: number, o: { calm: boolean; still: 
     f.iso = 0.3 * m.k;
     f.zoom = 1 + (motion ? 0.06 : 0.03) * m.k;
     // The title waits for the last item to turn healthy (the kit's `titleOn` / `failingNow` when it gives them, else the same count here): good news never shows over a red item.
-    const kitOn = (m as any).titleOn, kitFailing = (m as any).failingNow;
-    f.titleOn = m.phase === "reveal" && f.failing === 0 && !(typeof kitFailing === "number" && kitFailing > 0) && kitOn !== false && kitOn !== 0 ? smooth(m.p / 0.15) * (1 - smooth((m.p - 0.65) / 0.35)) : 0;
+    // The kit's titleOn is the rule (false while a red item is left); a story without `items` gives null, then the lens's own count (none) lets it show.
+    // With items the title then holds a few seconds past the moment (below); without items it keeps its own envelope.
+    f.titleOn = m.titleOn === null ? (m.phase === "reveal" ? smooth(m.p / 0.15) * (1 - smooth((m.p - 0.65) / 0.35)) : 0) : m.phase === "reveal" && m.titleOn ? rescueTitleAt(world, t) : 0;
     f.line = m.phase === "impact" ? `Cause: ${(m as any).cause}` : m.aftermath || "";
     f.stage = m.phase === "impact" ? "" : words(m.title, 3);
     f.flash = 0;

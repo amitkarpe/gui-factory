@@ -335,6 +335,7 @@ function start(story: any) {
     setText(mTitle.firstChild as Element, mx.title || "");
     mTitle.style.opacity = ti.toFixed(3);
     mTitle.style.visibility = ti > 0.01 ? "inherit" : "hidden";
+    mTitle.toggleAttribute("data-moment-title", ti > 0.01); // the gate reads this: a rescue title must not show while a red item is left
     // In the exploded view the title has its own clear band above the top layer (ink blue, red underline); elsewhere it finds the free space.
     const topSlot = xv.on && mx.climax;
     toggle(mTitle, "on-x", topSlot);
