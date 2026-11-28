@@ -2,8 +2,8 @@
 // Every lens draws the moment t from this, so a seek and natural play give the same screen.
 // The story object comes from goal 2's strict loader (./load.mjs); this file only reads it.
 
-// Beat types that count as a request (R2 section 4, R3 R11). One rule for every lens.
-export const REQUEST_TYPES = Object.freeze(["look", "probe", "try", "proof"]);
+import { REQUEST_TYPES, anticipationCause } from "./moment.mjs";
+export { REQUEST_TYPES };
 
 const EPS = 1e-6;
 
@@ -29,7 +29,7 @@ export function stageIndexAt(story, t) {
   return i;
 }
 
-// The one sentence a lens shows as "now". Before the first beat: the story goal.
+// The beat's sentence (before the first beat: the story goal). stateAt().now is this, except in a climax anticipation: its cause.
 export function nowText(story, beat) {
   return beat ? beat.plain : story.goal;
 }
@@ -47,7 +47,7 @@ export function stateAt(story, t) {
     t,
     beatId: beat ? beat.id : null,
     stage: stage.id,
-    now: nowText(story, beat),
+    now: anticipationCause(story, t) ?? nowText(story, beat),
     beat,
     index,
     stageIndex,

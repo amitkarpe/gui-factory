@@ -357,7 +357,7 @@ export function createWorld(model, canvas, bloomCanvas) {
   // reveal, then a pull-out to the whole set. Calm: a cut, no zoom.
   function momentCam(mo, r, calm, fp) {
     const ts = r.targetShot, ps = r.pathShot, p = mo.p;
-    if (mo.type === "found") return calm ? { ...ts, dist: ts.dist * 1.3 } : { ...ts, dist: ts.dist * 1.3, fov: 34 };
+    if (mo.type === "found" || mo.type === "rescue") return calm ? { ...ts, dist: ts.dist * 1.3 } : { ...ts, dist: ts.dist * 1.3, fov: 34 };
     if (calm) return mo.phase === "anticipation" ? null : mo.phase === "aftermath" ? wide : ts;
     if (mo.phase === "anticipation") { const s = blendShot(ps, ts, ease((p - 0.3) / 0.7)); s.dist *= 1 - 0.06 * p; return s; }
     if (mo.phase === "impact") { const s = { ...ts }; s.dist *= 0.94 - 0.05 * (fp == null ? 1 : out3(fp)); return s; }
@@ -425,13 +425,19 @@ export function createWorld(model, canvas, bloomCanvas) {
         const q = (T === causeTok ? r.cp : r.back).getPointAt(clamp01(u)); T.sp.position.copy(q); T.co.position.copy(q); T.sp.material.color.set(col); T.co.material.color.set(themeName === "light" ? col : "#ffffff");
         T.sp.material.opacity = 0.95; T.sp.visible = T.co.visible = true;
       };
+      if (mo.type === "rescue") { // the good news: a green token runs the same path, then green rings; never a flash
+        const run = ph === "impact" ? (calm ? 1 : ease(p)) : 1, fade = ph === "impact" ? 1 : k;
+        causeTube.geometry = r.causeGeo; causeMat.color.set(hot); causeMat.opacity = 0.9 * fade;
+        causeTube.geometry.setDrawRange(0, Math.max(6, Math.floor(run * SEG) * RADIAL * 6)); causeTube.visible = true;
+        if (ph === "impact" && !calm) tok(causeTok, run, hot);
+      }
       if (climax && (ph === "anticipation" || ph === "impact" || ph === "reveal" || ph === "aftermath")) {
         const u = ph === "anticipation" ? (calm ? 1 : ease(p)) : 1;
         causeTube.geometry = r.causeGeo; causeMat.color.set(hot); causeMat.opacity = (ph === "aftermath" ? 0.9 * (1 - p) : 0.9) * (ph === "anticipation" ? Math.min(1, 0.3 + k) : 1);
         causeTube.geometry.setDrawRange(0, Math.max(6, Math.floor(u * SEG) * RADIAL * 6)); causeTube.visible = true;
         if (ph === "anticipation") tok(causeTok, u, hot);
       }
-      if (mo.effect && (ph === "reveal" || ph === "aftermath")) {
+      if (mo.effect && mo.type !== "rescue" && (ph === "reveal" || ph === "aftermath")) {
         const u = ph === "reveal" ? (calm ? 1 : ease(p)) : 1;
         effTube.geometry = r.effGeo; effMat.color.copy(actCol); effMat.opacity = ph === "aftermath" ? 0.85 * (1 - p) : 0.85;
         effTube.geometry.setDrawRange(0, Math.max(6, Math.floor(u * SEG) * RADIAL * 6)); effTube.visible = true;
@@ -439,14 +445,14 @@ export function createWorld(model, canvas, bloomCanvas) {
       }
       // the target turns hot at the impact and stays so to the end of the aftermath
       if (r.tbox && (ph === "impact" || ph === "reveal" || ph === "aftermath")) {
-        const f = ph === "impact" ? (fp == null ? 1 : out3(fp)) : 1, a = (ph === "aftermath" ? 1 - 0.5 * p : 1) * f * (mo.tail ? k : 1);
+        const f = mo.type === "rescue" ? (ph === "impact" ? ease(p) : k) :  ph === "impact" ? (fp == null ? 1 : out3(fp)) : 1, a = (ph === "aftermath" ? 1 - 0.5 * p : 1) * f * (mo.tail ? k : 1);
         const b = r.tbox; hotBox.position.set(b.x, b.y + b.h / 2, b.z); hotBox.scale.set(b.w * 1.05, b.h * 1.08, b.d * 1.05);
         hotBox.material.color.copy(boxC); hotBox.material.opacity = (themeName === "light" ? 0.5 : 0.45) * a; hotBox.visible = true;
         hotGlow.position.copy(hotBox.position); hotGlow.scale.setScalar(Math.max(b.w, b.d) * 2.6); hotGlow.material.color.copy(boxC); hotGlow.material.opacity = 0.55 * a; hotGlow.visible = true;
       }
       // the blast radius: from the impact on, a dashed ring spreads on the ground around the target and stays through the aftermath
       if (r.tbox && (ph === "impact" || ph === "reveal" || ph === "aftermath")) {
-        const b = r.tbox, wbx = r.wall && L.get(r.wall), a = ph === "impact" ? (fp == null ? 1 : out3(fp)) * 0.5 : ph === "reveal" ? 0.5 + 0.5 * p : 1;
+        const b = r.tbox, wbx = r.wall && L.get(r.wall), a = mo.type === "rescue" ? 0.7 * (ph === "impact" ? ease(p) : k) : ph === "impact" ? (fp == null ? 1 : out3(fp)) * 0.5 : ph === "reveal" ? 0.5 + 0.5 * p : 1;
         let R = Math.max(b.w, b.d) * 1.15 + 2; if (wbx) R = Math.min(R, Math.min(b.x - (wbx.x - wbx.w / 2), wbx.x + wbx.w / 2 - b.x, b.z - (wbx.z - wbx.d / 2), wbx.z + wbx.d / 2 - b.z) - 0.4); // it never crosses the wall: capped by the target's distance to each edge
         const grow = calm ? 1 : 0.55 + 0.45 * out3(ph === "aftermath" ? 1 : ph === "reveal" ? p : 0);
         blast.position.set(b.x, b.y + 0.12, b.z); blast.scale.setScalar(Math.max(1, R * grow)); blast.rotation.set(-Math.PI / 2, 0, calm ? 0 : (ph === "reveal" ? p : 1 + p) * 0.9);
@@ -529,11 +535,12 @@ export function createWorld(model, canvas, bloomCanvas) {
       mo = { ...momentAt(story, tEnd), phase: "aftermath", p: 1, k: tailK, tail: true };
     }
     lastTail = tailK;
+    const rescueMo = key.rescue && fleet && !explore && depth === 1 && !fixOn ? momentAt(story, key.rescue.t) : null, rescueLead = rescueMo && !mo ? ease(clamp01((t - (key.rescue.t - 1.2)) / 1.2)) : 0;
     const rig = mo ? rigFor(mo) : null; lastMo = mo;
     const climax = !!mo && mo.type === "climax", mp = mo ? mo.phase : "", fp = view.freezeP == null ? null : view.freezeP;
-    const hot = rig && mp === "anticipation" ? pal.lit : rig && rig.tone === "bad" ? pal.find : pal.fix; // no red or green before the impact: the scene stays neutral
+    const hot = rig && !mo.hot ? pal.lit : rig && rig.tone === "bad" ? pal.find : pal.fix; // mo.hot (the kit): no red or green before the impact, the scene stays neutral
     // colour isolation: a fade never takes less than ISO_WALL seconds on the wall, at any speed (WCAG 2.3.1: no fast large-area change). Paused, a seek lands at once.
-    const isoTo = !mo ? 0 : (climax ? 1 : 0.55) * mo.k;
+    const isoTo = !mo || mo.type === "rescue" ? 0 : (climax ? 1 : 0.55) * mo.k;
     let iso = isoTo;
     if (view.playing && !calm && isoWall > 0 && wall > isoWall) { const step = Math.min(0.25, (wall - isoWall) / 1000) / ISO_WALL; iso = isoNow + Math.max(-step, Math.min(step, isoTo - isoNow)); }
     isoWall = wall; isoNow = iso; lastIso = iso;
@@ -544,7 +551,7 @@ export function createWorld(model, canvas, bloomCanvas) {
       const rt = key.rescue ? key.rescue.t : Infinity, redK = bt < 0 || t < bt ? 0 : t > bt ? 1 : fp == null ? 1 : out3(fp); // red from the impact on (it fades in over the 0.3 s freeze)
       fleet.g.scale.y = opening ? Math.max(0.001, out3((rs - 1.2) / 0.6)) : 1;
       for (const o of fleet.towers) {
-        const r = o.bad >= 0 ? redK : 0, gk = o.bad >= 0 && t >= rt ? clamp01((t - rt - 0.15 - o.bad * 0.25) / 0.3) : 0;
+        const r = o.bad >= 0 ? redK : 0, gk = o.bad >= 0 && t >= rt ? clamp01((t - rt - 0.3 - o.bad * 0.28) / 0.4) : 0; // one by one inside the rescue reveal (0.6 s impact, then 1.4 s): the last is green at +1.5 s
         o.mat.color.set(pal.fleet).lerp(fcol.set(pal.find), r).lerp(fcol2.set(pal.fix), gk);
         o.mat.emissive.copy(o.mat.color).multiplyScalar(0.28 * Math.max(r, gk));
         o.e.material.color.set(pal.fleetEdge).lerp(o.mat.color, Math.max(r, gk));
@@ -562,6 +569,7 @@ export function createWorld(model, canvas, bloomCanvas) {
       // quiet stretch: when nothing real has happened for 3 s, the camera drifts to the next actor to speak (the next beat's shot)
       if (!calm && !mo && i >= 0 && i + 1 < beats.length && rs > 3 && !pulsesAt(story, t).length) shot = blendShot(shot, shots[i + 1], 0.55 * ease((rs - 3) / Math.max(2, c.real - 3)));
       if (mo) { const cam = momentCam(mo, rig, calm, fp); if (cam) shot = blendShot(shot, cam, calm ? 1 : mo.k); }
+      else if (rescueLead > 0 && !calm) { const rr = rigFor(rescueMo); shot = blendShot(shot, momentCam(rescueMo, rr, false, null), rescueLead); } // the rescue never cuts: the camera moves to the row of servers in the 1.2 s before it
       // depth framing: a viewer action, eased over 0.6 s of wall time from whatever was on screen
       const want = depth >= 3 ? towerShot : depth === 2 ? wide : null;
       if (want !== depthShot.to) depthShot = { from: lastShot, to: want, at: wall };

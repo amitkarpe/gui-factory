@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { MOMENT, momentAt, momentRate, pulsesAt } from "../../blocks/story/index.mjs";
+import { MOMENT, RESCUE, momentAt, momentRate, pulsesAt, stateAt, anticipationCause } from "../../blocks/story/index.mjs";
 import { parseStory } from "../../blocks/story/load.mjs";
 import { createPlayer } from "../../blocks/player/player.mjs";
 
@@ -44,6 +44,39 @@ test("momentAt: the fields a lens draws from", () => {
   assert.deepEqual(m.focus, ["a", "tg", "pa", "mid"], "actor, target, then the path, without repeats");
   const f = momentAt(S, 10.05); // defaults: actor from the beat, path is the target, no effect, no aftermath
   assert.deepEqual({ actor: f.actor, path: f.path, effect: f.effect, aftermath: f.aftermath, focus: f.focus }, { actor: "a", path: ["tg"], effect: null, aftermath: null, focus: ["a", "tg"] });
+});
+
+test("momentAt: hot is false in the anticipation and true from the impact on; found is always hot", () => {
+  assert.equal(momentAt(S, 29.5).hot, false);
+  assert.equal(momentAt(S, 29.999).hot, false);
+  for (const t of [30, 30.2, 31.5, 32.5]) assert.equal(momentAt(S, t).hot, true, "t=" + t);
+  for (const t of [10, 10.5, 11.1]) assert.equal(momentAt(S, t).hot, true, "found at " + t);
+  const d = real("deploy-rollback.story.js"), c = d.beats.find((b) => b.moment && b.moment.type === "climax");
+  assert.equal(momentAt(d, c.t - 0.5).hot, false); assert.equal(momentAt(d, c.t).hot, true);
+});
+
+test("rescue: like found (impact then reveal, no slow-mo, hot), with a longer impact so the green token can travel the path", () => {
+  const R = story([beat("b0", 0), beat("r", 10, { moment: { type: "rescue", target: "tg", path: ["pa", "tg"], title: "Saved" } }), beat("end", 40)]);
+  assert.deepEqual({ ...RESCUE }, { impact: 0.6, reveal: 1.4 });
+  assert.equal(momentAt(R, 9.99), null);
+  const a = momentAt(R, 10); assert.deepEqual({ type: a.type, phase: a.phase, p: a.p, k: a.k, hot: a.hot }, { type: "rescue", phase: "impact", p: 0, k: 1, hot: true });
+  assert.ok(Math.abs(momentAt(R, 10.3).p - 0.5) < 1e-9 && momentAt(R, 10.3).phase === "impact");
+  const r = momentAt(R, 10.61); assert.equal(r.phase, "reveal"); assert.ok(r.p < 0.01);
+  assert.equal(momentAt(R, 11.9).phase, "reveal"); assert.equal(momentAt(R, 12.01), null);
+  assert.equal(momentRate(R, 10.3), 1, "a rescue never slows the clock");
+  const d = real("deploy-rollback.story.js"), b = d.beats.find((x) => x.moment && x.moment.type === "rescue");
+  assert.equal(momentAt(d, b.t + 0.2).type, "rescue"); assert.equal(momentAt(d, b.t + 0.2).aftermath, "Rollback to 2.3: errors back to zero.");
+});
+
+test("caption: stateAt().now is the climax cause in the anticipation only, and only when a cause exists", () => {
+  const C = story([beat("b0", 0, { plain: "Calm." }), { ...beat("c", 30, { plain: "Boom." }), moment: { ...CLIMAX, cause: "It got in." } }, beat("end", 50, { plain: "End." })]);
+  assert.equal(stateAt(C, 29.4).now, "Calm.");
+  for (const t of [29.5, 29.75, 29.999]) assert.equal(stateAt(C, t).now, "It got in.", "t=" + t);
+  for (const t of [30, 30.2, 31.5]) assert.equal(stateAt(C, t).now, "Boom.", "t=" + t);
+  assert.equal(anticipationCause(C, 29.8), "It got in."); assert.equal(anticipationCause(C, 30), null);
+  assert.equal(stateAt(S, 29.8).now, "x", "no cause: the beat's own line stays");
+  const d = real("deploy-rollback.story.js"), c = d.beats.find((x) => x.moment && x.moment.type === "climax");
+  assert.equal(stateAt(d, c.t - 0.3).now, c.moment.cause); assert.equal(stateAt(d, c.t).now, c.plain);
 });
 
 test("momentAt: k ramps in, holds at 1, ramps out", () => {
