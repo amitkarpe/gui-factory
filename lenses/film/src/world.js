@@ -290,20 +290,20 @@ export function createWorld(model, canvas, bloomCanvas) {
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
   Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: span * 3 }); sun.shadow.camera.updateProjectionMatrix();
   const wide = { x: cx, y: 1, z: cz + 1, dist: span * 1.08, az: -0.42, el: 0.6, fov: 40 };
-  // a fleet: when the climax says "four of ten", the ten servers stand as a row of small towers in front of the focus tower; the bad ones turn red at the impact
-  // and green again, one by one, at the rescue. Every number comes from the story's own words (model.fleet).
+  // the failing requests: when the climax says "four of ten user requests fail", ten request dots queue up in front of the focus tower, each with a short beam into it.
+  // The bad ones turn red at the impact and green again, one by one, at the rescue. Only requests, never servers: the count is the caption's own (model.fleet).
   const fleet = model.fleet && fb ? (() => {
-    const { n, bad } = model.fleet, gap = 1.0, w = 0.66, h = 1.7, z0 = fb.z + fb.d / 2 + 1.25, x0 = fb.x - (n - 1) * gap / 2;
+    const { n, bad } = model.fleet, gap = 1.1, r = 0.42, h = 1.3, z0 = fb.z + fb.d / 2 + 1.7, x0 = fb.x - (n - 1) * gap / 2;
     const g = new THREE.Group(); g.position.y = fb.y; scene.add(g);
-    const geo = new THREE.BoxGeometry(w, h, w), eg = new THREE.EdgesGeometry(geo);
+    const geo = new THREE.SphereGeometry(r, 24, 16), bgeo = new THREE.BoxGeometry(0.12, 0.12, 1.1);
     const badIdx = Array.from({ length: bad }, (_, k) => Math.floor((k + 0.5) * n / bad));
     const towers = Array.from({ length: n }, (_, j) => {
       const mat = new THREE.MeshLambertMaterial({ color: "#cdd6e2" }), m = new THREE.Mesh(geo, mat);
-      m.position.set(x0 + j * gap, h / 2, z0); m.castShadow = m.receiveShadow = true; g.add(m);
-      const e = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: "#2d3644" })); e.position.copy(m.position); g.add(e);
+      m.position.set(x0 + j * gap, h, z0); m.castShadow = m.receiveShadow = true; g.add(m);
+      const e = new THREE.Mesh(bgeo, new THREE.MeshBasicMaterial({ color: "#2d3644", transparent: true, opacity: 0.8 })); e.position.set(m.position.x, h, z0 - r - 0.55); g.add(e); // the beam into the tower
       return { m, mat, e, x: m.position.x, bad: badIdx.indexOf(j) }; // bad: its turn in the rollback, or -1
     });
-    return { g, towers, x: fb.x, y: fb.y + h / 2, z: z0, span: (n - 1) * gap + w };
+    return { g, towers, x: fb.x, y: fb.y + h, z: z0, span: (n - 1) * gap + 2 * r };
   })() : null;
   const fcol = new THREE.Color(), fcol2 = new THREE.Color();
   const crane = { ...wide, dist: span * 1.5, el: 0.95, az: -0.85 };
@@ -535,7 +535,7 @@ export function createWorld(model, canvas, bloomCanvas) {
       mo = { ...momentAt(story, tEnd), phase: "aftermath", p: 1, k: tailK, tail: true };
     }
     lastTail = tailK;
-    const rescueMo = key.rescue && fleet && !explore && depth === 1 && !fixOn ? momentAt(story, key.rescue.t) : null, rescueLead = rescueMo && !mo ? ease(clamp01((t - (key.rescue.t - 1.2)) / 1.2)) : 0;
+    const rescueMo = key.rescue && fleet && !explore && depth === 1 && !fixOn ? momentAt(story, key.rescue.t) : null, rescueW = rescueMo && (!mo || mo.type === "rescue") ? ease(clamp01(t < key.rescue.t ? (t - (key.rescue.t - 2)) / 2 : 1 - (t - (key.rescue.t + 1)) / 3)) : 0; // its own slow camera weight: in over 2 s, out over 3 s (never the zone edge)
     const rig = mo ? rigFor(mo) : null; lastMo = mo;
     const climax = !!mo && mo.type === "climax", mp = mo ? mo.phase : "", fp = view.freezeP == null ? null : view.freezeP;
     const hot = rig && !mo.hot ? pal.lit : rig && rig.tone === "bad" ? pal.find : pal.fix; // mo.hot (the kit): no red or green before the impact, the scene stays neutral
@@ -546,7 +546,7 @@ export function createWorld(model, canvas, bloomCanvas) {
     isoWall = wall; isoNow = iso; lastIso = iso;
     isoPending = Math.abs(iso - isoTo) > 1e-4;
 
-    // fleet: the bad servers turn red at the impact and green one by one at the rescue (a pure function of t)
+    // the request dots: the bad ones turn red at the impact and green one by one at the rescue (a pure function of t)
     if (fleet) {
       const rt = key.rescue ? key.rescue.t : Infinity, redK = bt < 0 || t < bt ? 0 : t > bt ? 1 : fp == null ? 1 : out3(fp); // red from the impact on (it fades in over the 0.3 s freeze)
       fleet.g.scale.y = opening ? Math.max(0.001, out3((rs - 1.2) / 0.6)) : 1;
@@ -568,8 +568,8 @@ export function createWorld(model, canvas, bloomCanvas) {
       if (!calm && i >= 0 && b !== key.done) { const pk = clamp01(rs / Math.max(2, c.real)); shot = { ...shot, dist: shot.dist * (1 - 0.06 * pk), az: shot.az + 0.045 * pk }; }
       // quiet stretch: when nothing real has happened for 3 s, the camera drifts to the next actor to speak (the next beat's shot)
       if (!calm && !mo && i >= 0 && i + 1 < beats.length && rs > 3 && !pulsesAt(story, t).length) shot = blendShot(shot, shots[i + 1], 0.55 * ease((rs - 3) / Math.max(2, c.real - 3)));
-      if (mo) { const cam = momentCam(mo, rig, calm, fp); if (cam) shot = blendShot(shot, cam, calm ? 1 : mo.k); }
-      else if (rescueLead > 0 && !calm) { const rr = rigFor(rescueMo); shot = blendShot(shot, momentCam(rescueMo, rr, false, null), rescueLead); } // the rescue never cuts: the camera moves to the row of servers in the 1.2 s before it
+      if (rescueW > 0 && !calm) shot = blendShot(shot, momentCam(rescueMo, rigFor(rescueMo), false, null), rescueW / (view.playing && view.speed > 1 ? view.speed : 1)); // the rescue never cuts: the camera eases to the row of servers before it and away after it; fast-forward shrinks that move to 1/speed (WCAG 2.3.1)
+      else if (mo) { const cam = momentCam(mo, rig, calm, fp); if (cam) shot = blendShot(shot, cam, calm ? 1 : mo.k); }
       // depth framing: a viewer action, eased over 0.6 s of wall time from whatever was on screen
       const want = depth >= 3 ? towerShot : depth === 2 ? wide : null;
       if (want !== depthShot.to) depthShot = { from: lastShot, to: want, at: wall };
@@ -578,7 +578,7 @@ export function createWorld(model, canvas, bloomCanvas) {
       else if (depthShot.from && dk < 1) shot = blendShot(depthShot.from, shot, dk);
       animating = dk < 1;
       // fast-forward (2x-8x): the camera follows the film through a wall-clock low-pass, so a quick sweep never reads as a flash (WCAG 2.3.1). Paused, it lands at once.
-      if (view.playing && view.speed > 1 && !calm && smoothShot && wall > smoothWall) shot = blendShot(smoothShot, shot, 1 - Math.exp(-Math.min(0.25, (wall - smoothWall) / 1000) / (0.08 * view.speed)));
+      if (view.playing && view.speed > 1 && !calm && smoothShot && wall > smoothWall) shot = blendShot(smoothShot, shot, 1 - Math.exp(-Math.min(0.25, (wall - smoothWall) / 1000) / (0.12 * view.speed)));
       smoothShot = shot; smoothWall = wall;
       lastShot = shot;
       applyShot(shot);

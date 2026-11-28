@@ -38,10 +38,10 @@ export function buildModel(story) {
     prepare: first((b) => b.type === "prepare"),
     tryBeat: first((b) => b.type === "try"),
   };
-  // a fleet: when the climax says "four of ten ..." the set shows ten small towers and four turn red. The numbers come only from the story's own words.
+  // the failing requests: when the climax says "four of ten ... requests ..." the set shows ten request dots and four turn red. The numbers come only from the story's own words, and only when it says requests (never a server count from prose).
   const NUMS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
   const numOf = (w) => (/^\d+$/.test(w) ? +w : NUMS[w.toLowerCase()]);
-  const fm = key.moment && /\b(\d+|[a-z]+) of (\d+|[a-z]+)\b/i.exec(key.moment.plain || "");
+  const fm = key.moment && /\b(\d+|[a-z]+) of (\d+|[a-z]+)(?: [a-z]+)? requests?\b/i.exec(key.moment.plain || "");
   const fleet = fm && numOf(fm[1]) > 0 && numOf(fm[2]) >= numOf(fm[1]) && numOf(fm[2]) <= 12 ? { bad: numOf(fm[1]), n: numOf(fm[2]) } : null;
   // the rescue: the last later moment that says what came back (an effect, and not a finding or a failure); the red towers turn green from there
   const goodBeat = (b) => !(b.finding || b.result === "fail" || b.severity);
