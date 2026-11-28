@@ -281,7 +281,7 @@ async function start() {
     const mo = world.moment, mp = mo ? mo.phase : "", show = !!mo && view.depth === 1 && !view.fixOn;
     // the title shows at the reveal, and at the impact when the film is paused or stepped to the beat (while it plays, the impact is a 0.3 s freeze with no title)
     // a rescue with a row of servers holds its title until the last one is green (world.fleet.doneAt, and the kit's titleOn when the story has it)
-    const wf = world.fleet, rescueFleet = show && mo.type === "rescue" && !!wf, greenAll = !rescueFleet || (t >= wf.doneAt && mo.titleOn !== false);
+    const wf = world.fleet, rescueFleet = show && mo.type === "rescue" && !!wf, greenAll = !rescueFleet || (t >= wf.doneAt && mo.titleOn !== false); // titleOn: the kit's rule, false while a server is still red
     const titleOn = show && !!mo.title && greenAll && (mp === "reveal" || (mp === "impact" && !player.playing));
     $("beattitle").style.visibility = titleOn ? "hidden" : ""; // while the title is on the scene the eyebrow does not repeat it; until then the eyebrow keeps it
     // act title: the first beat of a stage opens with a soft title for 1.5 s (never over a moment or the end card)
@@ -303,6 +303,7 @@ async function start() {
     stageEl.style.setProperty("--iso", world.iso.toFixed(3));
     const txt = (id, on, v) => { const n = $(id); if (on && n.textContent !== v) n.textContent = v; n.classList.toggle("on", on); };
     txt("mtitle", titleOn, titleOn ? words(mo.title, 3) : "");
+    $("mtitle").toggleAttribute("data-moment-title", titleOn); // the gate looks for the visible moment title (RESCUE_TITLE_EARLY)
     // the aftermath sentence rides in the caption bar (the strip above the dock) through the pull-out, the held wide shot and the slow ease away (world.moment keeps the aftermath through that tail)
     const aft = show && !!mo.aftermath && (mp === "aftermath" || (mo.type === "rescue" && (rescueFleet ? greenAll : mp === "reveal"))) ? mo.aftermath : ""; // a rescue's line shows as its last server turns green
     if (aft && $("aft").textContent !== aft) $("aft").textContent = aft;
@@ -324,7 +325,7 @@ async function start() {
     const endOn = (M.key.done ? t >= M.key.done.t : st.ended) && !view.fixOn;
     const F = M.key.finding, sf = M.since(F, t);
     // the counter: the request count in the quiet stretches; with a row of servers, "N failing" from the impact until it reaches 0 (the rescue counts it down)
-    const fOn = show && !!wf && ((mo.type === "climax" && mp !== "anticipation") || mo.type === "rescue"), nf = fOn ? world.failing(t) : 0;
+    const fOn = show && !!wf && ((mo.type === "climax" && mp !== "anticipation") || mo.type === "rescue"), nf = fOn ? (mo.failingNow != null && !mo.tail ? mo.failingNow : world.failing(t)) : 0; // the kit's failingNow
     const cnt = $("mcount"), cOn = fOn || (view.depth === 1 && !view.fixOn && !show && !endOn && st.requests > 0), cTxt = fOn ? nf + " failing" : st.requests + (st.requests === 1 ? " request" : " requests");
     if (cOn && cnt.textContent !== cTxt) { const had = cnt.textContent !== ""; cnt.textContent = cTxt; if (had && !view.calm) { cnt.classList.add("tick"); setTimeout(() => cnt.classList.remove("tick"), 180); } }
     cnt.classList.toggle("on", cOn); cnt.classList.toggle("fail", fOn && nf > 0); cnt.classList.toggle("ok", fOn && nf === 0);

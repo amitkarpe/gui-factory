@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { topOf } from "./model.js";
-import { momentAt, pulsesAt, MOMENT, RESCUE } from "./contract.js";
+import { momentAt, itemsAt, pulsesAt, MOMENT, RESCUE } from "./contract.js";
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
@@ -292,8 +292,9 @@ export function createWorld(model, canvas, bloomCanvas) {
   const wide = { x: cx, y: 1, z: cz + 1, dist: span * 1.08, az: -0.42, el: 0.6, fov: 40 };
   // the failing items (model.fleet, from the climax moment's `items`): a row of small server towers in front of the focus tower, each with a short beam into it.
   // The failing ones turn red at the impact and green again, one by one, at the rescue. A story that only says "four of ten user requests" gets the older row of request dots.
-  // Failing items turn green from FLEET_G0, one every FLEET_STEP s, each fading over FLEET_FADE s (story seconds after the rescue beat): `fleetDoneAt()` is when the last one is green.
-  const FLEET_G0 = 0.5, FLEET_STEP = 0.5, FLEET_FADE = 0.4;
+  // The kit counts the red ones down (itemsAt: one fewer at a time, 0 from ITEMS.fixedBy of the rescue reveal). A tower is fully green at the moment the count drops past it,
+  // after a FLEET_FADE s turn, so when the counter reads 0 the last tower is green and the title may show. A story without `items` (prose count only) keeps the old steps.
+  const FLEET_G0 = 0.5, FLEET_STEP = 0.5, FLEET_FADE = 0.25;
   const fleet = model.fleet && fb ? (() => {
     const { n, bad, kind } = model.fleet, server = kind === "server", gap = server ? 1.3 : 1.1, r = server ? 0.4 : 0.42, h = server ? 0.9 : 1.3, z0 = fb.z + fb.d / 2 + 1.7, x0 = fb.x - (n - 1) * gap / 2;
     const g = new THREE.Group(); g.position.y = fb.y; scene.add(g);
@@ -314,12 +315,23 @@ export function createWorld(model, canvas, bloomCanvas) {
     const xl = x0 - 0.9, xr = x0 + (n - 1) * gap + 0.9;
     return { g, towers, x: fb.x, y: fb.y + h, z: z0, span: (n - 1) * gap + 2 * r, bad, n, label: model.fleet.label, kind, top: fb.y + h * 2, pLabel: V(fb.x, fb.y + 0.15, z0 + 1.2), pCount: V(xr + 0.3, fb.y + h * 2 + 0.2, z0) };
   })() : null;
-  const fleetDoneAt = () => (key.rescue && fleet ? key.rescue.t + FLEET_G0 + (fleet.bad - 1) * FLEET_STEP + FLEET_FADE : Infinity);
-  // how many failing items are still failing at story time t (0 before the impact; the full count from the impact to the rescue; counts down one by one in the rescue)
+  const greenAt = fleet && key.rescue ? (() => { // story time each failing tower is fully green: when the kit's count first drops to bad-1-k
+    const r0 = key.rescue.t, end = r0 + RESCUE.impact + RESCUE.reveal, counted = !!itemsAt(story, r0), out = [];
+    for (let k = 0; k < fleet.bad; k++) {
+      let tt = r0 + FLEET_G0 + k * FLEET_STEP + FLEET_FADE;
+      if (counted) { tt = end; for (let x = r0; x <= end + 1e-9; x += 0.01) if (itemsAt(story, x).failing <= fleet.bad - 1 - k) { tt = +x.toFixed(2); break; } }
+      out.push(tt);
+    }
+    return out;
+  })() : [];
+  const fleetDoneAt = () => (greenAt.length ? greenAt[greenAt.length - 1] : Infinity);
+  // how many failing items are still red at story time t: the kit's itemsAt when the story counts them, else the same steps by hand
   const failingAt = (t, bt) => {
-    if (!fleet || t < bt) return 0;
+    if (!fleet) return 0;
+    const it = itemsAt(story, t); if (it) return it.failing;
+    if (t < bt) return 0;
     if (!key.rescue || t < key.rescue.t) return fleet.bad;
-    return fleet.towers.filter((o) => o.bad >= 0 && (t - key.rescue.t - FLEET_G0 - o.bad * FLEET_STEP) / FLEET_FADE < 0.5).length;
+    return greenAt.filter((g) => t < g).length;
   };
   // requests that flow along the path in a held aftermath: small dots, a pure function of t
   const FLOW = 14;
@@ -561,14 +573,18 @@ export function createWorld(model, canvas, bloomCanvas) {
       tailK = TAIL_FADE ? 1 - ease(clamp01((t - tEnd - TAIL_HOLD) / TAIL_FADE)) : 1;
       mo = { ...momentAt(story, tEnd), phase: "aftermath", p: 1, k: tailK, tail: true };
     } else if (!mo && rt >= 0 && fleet && !explore && depth === 1 && !fixOn && t > rEnd && t < rEnd + R_HOLD + R_FADE) {
-      const base = momentAt(story, rt + 1);
+      const base = momentAt(story, rEnd - 0.01); // the last moment of the reveal: every server green, the title on
       if (base && base.beat === key.rescue) { tailK = R_FADE ? 1 - ease(clamp01((t - rEnd - R_HOLD) / R_FADE)) : 1; mo = { ...base, phase: "reveal", p: 1, k: tailK, tail: true }; }
     }
+    // a found moment is at full strength at its impact (the kit); the lens eases it in over 0.6 s, so the camera and the grey-out never snap in one frame (WCAG 2.3.1: no large, fast luminance step)
+    if (mo && mo.type === "found" && !calm) mo = { ...mo, k: mo.k * ease(clamp01((t - mo.beat.t) / 0.6)) };
     lastTail = tailK;
     // the rescue never cuts: the camera eases to the row of servers in 2 s, holds it, pushes in once as the last tower turns green (when the title appears),
     // then pulls out to the end. It has its own weight, never the zone edge. Fast-forward shrinks the move to 1/speed (WCAG 2.3.1).
     const rescueMo = key.rescue && fleet && !explore && depth === 1 && !fixOn ? momentAt(story, key.rescue.t) : null, dn = fleetDoneAt();
-    const rescueW = rescueMo && (!mo || mo.type === "rescue") ? ease(clamp01((t - (rt - 2)) / 2)) * (1 - ease(clamp01((t - (dn + 1.4)) / 2.6))) : 0, rescuePush = ease(clamp01((t - (dn - 0.4)) / 1));
+    // while the rescue owns the camera it keeps it even at weight 0: no snap to the moment's own shot when the pull-out ends
+    const rescueOwn = !!rescueMo && (!mo || mo.type === "rescue");
+    const rescueW = rescueOwn ? ease(clamp01((t - (rt - 1)) / 4.4)) * (1 - ease(clamp01((t - (dn + 1.4)) / 2.6))) : 0, rescuePush = ease(clamp01((t - (dn - 0.4)) / 2.2));
     const rig = mo ? rigFor(mo) : null; lastMo = mo;
     const climax = !!mo && mo.type === "climax", mp = mo ? mo.phase : "", fp = view.freezeP == null ? null : view.freezeP;
     const hot = rig && !mo.hot ? pal.lit : rig && rig.tone === "bad" ? pal.find : pal.fix; // mo.hot (the kit): no red or green before the impact, the scene stays neutral
@@ -584,7 +600,7 @@ export function createWorld(model, canvas, bloomCanvas) {
       const rt = key.rescue ? key.rescue.t : Infinity, redK = bt < 0 || t < bt ? 0 : t > bt ? 1 : fp == null ? 1 : out3(fp); // red from the impact on (it fades in over the 0.3 s freeze)
       fleet.g.scale.y = opening ? Math.max(0.001, out3((rs - 1.2) / 0.6)) : 1;
       for (const o of fleet.towers) {
-        const r = o.bad >= 0 ? redK : 0, gk = o.bad >= 0 && t >= rt ? clamp01((t - rt - FLEET_G0 - o.bad * FLEET_STEP) / FLEET_FADE) : 0; // one by one inside the rescue reveal
+        const r = o.bad >= 0 ? redK : 0, gk = o.bad >= 0 && t >= rt ? clamp01((t - (greenAt[o.bad] - FLEET_FADE)) / FLEET_FADE) : 0; // one by one inside the rescue reveal
         o.mat.color.set(pal.fleet).lerp(fcol.set(pal.find), r).lerp(fcol2.set(pal.fix), gk);
         o.mat.emissive.copy(o.mat.color).multiplyScalar(0.28 * Math.max(r, gk));
         o.e.material.color.set(pal.fleetEdge).lerp(o.mat.color, Math.max(r, gk));
@@ -595,18 +611,28 @@ export function createWorld(model, canvas, bloomCanvas) {
     // camera
     if (!explore) {
       let s = i < 0 ? wide : shots[i];
-      const prev = i > 0 ? shots[i - 1] : crane;
-      const moveT = i === 0 ? Math.max(3.2, c.real) : 1.2; // the crane keeps moving for the whole first beat
-      let shot = calm ? s : blendShot(prev, s, ease(rs / moveT));
+      // a beat begins where the one before it ended: its slow push-in and its quiet-stretch drift toward this shot are carried over, not dropped (a snap of 6 to 11% of the distance at every beat would swing the screen's brightness)
+      const pushOf = (sh, hold, pk) => { const lg = clamp01((hold - 4) / 8); return { ...sh, dist: sh.dist * (1 - (0.06 + 0.05 * lg) * pk), az: sh.az + (0.045 + 0.07 * lg) * pk }; };
+      let prev = crane;
+      if (i > 0) {
+        const pb = beats[i - 1], hp = Math.max(2, model.at(pb.t + 1e-6).real), pd = pb === key.moment ? tEnd + TAIL_HOLD + TAIL_FADE : pb === key.rescue && fleet ? rEnd + R_HOLD + R_FADE : -Infinity;
+        const dw = !calm && hp > 3 ? 0.55 * ease((hp - 3) / Math.max(2, hp - 3)) * ease(clamp01((b.t - pd) / 1.5)) : 0;
+        prev = calm ? shots[i - 1] : blendShot(pushOf(shots[i - 1], hp, pb === key.done ? 0 : 1), shots[i], dw);
+      }
+      const moveT = i === 0 ? Math.max(3.2, c.real) : 2; // a beat's move takes 2 s, so a pan through the scene never swings the screen's brightness quickly // the crane keeps moving for the whole first beat
+      // the rescue beat keeps the previous shot while the rescue camera has the screen (one move, not two on top of each other), and takes its own shot as that camera lets go
+      let shot = calm ? s : blendShot(prev, s, ease(rs / moveT) * (b === key.rescue && rescueOwn ? 1 - rescueW : 1));
       // a slow push-in over every beat, so the picture is never still while the story holds (not on the end card)
-      if (!calm && i >= 0 && b !== key.done) { const hold = Math.max(2, c.real), pk = clamp01(rs / hold), lg = clamp01((hold - 4) / 8); shot = { ...shot, dist: shot.dist * (1 - (0.06 + 0.05 * lg) * pk), az: shot.az + (0.045 + 0.07 * lg) * pk }; } // a long hold (up to 12 s) drifts about twice as far, so a quiet stretch still moves
+      if (!calm && i >= 0 && b !== key.done) { const hold = Math.max(2, c.real); shot = pushOf(shot, hold, clamp01(rs / hold)); } // a long hold (up to 12 s) drifts about twice as far, so a quiet stretch still moves
       // and the camera breathes: a slow sway (about 1.7 degrees, a 7 s swing) on top, never in calm; the moment's camera takes over smoothly (it blends by mo.k)
-      if (!calm && i >= 0 && b !== key.done) shot = { ...shot, az: shot.az + 0.03 * Math.sin(clock * 0.9) + 0.014 * Math.sin(clock * 1.7 + 1), dist: shot.dist * (1 + 0.012 * Math.sin(clock * 0.6)) };
+      if (!calm && i >= 0 && b !== key.done) { const sw = 1 - Math.min(1, rescueW); shot = { ...shot, az: shot.az + sw * (0.03 * Math.sin(clock * 0.9) + 0.014 * Math.sin(clock * 1.7 + 1)), dist: shot.dist * (1 + sw * 0.012 * Math.sin(clock * 0.6)) }; } // no sway while the rescue camera has the shot: its own move is the only one
       // the last seconds before the climax: the camera starts to lean toward it (an 8% push and a small turn at a steady pace, ending at the anticipation's start)
       if (!calm && bt >= 0 && t < bt) { const pre = clamp01((t - (bt - 6)) / 5.5); shot = { ...shot, dist: shot.dist * (1 - 0.08 * pre), az: shot.az + 0.07 * pre }; }
       // quiet stretch: when nothing real has happened for 3 s, the camera drifts to the next actor to speak (the next beat's shot)
-      if (!calm && !mo && i >= 0 && i + 1 < beats.length && rs > 3 && !pulsesAt(story, t).length) shot = blendShot(shot, shots[i + 1], 0.55 * ease((rs - 3) / Math.max(2, c.real - 3)));
-      if (rescueW > 0 && !calm) { const rc = momentCam(rescueMo, rigFor(rescueMo), false, null); rc.dist *= 1 - 0.12 * rescuePush; shot = blendShot(shot, rc, rescueW / (view.playing && view.speed > 1 ? view.speed : 1)); }
+      // (after a climax or a rescue it starts only once that moment's tail has ended, and eases in over 1.5 s: no snap to the next shot when the tail's weight reaches 0)
+      const tailDone = b === key.moment ? tEnd + TAIL_HOLD + TAIL_FADE : b === key.rescue && fleet ? rEnd + R_HOLD + R_FADE : -Infinity;
+      if (!calm && !mo && i >= 0 && i + 1 < beats.length && rs > 3 && !pulsesAt(story, t).length) shot = blendShot(shot, shots[i + 1], 0.55 * ease((rs - 3) / Math.max(2, c.real - 3)) * ease(clamp01((t - tailDone) / 1.5)));
+      if (rescueOwn && !calm) { const rc = momentCam(rescueMo, rigFor(rescueMo), false, null); rc.dist *= 1 - 0.09 * rescuePush; shot = blendShot(shot, rc, rescueW / (view.playing && view.speed > 1 ? view.speed : 1)); }
       else if (mo) { const cam = momentCam(mo, rig, calm, fp); if (cam) shot = blendShot(shot, cam, calm ? 1 : mo.k); }
       // held means calm, not frozen: in the climax's aftermath and its tail the camera drifts about 2% of its distance per second (not in calm), and eases away with the tail
       if (!calm && fleet && mo && mo.type === "climax" && (mp === "aftermath" || mo.tail)) { const ds = Math.min(8, Math.max(0, t - (bt + MOMENT.after * MOMENT.slow))) * mo.k; shot = { ...shot, dist: shot.dist * (1 - 0.02 * ds), az: shot.az + 0.012 * ds }; }
