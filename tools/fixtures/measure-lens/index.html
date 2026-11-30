@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>measure fixture</title>
+<style>html,body{margin:0;background:#202020;overflow:hidden}#stage{position:fixed;inset:0}
+.q{position:absolute;top:0;height:100%;width:25%}#a{left:0}#b{right:0}#strobe{position:absolute;inset:0;display:none}#now{position:absolute;right:0;top:0;height:100%;width:25%}</style></head>
+<body>
+<!-- A lens that does nothing but what the measure tool checks (tools/test-measure.mjs). ?mode=still | quarter | strobe3 | strobe1.
+     quarter: the left quarter of the stage flips black/white every 0.25 s; the right quarter does the same under data-wow="now", which the tool masks. -->
+<main id="stage" data-wow="stage"><div class="q" id="a"></div><div id="strobe"></div><p id="now" data-wow="now" style="margin:0"></p></main>
+<script>
+const mode = new URLSearchParams(location.search).get("mode") || "still";
+let t = 0, speed = 1, playing = false, last = 0;
+window.__lens = {
+  state: () => ({ t, playing, speed }), seek: (x) => { t = x; }, play: () => { playing = true; }, pause: () => { playing = false; }, speed: (s) => { speed = s; },
+  depth: () => {}, calm: () => {}, labels: () => [],
+};
+const a = document.getElementById("a"), s = document.getElementById("strobe"), now = document.getElementById("now");
+const flip = (hz) => (Math.floor(performance.now() / 1000 * hz * 2) % 2 ? "#fff" : "#000");
+requestAnimationFrame(function f(ts) {
+  if (playing) t += ((ts - last) / 1000) * speed; last = ts;
+  if (mode === "quarter") { a.style.background = flip(2); now.style.background = flip(2); }
+  if (mode === "strobe3" || mode === "strobe1") { s.style.display = "block"; s.style.background = flip(mode === "strobe3" ? 3 : 1); }
+  requestAnimationFrame(f);
+});
+</script></body></html>
