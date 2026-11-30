@@ -4,8 +4,8 @@
 //   general flash : two opposing changes of relative luminance of 0.1 or more (10% of the maximum 1.0), the darker state below 0.80.
 //   red flash     : two opposing transitions, one to or from a state with R/(R+G+B) >= 0.8, the two states more than 0.2 apart in the
 //                   CIE 1976 UCS diagram (u'v'). R/(R+G+B) is tested on the encoded and on the linear values; a pixel is red if either is >= 0.8.
-//   transition    : the change between adjacent peaks and valleys of a pixel over time. Peaks and valleys are found with a 0.02 hysteresis;
-//                   two transitions in the same direction merge into one (a ripple on a fade is not a flash). A pixel's flashes in a window =
+//   transition    : the change between adjacent peaks and valleys of a pixel over time. Peaks and valleys are found with a hysteresis equal to the
+//                   size that counts (0.1 luminance, 0.2 u'v'), so a smaller ripple on a swing cannot hide it; two transitions in the same direction merge into one (a ripple on a fade is not a flash). A pixel's flashes in a window =
 //                   floor(transitions / 2).
 //   area          : a flash counts when at least 25% of some 341 x 256 CSS px rectangle flashes (concurrently, in the same 1 s window).
 //   count         : flashes in any 1 s window (the window ends at a frame). The limit WCAG gives is 3; ours is stricter: at most 2.
@@ -18,7 +18,7 @@
 export const LIMIT = 2; // our limit: more than this in any 1 s fails
 export const VIEW = Object.freeze({ w: 341, h: 256 }); // CSS px, the rectangle that stands for a 10 degree field
 export const AREA = 0.25;
-const HYST = 0.02, LUM_STEP = 0.1, LUM_DARK = 0.8, RED_RATIO = 0.8, RED_STEP = 0.2;
+const LUM_STEP = 0.1, LUM_DARK = 0.8, RED_RATIO = 0.8, RED_STEP = 0.2;
 
 const LIN = new Float64Array(256);
 for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }
@@ -42,7 +42,9 @@ export function isRed(r, g, b) {
 
 // One scalar per pixel, a zigzag over time; calls emit(frameIndex, pixel) at the end of every counted transition.
 // get(pixel, frame) gives the scalar; ok(a, b, dir) decides whether the swing from extreme a to extreme b counts.
-function zigzag(pixels, n, get, ok, emit) {
+// HYST: a reversal needs a retrace of at least the size of a counted change (0.1 luminance, 0.2 u'v'), so a ripple smaller than a flash never
+// splits a larger swing in pieces that are each too small to count (Codex P2, PR 61).
+function zigzag(pixels, n, get, ok, emit, HYST) {
   for (const p of pixels) {
     let aF = 0, aX = get(p, 0), cF = 0, cX = aX, dir = 0, lastDir = 0, mnF = 0, mnX = aX, mxF = 0, mxX = aX;
     const done = (fromF, fromX, toF, toX, d) => { if (d !== lastDir && ok(p, fromF, fromX, toF, toX, d)) { lastDir = d; emit(toF, p); } };
@@ -79,7 +81,7 @@ export function detectFlashes(frames, { w, h, cssW = 1920, ignore = [] }) {
   const L = new Uint8Array(px * n); // luminance x 255: a step of 1 is 0.004, far below the 0.1 and 0.02 used
   for (let f = 0; f < n; f++) { const d = frames[f].data; for (let i = 0; i < px; i++) L[f * px + i] = Math.round(255 * lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])); }
   const gEv = Array.from({ length: n }, () => []);
-  zigzag(px0, n, (p, f) => L[f * px + p] / 255, (p, fF, fX, tF, tX) => Math.abs(tX - fX) >= LUM_STEP - 1e-9 && Math.min(fX, tX) < LUM_DARK, (f, p) => gEv[f].push(p));
+  zigzag(px0, n, (p, f) => L[f * px + p] / 255, (p, fF, fX, tF, tX) => Math.abs(tX - fX) >= LUM_STEP - 1e-9 && Math.min(fX, tX) < LUM_DARK, (f, p) => gEv[f].push(p), LUM_STEP - 1e-9);
 
   // red: only pixels that are saturated red in some frame can take part
   const redPx = [];
@@ -88,7 +90,7 @@ export function detectFlashes(frames, { w, h, cssW = 1920, ignore = [] }) {
   for (let j = 0; j < redPx.length; j++) { const p = redPx[j]; for (let f = 0; f < n; f++) { const d = frames[f].data; D[j * n + f] = redDist(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]); } }
   const rEv = Array.from({ length: n }, () => []);
   const redAt = (p, f) => { const d = frames[f].data; return isRed(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]); };
-  zigzag(redPx, n, (p, f) => D[idx.get(p) * n + f], (p, fF, fX, tF, tX) => Math.abs(tX - fX) > RED_STEP && (redAt(p, fF) || redAt(p, tF)), (f, p) => rEv[f].push(p));
+  zigzag(redPx, n, (p, f) => D[idx.get(p) * n + f], (p, fF, fX, tF, tX) => Math.abs(tX - fX) > RED_STEP && (redAt(p, fF) || redAt(p, tF)), (f, p) => rEv[f].push(p), RED_STEP);
 
   const rw = Math.max(1, Math.round(VIEW.w * s)), rh = Math.max(1, Math.round(VIEW.h * s)), need = AREA * rw * rh;
   const sweep = (ev) => {

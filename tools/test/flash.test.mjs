@@ -35,6 +35,15 @@ test("the colour maths: luminance, u'v' and the red test (WCAG 2.2, CIE 1976)", 
   assert.ok(isRed(200, 20, 20) && !isRed(200, 100, 100));
 });
 
+// the grey with a given relative luminance
+const greyAt = (l) => { const c = Math.round(255 * (l <= 0.0031308 ? 12.92 * l : 1.055 * l ** (1 / 2.4) - 0.055)); return [c, c, c]; };
+
+test("small ripples on a flashing region do not hide it: a 3 Hz triangle 0.15 to 0.35 with +-0.025 on alternate frames still gives 3 flashes (Codex P2, PR 61)", () => {
+  const frames = clip(2, (t) => { const ph = (t * 3) % 1, tri = ph < 0.5 ? ph * 2 : 2 - ph * 2, i = Math.round(t * FPS); return greyAt(0.15 + 0.2 * tri + (i % 2 ? 0.025 : -0.025)); });
+  const r = run(frames);
+  assert.ok(r.general.worst >= 3, "worst " + r.general.worst);
+});
+
 test("3 Hz strobe over the whole frame: 3 general flashes a second, over the limit", () => {
   const r = run(clip(2, strobe(3, BLACK, WHITE)));
   assert.equal(r.general.worst, 3);

@@ -198,7 +198,9 @@ export function ruleErrors(s) {
     const win = approachWindow(s), from = win ? Math.min(win.from, a) : a; // story seconds: the approach starts
     const others = s.beats.filter((b) => b !== climax && b.t < climax.t), running = (t) => others.filter((b) => b.t <= t + 1e-6).pop();
     // every beat on screen from `from` to a (the one running at `from`, and any that begins before a), and from a to the climax
-    const lead = [running(from), ...others.filter((b) => b.t > from + 1e-6 && b.t <= a + 1e-6)];
+    // with a `cause` the caption at and after `a` is the cause, so a beat that starts at `a` is never shown (Codex P2, PR 61); without one it is checked below as part of the anticipation
+    const hasCause = climax.moment.cause !== undefined;
+    const lead = [...(hasCause && from >= a - 1e-6 ? [] : [running(from)]), ...others.filter((b) => b.t > from + 1e-6 && (hasCause ? b.t < a - 1e-6 : b.t <= a + 1e-6))];
     const anticipation = climax.moment.cause === undefined ? [running(a), ...others.filter((b) => b.t > a + 1e-6)] : [];
     for (const before of new Set([...lead, ...anticipation].filter(Boolean))) {
       const calm = tokens(before.plain).find((w) => CALM_WORDS.includes(w));

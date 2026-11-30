@@ -317,3 +317,14 @@ test("moment cause: 16 words is the limit, a different title is fine", () => {
   s.beats[4].moment.aftermath = "word ".repeat(16).trim();
   assert.deepEqual(checkStory(s), []);
 });
+
+test("a calm beat that starts exactly where the anticipation starts is not shown when the climax has a cause, but is caught without one (Codex P2, PR 61)", () => {
+  const edit = (cause) => opsDoc((doc) => {
+    const climax = doc.beats[4], mid = JSON.parse(JSON.stringify(doc.beats[3]));
+    delete mid.moment; mid.id = "at-boundary"; mid.t = +(climax.t - 0.5 * 1).toFixed(2); mid.plain = "The system is healthy.";
+    if (cause) climax.moment.cause = "The agent set the new memory value, and tasks restart one at a time."; else delete climax.moment.cause;
+    doc.beats.splice(4, 0, mid);
+  });
+  assert.deepEqual(anticipationHits(edit(true)), []);
+  assert.equal(anticipationHits(edit(false)).length, 1);
+});
