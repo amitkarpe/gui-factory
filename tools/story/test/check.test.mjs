@@ -82,12 +82,38 @@ for (const c of CASES.allowed) {
   });
 }
 
-test("a climax with a cause may follow a beat that says fine (the caption shows the cause)", () => {
-  const doc = JSON.parse(JSON.stringify(BASE)); // BASE is the parsed Ops story
-  doc.beats[3].plain = "The engineer says it is fine, for the development account only.";
-  doc.beats[4].moment.cause = "The agent set the new memory value, and tasks restart one at a time.";
-  const text = "window.STORY = " + JSON.stringify(doc, null, 2) + ";\n";
-  assert.deepEqual(checkStoryText(text, "ops-change.story.js"), []);
+// The approach is the last 4 wall s before the climax (player.approach): the lead-in keeps the running beat's line as the caption, then the
+// last 2 wall s show the climax cause (when there is one). Ops: the climax is at 20, the approach starts at about 17.96, beat b4 (15) is running.
+const opsDoc = (edit) => { const doc = JSON.parse(JSON.stringify(BASE)); edit(doc); return "window.STORY = " + JSON.stringify(doc, null, 2) + ";\n"; };
+const anticipationHits = (text) => checkStoryText(text, "ops-change.story.js").filter((f) => f.code === "MOMENT_ANTICIPATION");
+
+test("a calm line on screen in the lead-in is caught, also when the climax has a cause (the caption is still that line then)", () => {
+  const text = opsDoc((doc) => {
+    doc.beats[3].plain = "The engineer says it is fine, for the development account only.";
+    doc.beats[4].moment.cause = "The agent set the new memory value, and tasks restart one at a time.";
+  });
+  const found = anticipationHits(text);
+  assert.equal(found.length, 1); assert.equal(found[0].path, "beats.3.plain");
+});
+
+test("a calm beat that starts inside the lead-in is caught with a cause too; one far before the approach is fine", () => {
+  const withCause = (doc) => { doc.beats[4].moment.cause = "The agent set the new memory value, and tasks restart one at a time."; };
+  const mid = opsDoc((doc) => { withCause(doc); const m = JSON.parse(JSON.stringify(doc.beats[3])); m.id = "mid-lead"; m.t = 18.5; m.plain = "All clear for now."; doc.beats.splice(4, 0, m); });
+  const found = anticipationHits(mid);
+  assert.equal(found.length, 1); assert.equal(found[0].path, "beats.4.plain");
+  const far = opsDoc((doc) => { withCause(doc); doc.beats[1].plain = "The engineer says it is fine so far."; }); // beat b2 at 6: gone long before the approach
+  assert.deepEqual(anticipationHits(far), []);
+});
+
+test("a calm beat that starts in the last 2 wall s is not caught when the climax has a cause (the caption is the cause), and is when it has none", () => {
+  const mk = (cause) => opsDoc((doc) => {
+    if (cause) doc.beats[4].moment.cause = "The agent set the new memory value, and tasks restart one at a time.";
+    else delete doc.beats[4].moment.cause;
+    const m = JSON.parse(JSON.stringify(doc.beats[3])); m.id = "mid-window"; m.t = 19.8; m.plain = "All clear for now."; doc.beats.splice(4, 0, m);
+  });
+  assert.deepEqual(anticipationHits(mk(true)), []);
+  const found = anticipationHits(mk(false));
+  assert.equal(found.length, 1); assert.equal(found[0].path, "beats.4.plain");
 });
 
 test("a calm beat that starts inside the 0.5 s window before a climax is caught too", () => {

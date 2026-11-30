@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import Ajv2020 from "ajv/dist/2020.js";
 import { parseStory, StoryError } from "../blocks/story/load.mjs";
 import { MOMENT } from "../blocks/story/moment.mjs";
+import { approachWindow } from "./approach-times.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..");
@@ -18,7 +19,8 @@ const SCAN = PATTERNS.map((p) => ({ name: p.name, re: new RegExp(p.re, "i") }));
 const RESERVED = new Set(["constructor", "prototype", "tostring", "valueof", "hasownproperty", "isprototypeof",
   "propertyisenumerable", "tolocalestring", "__proto__", "__definegetter__", "__definesetter__", "__lookupgetter__", "__lookupsetter__"]);
 
-// Words that say "all is well": a beat with one of them must not be on screen during the anticipation of a climax that has no cause.
+// Words that say "all is well": a beat with one of them must not be on screen while the climax approaches: in the lead-in (always), and in the
+// last 2 wall s, the anticipation, when the climax has no cause (with a cause the caption shows the cause then).
 const CALM_WORDS = ["fine", "healthy", "ok", "okay", "safe", "pass", "passes", "passed", "clear", "good", "normal", "stable", "green"];
 
 const validators = {};
@@ -187,16 +189,20 @@ export function ruleErrors(s) {
   const [ci, ri] = [climaxes[0]?.moment.items, s.beats.find((b) => b.moment?.type === "rescue" && b.moment.items)?.moment.items];
   if (ci && ri) need(ci.total === ri.total && ci.failing === ri.failing, "MOMENT_ITEMS", "beats", "the climax and the rescue count the same items: total and failing must match");
 
-  // the beat on screen when a climax anticipation starts must not say the opposite of the climax. With a `cause` the caption shows
-  // the cause then, so only a climax without one is checked. Simple: a short list of "all is well" words.
+  // a token moves, the camera pushes in and a counter runs through the whole approach (player.approach, 4 wall s), so a line that says "all is well"
+  // must not be on screen then. The lead-in (the approach before the last 2 wall s) keeps the running beat's line as the caption, so it is
+  // always checked. In the anticipation (the last 2 wall s) the caption is the climax `cause`, so only a climax without one is checked.
   const climax = climaxes[0];
-  if (climax && climax.moment.cause === undefined) {
-    const start = climax.t - MOMENT.before * MOMENT.slow; // story seconds
-    // every beat on screen from the start of the anticipation to the climax: the one running at the start, and any that begins inside the window
-    const others = s.beats.filter((b) => b !== climax && b.t < climax.t), running = others.filter((b) => b.t <= start + 1e-6).pop();
-    for (const before of others.filter((b) => b === running || b.t > start + 1e-6)) {
+  if (climax) {
+    const a = climax.t - MOMENT.before * MOMENT.slow; // story seconds: the anticipation starts
+    const win = approachWindow(s), from = win ? Math.min(win.from, a) : a; // story seconds: the approach starts
+    const others = s.beats.filter((b) => b !== climax && b.t < climax.t), running = (t) => others.filter((b) => b.t <= t + 1e-6).pop();
+    // every beat on screen from `from` to a (the one running at `from`, and any that begins before a), and from a to the climax
+    const lead = [running(from), ...others.filter((b) => b.t > from + 1e-6 && b.t <= a + 1e-6)];
+    const anticipation = climax.moment.cause === undefined ? [running(a), ...others.filter((b) => b.t > a + 1e-6)] : [];
+    for (const before of new Set([...lead, ...anticipation].filter(Boolean))) {
       const calm = tokens(before.plain).find((w) => CALM_WORDS.includes(w));
-      if (calm !== undefined) out.push(err("MOMENT_ANTICIPATION", "beats." + s.beats.indexOf(before) + ".plain", "this line is on screen while the climax builds, but it says \"" + calm + "\"; build tension, or give the climax a cause"));
+      if (calm !== undefined) out.push(err("MOMENT_ANTICIPATION", "beats." + s.beats.indexOf(before) + ".plain", "this line is on screen while the climax approaches, but it says \"" + calm + "\"; build tension" + (climax.moment.cause === undefined ? ", or give the climax a cause" : "")));
     }
   }
 

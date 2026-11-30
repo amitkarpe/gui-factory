@@ -194,7 +194,7 @@ window.STORY = {
       "from": "monitor",
       "to": "service",
       "title": "Health checks start",
-      "plain": "The monitor asks each new server: are you healthy? Some answers come back slow.",
+      "plain": "The monitor asks each new server: are you ready? Some answers come back slow.",
       "why": "Health checks are the smoke alarm of a release.",
       "place": "web",
       "result": "ok"

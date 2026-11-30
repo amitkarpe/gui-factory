@@ -3,10 +3,12 @@
 // Events: "tick" (t), "beat" (beat, index) when play reaches a beat, "seek" (t), "play", "pause", "speed", "mode", "end",
 // "freeze" (beat, wall seconds at the current speed) when play crosses the climax beat (moment kit: the freeze frame).
 import { stateAt, beatIndexAt, holdSeconds } from "../story/stateAt.mjs";
-import { MOMENT, momentRate, momentZone } from "../story/moment.mjs";
+import { MOMENT, FOUND, RESCUE, momentRate, momentZone, climaxIndex } from "../story/moment.mjs";
 
 export const SPEEDS = Object.freeze([1, 2, 4, 8]);
 export const MODES = Object.freeze(["play", "step"]);
+// The approach to the climax (player.approach): this many wall seconds at 1x, or less when the story gives less.
+export const APPROACH = Object.freeze({ span: 4 });
 
 export function createPlayer(story, opts = {}) {
   const h = {};
@@ -24,6 +26,53 @@ export function createPlayer(story, opts = {}) {
   // MOMENT.freeze when play crosses it. Only inside the zone is the clock stepped in small pieces. Seek skips both.
   const zone = opts.moments === false ? null : momentZone(story);
   const STEP = 0.05; // story seconds per piece inside the zone
+
+  // One rate rule for the clock and for approach(): the next piece of story time from t, inside beat i whose next boundary is `next`.
+  // ds = story seconds the piece covers; r = story seconds per play second (the slower of the beat hold and the climax rate);
+  // reached = the piece ends on `next`. advance() moves the clock with it; wallBetween() adds up ds / r with it.
+  function piece(t, i, next) {
+    let ds = next - t, m = 1, slow = false; // m is the moment multiplier over the piece; slow: t is inside the zone
+    if (zone && t < zone[1] && next > zone[0]) {
+      if (t < zone[0]) ds = Math.min(ds, zone[0] - t);
+      else { ds = Math.min(ds, STEP, zone[1] - t); m = momentRate(story, t + ds / 2); slow = true; }
+    }
+    return { ds, r: Math.min(i >= 0 ? rate[i] : 1, m), reached: ds >= next - t - 1e-12, slow };
+  }
+  const nextOf = (i) => (i + 1 < beats.length ? beats[i + 1].t : story.duration);
+
+  // Wall seconds at 1x that play needs to go from story time t0 to t1 (a beat time), with the rate advance() has at each story time
+  // (no freeze). advance() asks for a new piece at every frame, so inside the zone this takes small steps (SUB story s), each at the
+  // rate of the piece that starts there. That is the clock's real pace, the same at any frame rate; whole pieces would be off by up to 0.07 s.
+  const SUB = 0.005;
+  function wallBetween(t0, t1) {
+    let t = t0, i = beatIndexAt(story, t), w = 0;
+    while (t1 - t > 1e-12) {
+      const next = Math.min(nextOf(i), t1), { ds, r, reached, slow } = piece(t, i, next);
+      const adv = slow ? Math.min(ds, SUB) : ds, done = reached && adv === ds;
+      w += adv / r; t = done ? next : t + adv;
+      if (done && next < t1 - 1e-12) { i++; while (i + 1 < beats.length && beats[i + 1].t <= t) i++; }
+    }
+    return w;
+  }
+
+  // The approach window, from the story alone: it ends at the climax beat; it starts APPROACH.span wall s earlier, but not before
+  // story time 0 and not while a found or rescue moment before the climax is still active. null: no climax, or moments off.
+  const ap = (() => {
+    const ci = zone ? climaxIndex(story) : -1;
+    if (ci < 0) return null;
+    const ct = beats[ci].t, a = ct - MOMENT.before * MOMENT.slow; // a: where the anticipation starts (story s)
+    let lo = 0, hi = ct;
+    if (wallBetween(0, ct) > APPROACH.span) { for (let n = 0; n < 60; n++) { const mid = (lo + hi) / 2; if (wallBetween(mid, ct) > APPROACH.span) lo = mid; else hi = mid; } lo = hi; }
+    for (let moved = true; moved;) { // a found or rescue moment still running (or starting) in the window pushes the start to its end
+      moved = false;
+      for (const b of beats) {
+        if (!b.moment || (b.moment.type !== "found" && b.moment.type !== "rescue") || b.t >= a) continue;
+        const W = b.moment.type === "rescue" ? RESCUE : FOUND, end = Math.min(b.t + W.impact + W.reveal, a);
+        if (end > lo + 1e-9) { lo = end; moved = true; }
+      }
+    }
+    return { ct, from: Math.min(lo, a), span: wallBetween(Math.min(lo, a), ct) };
+  })();
 
   const p = {
     story,
@@ -79,15 +128,8 @@ export function createPlayer(story, opts = {}) {
           p.freezeP = p._freeze > 1e-9 ? 1 - p._freeze / MOMENT.freeze : null; if (p.freezeP === null) p._freeze = 0;
           continue;
         }
-        const i = p.cursor, rb = i >= 0 ? rate[i] : 1;
-        const next = i + 1 < beats.length ? beats[i + 1].t : story.duration;
-        let ds = next - p.t, m = 1; // story seconds this piece covers, and the moment multiplier over it
-        if (zone && p.t < zone[1] && next > zone[0]) {
-          if (p.t < zone[0]) ds = Math.min(ds, zone[0] - p.t);
-          else { ds = Math.min(ds, STEP, zone[1] - p.t); m = momentRate(story, p.t + ds / 2); }
-        }
-        const reached = ds >= next - p.t - 1e-12;
-        const r = Math.min(rb, m), need = ds / r; // the slower of the beat hold and the climax rate; play seconds (times speed) until the piece ends
+        const i = p.cursor, next = nextOf(i);
+        const { ds, r, reached } = piece(p.t, i, next), need = ds / r; // play seconds (times speed) until the piece ends
         if (need > left) { p.t += left * r; left = 0; break; }
         left -= need; p.t = reached ? next : p.t + ds;
         if (!reached) continue;
@@ -104,6 +146,18 @@ export function createPlayer(story, opts = {}) {
         }
       }
       p.emit("tick", p.t);
+    },
+
+    // Read-only: the approach to the climax at story time t (default: now), or null. { wall, p }: wall = wall seconds at 1x until the
+    // climax beat, from the clock's own rate (so a hold that slows the window counts); p = 1 - wall / span, linear in wall time, 0 at
+    // the start of the approach and 1 at the beat. A lens shows the countdown as wall / speed. The approach is APPROACH.span wall s at
+    // 1x, or less when the story starts later or a found or rescue moment is still active. null before it, at and after the climax
+    // beat (the 0.3 s freeze comes after 0.0), with moments off, and for a story with no climax. It never moves the clock.
+    approach(t) {
+      t = t == null ? p.t : Number(t);
+      if (!ap || !Number.isFinite(t) || t < ap.from - 1e-9 || t >= ap.ct - 1e-9) return null;
+      const wall = wallBetween(t, ap.ct);
+      return { wall, p: Math.max(0, Math.min(1, 1 - wall / ap.span)) };
     },
 
     // stateAt(t) plus the clock's own settings.

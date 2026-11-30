@@ -66,6 +66,9 @@ const CASES = [
   { name: "prefix-when-paused", expect: ["NOW"] },
   { name: "behind-in-play", stories: [DEMO, SHUF, OPS], expect: ["NOW"], everyStory: true },
   // Counted items: the rescue title waits for the last red server. The real deploy story has the rescue; the good stub shows no title and passes.
+  // Goal 5: the gate visits the approach (4, 3 and 2.2 wall s before the impact), not only the last 2 wall s. The fault shows only before 2.5 s.
+  { name: "approach-overlap", expect: ["R14_OVERLAP"], state: "approach 3" },
+  { name: "approach-caption", expect: ["NOW"], state: "approach 3" },
   { name: "rescue-title-early", stories: ["/stories/deploy-rollback.story.js"], expect: ["RESCUE_TITLE_EARLY"] },
 ].map((c) => ({ lens: c.open ? ROPEN : RT, query: c.lens ? "" : "fault=" + c.name, stories: [DEMO], ...c }));
 
