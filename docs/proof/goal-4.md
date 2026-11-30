@@ -60,7 +60,9 @@ Moment timing, measured from `__lens.state()`: 2.0 s slow-mo before impact, a 0.
 
 ## Evidence (outside Git)
 
-`~/.AGENTS-temp/gui-factory/critic-g4r1/` and `critic-g4i2/` to `critic-g4i5/`: shots, clips, first-look and intern packs with their keys, pair packs, judge answers. Best clips: `critic-g4i5/best-xray.mp4`, `best-arena.mp4`, `best-film.mp4` (10-15 s, light, 1440x900, the demo-1 climax).
+**Deleted on 30 Nov 2026 by Amit's decision.** The paths below no longer exist, so the shots, clips, packs, keys and judge answers cannot be checked again; the scores stay on [#33](https://github.com/amitkarpe/gui-factory/issues/33). In all, 37 folders (about 8 GB) were deleted. Kept: 15 goal 4 test copies that hold uncommitted or unpushed work, the critic scripts (copied to `~/.AGENTS-temp/gui-factory/g5-tools/` for goal 5), and the builders' folders that mix goals (`evidence/film`, `evidence/xray`, `evidence/arena`). Details: the 30 Nov comment on #33.
+
+What was there: `~/.AGENTS-temp/gui-factory/critic-g4r1/` and `critic-g4i2/` to `critic-g4i5/`: shots, clips, first-look and intern packs with their keys, pair packs, judge answers. Best clips: `critic-g4i5/best-xray.mp4`, `best-arena.mp4`, `best-film.mp4` (10-15 s, light, 1440x900, the demo-1 climax).
 
 ## Goal 5 candidates (open, not started)
 
