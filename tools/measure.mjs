@@ -40,9 +40,13 @@ async function record(browser, origin, lensDir, storyPath, o) {
   const query = QUERY ? "&" + QUERY : "";
   const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, colorScheme: o.theme || "light", serviceWorkers: "block" });
   try {
+    // The lenses keep their theme in localStorage (arena-theme, xray-theme, film.theme), not in prefers-color-scheme: set all three before the page loads (Codex P1, PR 61)
+    await ctx.addInitScript((t) => { try { for (const k of ["arena-theme", "xray-theme", "film.theme"]) localStorage.setItem(k, t); } catch {} }, o.theme || "light");
     const page = await ctx.newPage();
     await page.goto(`${origin}/${lensDir}/index.html?story=${encodeURIComponent(storyPath)}${query}`);
     await page.waitForFunction(() => window.__lens && typeof window.__lens.state === "function", null, { timeout: 15000 });
+    const gotTheme = await page.evaluate(() => document.documentElement.dataset.theme || "light"); // a lens with no data-theme counts as light
+    if (gotTheme !== (o.theme || "light")) throw new Error(`theme ${o.theme} was asked for but the lens shows ${gotTheme}`);
     await page.waitForTimeout(600);
     const region = await page.evaluate((masks) => {
       const d = document.createElement("div"); d.id = "__mtick";
@@ -160,10 +164,10 @@ async function motionCell(browser, origin, lensDir, storyPath, stretch, runs, at
 
 // ---- Flash ----
 // The segments to play: the climax (from before the approach to after the reveal) and every rescue.
-export function flashSegments(story) {
+export function flashSegments(story, speed = 1) {
   const segs = [], ct = climaxTime(story);
   if (ct !== null) { const w = approachWindow(story); segs.push({ name: "climax", startT: Math.max(0, (w ? w.from : ct - 2.4) - 0.6), endT: Math.min(story.duration, ct + MOMENT.after * MOMENT.slow + 1.2) }); }
-  for (const b of story.beats) if (b.moment && b.moment.type === "rescue") segs.push({ name: "rescue " + b.id, startT: Math.max(0, b.t - 1.5), endT: Math.min(story.duration, b.t + RESCUE.impact + RESCUE.reveal + 1.5) });
+  for (const b of story.beats) if (b.moment && b.moment.type === "rescue") segs.push({ name: "rescue " + b.id, startT: Math.max(0, b.t - Math.max(1.5, speed * (WARM + 1))), endT: Math.min(story.duration, b.t + RESCUE.impact + RESCUE.reveal + 1.5) }); // the lead-in covers the 0.5 wall s warm-up at any speed, so the whole rescue is gap-checked (Codex P2, PR 61)
   return segs;
 }
 
@@ -198,7 +202,7 @@ async function main() {
       if (what.includes("motion")) { r.motion = {}; for (const st of stretches) { log(`${lensDir} ${sp} motion ${st}`); r.motion[st] = await motionCell(browser, origin, lensDir, sp, st, runs, attempts, width); save(); } }
       if (what.includes("flash")) {
         r.flash = [];
-        for (const seg of flashSegments(story)) for (const theme of themes) for (const speed of speeds) {
+        for (const speed of speeds) for (const seg of flashSegments(story, speed)) for (const theme of themes) {
           log(`${lensDir} ${sp} flash ${seg.name} ${theme} ${speed}x`);
           const c = await flashCell(browser, origin, lensDir, sp, seg, speed, theme, attempts, flashWidth);
           if (c.valid) log(`  general ${c.general.worst} (share at 3: ${(c.general.fractions.find((f) => f.flashes === 3)?.fraction ?? 0)}), red ${c.red.worst}`); else log("  INVALID after " + attempts + " attempts");

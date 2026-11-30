@@ -71,7 +71,8 @@ export function createPlayer(story, opts = {}) {
         if (end > lo + 1e-9) { lo = end; moved = true; }
       }
     }
-    return { ct, from: Math.min(lo, a), span: wallBetween(Math.min(lo, a), ct) };
+    const from = Math.max(0, Math.min(lo, a)); // a is negative when the climax is before 0.5 story s: never start before the story
+    return { ct, from, span: wallBetween(from, ct) };
   })();
 
   const p = {

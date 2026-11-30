@@ -78,6 +78,13 @@ test("approach: an early climax starts the approach at story time 0, with a span
   assert.ok(frames.every((f, i) => i === 0 || f.p >= frames[i - 1].p - 1e-9));
 });
 
+test("approach: a climax before the anticipation can start (t = 0.2) still starts at story time 0 with p 0 (Codex P2, PR 61)", () => {
+  const s = story([{ ...beat("c", 0.2), moment: CLIMAX }, beat("end", 20)]);
+  const p = createPlayer(s), a = p.approach(0);
+  assert.ok(a && a.p < 0.005, "p at 0 is " + (a && a.p));
+  assert.ok(a.wall > 0.1 && a.wall < 1, "wall " + a.wall);
+});
+
 test("approach: a found or rescue moment still active near the beat pushes the start to its end, so the span is shorter", () => {
   const far = story([beat("b0", 0), { ...beat("c", 30), moment: CLIMAX }, beat("end", 50)]);
   assert.ok(createPlayer(far).approach(28.9), "no moment: the approach is on at 28.9");
