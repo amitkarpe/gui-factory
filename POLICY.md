@@ -39,7 +39,7 @@ Repository visibility is not an authority signal. Private does not mean personal
 |---|---|
 | Any `PROD` change | High risk |
 | New or wider IAM, credentials or stored secrets | Trust boundary |
-| Delete data, state, shared resources or another team's resources | Cannot be undone |
+| Delete Amit's own files, cloud or PROD data, shared resources or another team's resources. The manager may delete what its own agents made on Amit's machines, after saving unpushed work (Amit, 30 Nov 2026; agents PR 171) | Cannot be undone |
 | Publish or expose anything publicly | Public output |
 | Material cost | Budget |
 
@@ -64,9 +64,11 @@ Name the exact scope of each enforcer. An account check at the start of a job is
 
 ## Manager (optional)
 
-[Manager mode](https://github.com/amitkarpe/agents/blob/main/AUTONOMY.md). Manager: the chief of staff (Claude app, Mac) until a gui-factory manager is named. Limits beyond this file: Claude builders only; about 5 million tokens per round.
+[Manager mode](https://github.com/amitkarpe/agents/blob/main/AUTONOMY.md). Manager: the chief of staff (Claude app, Mac) until a gui-factory manager is named. Limits beyond this file: see **Workers (Amit, 30 Nov 2026)** below; about 5 million tokens per round.
 
 **One agent (Amit, 27 Nov 2026):** "They should be under one worker... one agent. Under that one agent, which is class session, he can run more sub workers... Stop that. Educate, and then restart again." The manager is the one agent. It starts no other T3 thread. Builders, validators and critics run as its subagents (Agent tool); builders use model opus and a git worktree, one per lens; a validator or critic gets only the diff, the goal Issue and the gates, never the manager's reasoning. **Limits (Amit, 27 Nov 2026):** at most 4 workers at a time; workers run on Sonnet 5.5; Opus is for the manager's own thinking and the final wow critic only. **Final rule (Amit, 27 Nov 2026, manager#146, replaces option B):** every worker (builder, validator, critic, fix) is a T3 `delegate_task` child under the manager, on Sonnet 5.5; Claude subagents only for tiny read-only lookups; cap of 4; finished children are archived (never deleted) once their work is pushed.
+
+**Workers (Amit, 30 Nov 2026; replaces the 27 Nov limits above where they differ):** after 108 Claude workers in four days, Amit chose "2 at once, 3 by exception" and "Free or Kiro only; Claude needs my OK". So: at most **2 workers at once**, 3 only with a one-line reason on the Issue. Workers run on **free OpenCode models or Kiro**. A worker on the Claude account (any Claude model, Opus included) needs the chief of staff's yes, logged on the Issue. **No subagents** (Agent tool), not even for lookups (hard rule, Amit, 30 Nov 2026). The kit's `kit/t3-workers.sh` counts workers daily.
 
 ## Stop gates
 
