@@ -17,7 +17,7 @@ Charter, week 1: [#4](https://github.com/amitkarpe/gui-factory/issues/4) (it hol
 | 2 | Story format v1 + schema + demo-1 converted | [#6](https://github.com/amitkarpe/gui-factory/issues/6) | done: PR 12 merged (validator PASS, round 3) |
 | 3 | Move in 3 lenses (X-ray, Arena, Film) + shared blocks + gates | [#7](https://github.com/amitkarpe/gui-factory/issues/7) | closed as is (answer A): built, gated, merged; wow under 4.5 after round 3 ([proof](docs/proof/goal-3.md)) |
 | 4 | Generic moment kit + five build-and-score iterations | [#33](https://github.com/amitkarpe/gui-factory/issues/33) | closed as is after iteration 5: X-ray and Arena meet the target; Film misses only "wins blind" ([proof](docs/proof/goal-4.md)) |
-| 5 | Film wins on impact; the anticipation moves (lessons from goal 4) | [#56](https://github.com/amitkarpe/gui-factory/issues/56) | draft, filed; no builders until Amit or the chief says go |
+| 5 | Film wins on impact; the anticipation moves (lessons from goal 4) | [#56](https://github.com/amitkarpe/gui-factory/issues/56) | started 30 Nov 2026, 17:27 SGT, on the chief's go; M1 done, M2 (plan and negative review) running; no builders yet |
 
 R4, existing skill repos to reuse: done, [pick list](docs/research/R4-skills.md)
 ([#5](https://github.com/amitkarpe/gui-factory/issues/5)). Two trials are proposed, not run.
@@ -29,13 +29,14 @@ Release plan: v0.1.0 = goals 1 to 3.
 Ask each as one clear question, with a recommended answer. Remove a question
 when it is answered, and record the answer in the right file.
 
-- **Start goal 5** ([#56](https://github.com/amitkarpe/gui-factory/issues/56))? It is filed as a draft; a round costs about 5M tokens. Recommended: say go when you want the Film title slam and the moving anticipation.
+- **Goal 4 evidence:** should the manager delete only the goal 4 evidence (the working folder is about 15 GB) and keep what goal 5 needs? The chief relayed a yes to the deletion from a question card, but deleting data needs Amit's own word in chat. Recommended: yes. Until then nothing is deleted and the [proof page](docs/proof/goal-4.md) stays as it is.
 
 ## Progress
 
 Newest first. Keep about 10 lines; older detail stays in Git history and
 closed PRs.
 
+- 30 Nov 2026 — Goal 5 ([#56](https://github.com/amitkarpe/gui-factory/issues/56)) started at 17:27 SGT on the chief's go (relayed: Amit accepted it on a card). M1 is done. Plan v1 on the Issue corrects M1: no story has a request in the 5 s before the climax, so a request counter would stand still; the plan uses a countdown. An independent M2 critic is reviewing it. Workers are T3 `delegate_task` children only, at most 4, reused.
 - 28 Nov 2026 15:10 SGT — Goal 4 closed as is, accepted by the chief: 5 iterations (PRs 35-54), a generic moment kit proven on demo-1 and deploy-rollback, new gate checks (blank frames, cause first, rescue title). Iteration 5, fresh blind judges: X-ray and Arena win; Film loses narrowly to the old title slam. Intern replays all 12 clips. [Proof](docs/proof/goal-4.md).
 - 27 Nov 2026 22:05 SGT — Goal 4 (approved by the chief at 19:10 SGT): Amit's direction, five build-and-score iterations back to back, then close as is.
 - 27 Nov 2026 20:25 SGT — Goal 3 round 3 (answer A): PRs 32 (shorter hold), 31, 29, 30 merged at exact heads; gate green on main. Critic: Film 4.5 / 4.5 but only ties the old one; Arena 4.5 / 4.0; X-ray 4.0 / 4.0. Goal 3 closed as is; the gap opens draft goal 4 (#33).
