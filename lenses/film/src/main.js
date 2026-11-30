@@ -1,7 +1,7 @@
 // Film lens: wiring. The story comes only through blocks/story; the clock, transport and window.__lens come from blocks/player.
 // Every visible text is a story value or a short lens word (button names). Story values reach the page only via textContent.
 import "./style.css";
-import { loadStory, storyPathFrom, stateAt, totals, createPlayer, mountControls, exposeLens, prefersCalm, MOMENT } from "./contract.js";
+import { loadStory, storyPathFrom, stateAt, totals, createPlayer, mountControls, exposeLens, prefersCalm, MOMENT, holdSeconds } from "./contract.js";
 import { buildModel } from "./model.js";
 import { createWorld } from "./world.js";
 
@@ -161,8 +161,9 @@ async function start() {
     const rel = (r) => ({ x: r.left - sr.left - 6, y: r.top - sr.top - 6, w: r.width + 12, h: r.height + 12 });
     const thin = $("app").classList.contains("thin");
     const blocks = ["whatif", "actcard", "lock", "findchip", "drawer", "endcard", "whatifbanner", "mtitle", "mflow", "aft", "mwall", "mcount"].map((id) => $(id))
-      .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "lock", "mtitle", "mflow", "mwall", "mcount"].includes(n.id)) && !(thin && n.id === "whatif"))
+      .filter((n) => !n.hidden && (n.classList.contains("on") || !["actcard", "lock", "mtitle", "mflow", "mwall", "mcount"].includes(n.id)) && !(thin && n.id === "whatif") && !(n.id === "mtitle" && slamBlocks))
       .map((n) => rel((n.id === "actcard" ? n.firstElementChild || n : n).getBoundingClientRect()));
+    if (slamBlocks && $("mtitle").classList.contains("on")) for (const r of slamBlocks) blocks.push({ x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 });
     // the chrome overlays: the whole bars when they show, only the caption when they have faded to a thin bar
     for (const n of thin ? [$("now")] : [$("top"), $("dock")]) blocks.push(rel(n.getBoundingClientRect()));
     const orbs = world.orbBoxes(); // labels never sit on an actor
@@ -304,7 +305,7 @@ async function start() {
     const txt = (id, on, v) => { const n = $(id); if (on && n.textContent !== v) n.textContent = v; n.classList.toggle("on", on); };
     txt("mtitle", titleOn, titleOn ? words(mo.title, 3) : "");
     $("mtitle").toggleAttribute("data-moment-title", titleOn); // the gate looks for the visible moment title (RESCUE_TITLE_EARLY)
-    poseTitle(titleOn && mo.type === "climax" ? t - mo.beat.t : null); // the slam is for the climax only: rescue and found titles keep their place
+    poseTitle(titleOn && mo.type === "climax" ? t - mo.beat.t : null, titleOn && mo.type === "climax" ? slamWindow(mo.beat) : 0); // the slam is for the climax only: rescue and found titles keep their place
     // the aftermath sentence rides in the caption bar (the strip above the dock) through the pull-out, the held wide shot and the slow ease away (world.moment keeps the aftermath through that tail)
     const aft = show && !!mo.aftermath && (mp === "aftermath" || (mo.type === "rescue" && (rescueFleet ? greenAll : mp === "reveal"))) ? mo.aftermath : ""; // a rescue's line shows as its last server turns green
     if (aft && $("aft").textContent !== aft) $("aft").textContent = aft;
@@ -350,15 +351,23 @@ async function start() {
   // so a seek and a replay agree. While it plays: for the first SLAM_S (1 wall second at 1x = MOMENT.slow story seconds, so 0.5 s at 2x and 0.125 s at 8x)
   // it scales from SLAM_K to 1 over the lit scene (it grows upward from its bottom edge, so the effect line under it is never covered), then shrinks in SHRINK_S to a chip at the top left.
   // A paused or stepped frame (and Calm) shows the settled state for that time: full size at scale 1, or the chip, never mid-scale; Calm cuts to the chip with no shrink.
-  const SLAM_S = MOMENT.slow, SHRINK_S = 0.075, SLAM_K = 1.3, CHIP_K = 0.3, TOP_FRAC = 0.17;
-  function poseTitle(d) {
+  let slamBlocks = null; // stage-relative rects (see poseTitle), for placeLabels
+  const SHRINK_S = 0.075, SLAM_K = 1.3, CHIP_K = 0.3, TOP_FRAC = 0.17;
+  // The slam lasts one wall second at 1x. Story time runs at the slower of the climax rate (MOMENT.slow) and the beat's own hold rate (a long Now line slows its beat), so the window in story seconds is that rate times 1 s.
+  const slamWin = new Map();
+  function slamWindow(beat) {
+    if (!slamWin.has(beat)) { const i = story.beats.indexOf(beat), end = i + 1 < story.beats.length ? story.beats[i + 1].t : story.duration, gap = end - beat.t; slamWin.set(beat, Math.min(MOMENT.slow, gap <= 0 ? 1 : gap / Math.max(holdSeconds(story, beat), 1e-9))); }
+    return slamWin.get(beat);
+  }
+  function poseTitle(d, SLAM_S) {
     const tm = $("mtitle");
-    if (d == null) { if (tm.classList.contains("slam")) { tm.classList.remove("slam", "chip"); tm.style.transform = ""; tm.style.removeProperty("--tm"); delete tm.dataset.pose; } return; }
+    if (d == null) { slamBlocks = null; if (tm.classList.contains("slam")) { tm.classList.remove("slam", "chip"); tm.style.transform = ""; tm.style.removeProperty("--tm"); delete tm.dataset.pose; } return; }
     tm.classList.add("slam"); // first: its padding and border are part of the size we measure
     const w = tm.offsetWidth, h = tm.offsetHeight, sw = stageEl.clientWidth, sh = stageEl.clientHeight;
     const live = player.playing && !view.calm; // moving only while the film plays and Calm is off
-    // the chip sits below the "What if" panel whenever that panel can show (it hides while the chrome is thin), and always below the header
-    const wi = $("whatif"), pr = wi.hidden || $("app").classList.contains("thin") ? null : wi.getBoundingClientRect(), chipY = pr ? Math.ceil(pr.bottom - stageEl.getBoundingClientRect().top) + 8 : 80;
+    // the chip sits below the "What if" panel whenever the story has one, and always below the header. It does not look at the chrome fade (the .thin class, or the 0.4 s of opacity after it):
+    // the panel is still on screen while it fades, and a chip that moved up when the fade began or ended would either land on it or jump
+    const wi = $("whatif"), pr = wi.hidden ? null : wi.getBoundingClientRect(), chipY = pr ? Math.ceil(pr.bottom - stageEl.getBoundingClientRect().top) + 8 : 80;
     let k = 1, m = 0; // k: slam scale; m: 0 = full title, 1 = chip
     if (live) { if (d < SLAM_S) k = 1 + (SLAM_K - 1) * Math.pow(1 - Math.max(0, d) / SLAM_S, 3); else { const x = Math.min(1, (d - SLAM_S) / SHRINK_S); m = x * x * (3 - 2 * x); } }
     else m = d < SLAM_S ? 0 : 1;
@@ -370,6 +379,10 @@ async function start() {
     tm.classList.toggle("chip", m >= 1);
     tm.style.transform = "translate(" + X.toFixed(1) + "px," + Y.toFixed(1) + "px) scale(" + S.toFixed(4) + ")"; tm.style.setProperty("--tm", m.toFixed(3));
     tm.dataset.pose = m >= 1 ? "chip" : k > 1 ? "slam" : m > 0 ? "shrink" : "full"; // for tests and the validator: the pose this frame
+    // what the labels keep clear of: the full title (scale 1) and the chip, both for the whole life of the title, so the slam and the shrink never push a label around
+    // (the full title is its text: the pill's padding and border draw nothing until it becomes the chip, so the labels keep the room they had before the slam)
+    const cs = getComputedStyle(tm), iL = parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), iR = parseFloat(cs.paddingRight) + parseFloat(cs.borderRightWidth), iT = parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth), iB = parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth);
+    slamBlocks = [{ x: (sw - w) / 2 + iL, y: TOP_FRAC * sh + iT, w: w - iL - iR, h: h - iT - iB }, { x: 24, y: chipY, w: w * CHIP_K, h: h * CHIP_K }];
   }
   function fillEnd() {
     const out = story.outcome || {}, D = M.key.done;
