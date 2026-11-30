@@ -52,6 +52,8 @@ Gate PASS headless on all 3 lenses x 5 stories (demo-1, shuffled demo-1, ops-cha
 
 Flash (WCAG 2.3.1 general flash: opposing changes of 0.1 relative luminance or more over at least 1/9 of the screen): measured at 1x-8x, light and dark, both stories, worst 1 per second at the end, 0 at the rescue. Calm mode and reduced motion stay.
 
+**Correction (30 Nov 2026):** this flash result does not prove WCAG 2.3.1. It counted only flashes covering at least 1/9 of the screen. [WCAG 2.2](https://www.w3.org/TR/WCAG22/#dfn-general-flash-and-red-flash-thresholds) counts a flash that covers 25% of any 341x256 px rectangle, which is much smaller, and it also limits red flashes, which this measure did not cover. Goal 5 ([#56](https://github.com/amitkarpe/gui-factory/issues/56)) measures main again with both rules and treats any failure as P1.
+
 Moment timing, measured from `__lens.state()`: 2.0 s slow-mo before impact, a 0.3 s hold, about 2 s of reveal, on every lens.
 
 **Not checked:** headed runs on a real GPU (headless-only rule), other machines, a cold human viewer.
