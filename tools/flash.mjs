@@ -78,7 +78,7 @@ export function detectFlashes(frames, { w, h, cssW = 1920, ignore = [] }) {
   for (let i = 0; i < px; i++) if (!skip[i]) px0.push(i);
 
   // general: luminance of every pixel in every frame
-  const L = new Uint8Array(px * n); // luminance x 255: a step of 1 is 0.004, far below the 0.1 and 0.02 used
+  const L = new Uint8Array(px * n); // luminance x 255: a step of 1 is 0.004, far below the 0.1 and 0.2 used
   for (let f = 0; f < n; f++) { const d = frames[f].data; for (let i = 0; i < px; i++) L[f * px + i] = Math.round(255 * lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2])); }
   const gEv = Array.from({ length: n }, () => []);
   zigzag(px0, n, (p, f) => L[f * px + p] / 255, (p, fF, fX, tF, tX) => Math.abs(tX - fX) >= LUM_STEP - 1e-9 && Math.min(fX, tX) < LUM_DARK, (f, p) => gEv[f].push(p), LUM_STEP - 1e-9);
