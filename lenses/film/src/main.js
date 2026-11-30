@@ -383,6 +383,14 @@ async function start() {
     // (the full title is its text: the pill's padding and border draw nothing until it becomes the chip, so the labels keep the room they had before the slam)
     const cs = getComputedStyle(tm), iL = parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), iR = parseFloat(cs.paddingRight) + parseFloat(cs.borderRightWidth), iT = parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth), iB = parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth);
     slamBlocks = [{ x: (sw - w) / 2 + iL, y: TOP_FRAC * sh + iT, w: w - iL - iR, h: h - iT - iB }, { x: 24, y: chipY, w: w * CHIP_K, h: h * CHIP_K }];
+    // the title also travels from the full pose to the chip (it drops, then slides left, shrinking all the way): keep the labels clear of the whole sweep, a box that is the same for the life of the title,
+    // so a label never sits under the shrinking title and never moves while it shrinks (plan v3 decision 4; PR 60 validator P1-1). Sampled along the same path as above, at scale 1 for the first block.
+    let sx0 = Infinity, sy0 = Infinity, sx1 = -Infinity, sy1 = -Infinity;
+    for (let i = 0; i <= 20; i++) {
+      const q = i / 20, qy = sm(q / 0.5), qx = sm((q - 0.3) / 0.7), s = 1 + (CHIP_K - 1) * q, qxp = (sw - w) / 2 + (24 - (sw - w) / 2) * qx, qyp = TOP_FRAC * sh + (chipY - TOP_FRAC * sh) * qy;
+      sx0 = Math.min(sx0, qxp); sy0 = Math.min(sy0, qyp); sx1 = Math.max(sx1, qxp + w * s); sy1 = Math.max(sy1, qyp + h * s);
+    }
+    slamBlocks.push({ x: sx0, y: sy0, w: sx1 - sx0, h: sy1 - sy0 });
   }
   function fillEnd() {
     const out = story.outcome || {}, D = M.key.done;
