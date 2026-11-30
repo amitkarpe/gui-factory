@@ -1,6 +1,6 @@
 // Measures a lens in a real headless browser: how much of the stage moves (Motion) and whether it flashes (Flash). Plan v3 of Issue #56.
 //   node measure.mjs --lens lenses/arena/dist --stories /stories/demo-1.story.js,/stories/ops-change.story.js --what motion,flash [--out f.json]
-//   --what motion|flash|motion,flash   --speeds 1,2,4,8 (flash)   --themes light,dark (flash)   --runs 3 (motion)   --attempts 6   --width 480
+//   --what motion|flash|motion,flash   --speeds 1,2,4,8 (flash)   --themes light,dark (flash)   --runs 3 (motion)   --attempts 6   --width 480 (motion)   --flash-width 960 (flash)
 // How: headless Chrome at 1920x1080. The page is recorded as timestamped compositor frames (CDP screencast, scaled to --width px wide, PNG),
 // not as a screenshot loop. A 4x4 px element that flips colour on every animation frame is added (and left out of every measure), so a
 // still screen still paints and a dropped frame shows as a gap. A run is VALID only when no gap is over 20 ms from 0.5 wall s before the
@@ -185,12 +185,12 @@ async function main() {
   if (!lensDir) { console.error("usage: node measure.mjs --lens lenses/<name>/dist [--stories /stories/a.story.js,...] [--what motion,flash] [--out file.json]  (see the head of this file)"); process.exit(2); }
   const stories = (get("--stories") || "/stories/demo-1.story.js,/stories/deploy-rollback.story.js,/stories/ops-change.story.js,/stories/nextflow-run.story.js").split(",");
   const what = (get("--what") || "motion,flash").split(","), speeds = (get("--speeds") || "1,2,4,8").split(",").map(Number), themes = (get("--themes") || "light,dark").split(",");
-  const query = get("--lens-query", ""), runs = Number(get("--runs", 3)), attempts = Number(get("--attempts", 6)), width = Number(get("--width", 480)), out = get("--out");
+  const query = get("--lens-query", ""), runs = Number(get("--runs", 3)), attempts = Number(get("--attempts", 6)), width = Number(get("--width", 480)), flashWidth = Number(get("--flash-width", 960)), out = get("--out");
   QUERY = query;
   const stretches = (get("--stretches") || "before,load").split(",");
   const { srv, origin } = await serve(REPO, {});
   const browser = await chromium.launch({ channel: "chrome", headless: true });
-  const result = { lens: lensDir, when: new Date().toISOString(), width, limit: LIMIT, stories: {} };
+  const result = { lens: lensDir, when: new Date().toISOString(), width, flashWidth, limit: LIMIT, stories: {} };
   const save = () => { if (out) writeFileSync(out, JSON.stringify(result, null, 1)); };
   try {
     for (const sp of stories) {
@@ -200,7 +200,7 @@ async function main() {
         r.flash = [];
         for (const seg of flashSegments(story)) for (const theme of themes) for (const speed of speeds) {
           log(`${lensDir} ${sp} flash ${seg.name} ${theme} ${speed}x`);
-          const c = await flashCell(browser, origin, lensDir, sp, seg, speed, theme, attempts, width);
+          const c = await flashCell(browser, origin, lensDir, sp, seg, speed, theme, attempts, flashWidth);
           if (c.valid) log(`  general ${c.general.worst} (share at 3: ${(c.general.fractions.find((f) => f.flashes === 3)?.fraction ?? 0)}), red ${c.red.worst}`); else log("  INVALID after " + attempts + " attempts");
           r.flash.push(c); save();
         }
