@@ -1,7 +1,7 @@
 // Film lens: wiring. The story comes only through blocks/story; the clock, transport and window.__lens come from blocks/player.
 // Every visible text is a story value or a short lens word (button names). Story values reach the page only via textContent.
 import "./style.css";
-import { loadStory, storyPathFrom, stateAt, totals, createPlayer, mountControls, exposeLens, prefersCalm } from "./contract.js";
+import { loadStory, storyPathFrom, stateAt, totals, createPlayer, mountControls, exposeLens, prefersCalm, MOMENT } from "./contract.js";
 import { buildModel } from "./model.js";
 import { createWorld } from "./world.js";
 
@@ -304,6 +304,7 @@ async function start() {
     const txt = (id, on, v) => { const n = $(id); if (on && n.textContent !== v) n.textContent = v; n.classList.toggle("on", on); };
     txt("mtitle", titleOn, titleOn ? words(mo.title, 3) : "");
     $("mtitle").toggleAttribute("data-moment-title", titleOn); // the gate looks for the visible moment title (RESCUE_TITLE_EARLY)
+    poseTitle(titleOn && mo.type === "climax" ? t - mo.beat.t : null); // the slam is for the climax only: rescue and found titles keep their place
     // the aftermath sentence rides in the caption bar (the strip above the dock) through the pull-out, the held wide shot and the slow ease away (world.moment keeps the aftermath through that tail)
     const aft = show && !!mo.aftermath && (mp === "aftermath" || (mo.type === "rescue" && (rescueFleet ? greenAll : mp === "reveal"))) ? mo.aftermath : ""; // a rescue's line shows as its last server turns green
     if (aft && $("aft").textContent !== aft) $("aft").textContent = aft;
@@ -344,6 +345,31 @@ async function start() {
     // end card: at the "done" beat, or at the end of the timeline when the story has no "done"
     $("endcard").hidden = !endOn;
     if (endOn && !$("endcard").dataset.filled) fillEnd();
+  }
+  // Title slam (goal 5, plan v3 decision 4). The same #mtitle element, climax only. A pure function of story time d (seconds since the impact beat),
+  // so a seek and a replay agree. While it plays: for the first SLAM_S (1 wall second at 1x = MOMENT.slow story seconds, so 0.5 s at 2x and 0.125 s at 8x)
+  // it scales from SLAM_K to 1 over the lit scene (it grows upward from its bottom edge, so the effect line under it is never covered), then shrinks in SHRINK_S to a chip at the top left.
+  // A paused or stepped frame (and Calm) shows the settled state for that time: full size at scale 1, or the chip, never mid-scale; Calm cuts to the chip with no shrink.
+  const SLAM_S = MOMENT.slow, SHRINK_S = 0.075, SLAM_K = 1.3, CHIP_K = 0.3, TOP_FRAC = 0.17;
+  function poseTitle(d) {
+    const tm = $("mtitle");
+    if (d == null) { if (tm.classList.contains("slam")) { tm.classList.remove("slam", "chip"); tm.style.transform = ""; tm.style.removeProperty("--tm"); delete tm.dataset.pose; } return; }
+    tm.classList.add("slam"); // first: its padding and border are part of the size we measure
+    const w = tm.offsetWidth, h = tm.offsetHeight, sw = stageEl.clientWidth, sh = stageEl.clientHeight;
+    const live = player.playing && !view.calm; // moving only while the film plays and Calm is off
+    // the chip sits below the "What if" panel whenever that panel can show (it hides while the chrome is thin), and always below the header
+    const wi = $("whatif"), pr = wi.hidden || $("app").classList.contains("thin") ? null : wi.getBoundingClientRect(), chipY = pr ? Math.ceil(pr.bottom - stageEl.getBoundingClientRect().top) + 8 : 80;
+    let k = 1, m = 0; // k: slam scale; m: 0 = full title, 1 = chip
+    if (live) { if (d < SLAM_S) k = 1 + (SLAM_K - 1) * Math.pow(1 - Math.max(0, d) / SLAM_S, 3); else { const x = Math.min(1, (d - SLAM_S) / SHRINK_S); m = x * x * (3 - 2 * x); } }
+    else m = d < SLAM_S ? 0 : 1;
+    if (pr) k = Math.min(k, Math.max(1, (sw - 2 * (pr.right + 8)) / w)); // the panel is in view: a wide title does not grow into it
+    const fullY = TOP_FRAC * sh + h * (1 - k), fullX = (sw - w * k) / 2; // grows upward: the bottom edge stays where the full title sits
+    const sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    const mY = sm(m / 0.5), mX = sm((m - 0.3) / 0.7); // on its way to the chip it drops first and slides left after, so it never crosses the panel
+    const X = fullX + (24 - fullX) * mX, Y = fullY + (chipY - fullY) * mY, S = k + (CHIP_K - k) * m;
+    tm.classList.toggle("chip", m >= 1);
+    tm.style.transform = "translate(" + X.toFixed(1) + "px," + Y.toFixed(1) + "px) scale(" + S.toFixed(4) + ")"; tm.style.setProperty("--tm", m.toFixed(3));
+    tm.dataset.pose = m >= 1 ? "chip" : k > 1 ? "slam" : m > 0 ? "shrink" : "full"; // for tests and the validator: the pose this frame
   }
   function fillEnd() {
     const out = story.outcome || {}, D = M.key.done;
