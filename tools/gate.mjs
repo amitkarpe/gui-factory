@@ -14,6 +14,7 @@ import { backgroundLuminance } from "./png.mjs";
 import { stateAt, holdSeconds, nowText } from "../blocks/story/stateAt.mjs";
 import { momentAt, RESCUE } from "../blocks/story/moment.mjs";
 import { parseStory, checkStoryPath } from "../blocks/story/load.mjs";
+import { timeAtWall } from "./approach-times.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(TOOLS, "..");
@@ -437,6 +438,23 @@ async function runStory(browser, origin, a11y, storyPath, primaryStrings, isPrim
     await lens("seek", +(climax.t - 0.25).toFixed(2));
     await frames2(page);
     await check("anticipation");
+  }
+
+  // 5b2. The approach (goal 5): the 4 wall seconds before the climax beat (player.approach). The gate visits 4, 3 and 2.2 wall seconds before
+  // the impact (the start of the approach when it is shorter), paused, with every check of a tour state, so R14 covers labels under the
+  // push-in and the caption is checked in the lead-in, where it is still the running beat's line. The times come from bisecting player.approach(t).wall.
+  if (climax) {
+    const seen = new Set();
+    for (const w of [4, 3, 2.2]) {
+      const t = timeAtWall(story, w);
+      if (t === null) break;
+      const at = Math.ceil(t * 1000 - 1e-9) / 1000; // rounded up: never a hair before the start of the approach
+      if (seen.has(at)) continue; // a short approach: the visits are the same moment
+      seen.add(at);
+      await lens("seek", at);
+      await frames2(page);
+      await check(`approach ${w}`);
+    }
   }
 
   // 5c. Inside a rescue while red items remain (momentAt().titleOn is false): the moment title waits for the last one to turn green.

@@ -93,6 +93,16 @@ switch (fault) {
     const m = ref && momentAt(ref.story, s.t);
     el.textContent = m && m.type === "rescue" ? m.title : ""; el.hidden = !el.textContent;
   }; break;
+  // Goal 5: only in the first part of the approach (more than 2.5 wall s before the climax; the last 2 wall s are the anticipation, which the
+  // old "anticipation" visit already covers). The gate's visits at 4 and 3 wall s must see them.
+  case "approach-overlap": hook = () => {
+    const a = ref && ref.player.approach();
+    document.querySelectorAll(".actor + .actor").forEach((e) => { e.style.marginLeft = a && a.wall > 2.5 ? "-40px" : ""; });
+  }; break;
+  case "approach-caption": hook = (s) => { // the cause shows in the lead-in, where the caption is still the running beat's line
+    const a = ref && ref.player.approach();
+    if (a && a.wall > 2.5) document.getElementById("now").textContent = "The cause shows up too early.";
+  }; break;
   case "": break;
   default: throw new Error("unknown fault " + fault);
 }
@@ -105,4 +115,4 @@ const lateError = once(() => console.error("planted fault: a console error late 
 const leave = once(() => { location.href = "/tools/fixtures/stub-lens/index.html"; });
 
 opt.renderHook = (s, lens) => hook(s, lens);
-start(opt).then((r) => { if (["ahead-in-play", "prefix-when-paused", "behind-in-play", "rescue-title-early"].includes(fault)) { ref = r; r.player.on("play", () => { pausedAt = Infinity; r.render(); }); r.player.on("pause", () => { pausedAt = performance.now(); r.render(); setTimeout(r.render, 350); }); } }).catch((e) => { document.getElementById("now").textContent = "This story could not be loaded."; throw e; });
+start(opt).then((r) => { if (["ahead-in-play", "prefix-when-paused", "behind-in-play", "rescue-title-early", "approach-overlap", "approach-caption"].includes(fault)) { ref = r; r.player.on("play", () => { pausedAt = Infinity; r.render(); }); r.player.on("pause", () => { pausedAt = performance.now(); r.render(); setTimeout(r.render, 350); }); } }).catch((e) => { document.getElementById("now").textContent = "This story could not be loaded."; throw e; });

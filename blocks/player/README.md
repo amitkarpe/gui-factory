@@ -30,6 +30,8 @@ const lens = exposeLens(p, { onDepth: (n) => draw(p.state()), onCalm: (on) => dr
 | `state()` | `{t, beatId, stage, now, depth, calm, playing, speed, mode}`; `t, beatId, stage, now` equal `stateAt(t)` |
 | `labels()` | Canvas and WebGL lenses: their drawn label boxes `[{x, y, w, h, text}]` in CSS pixels (pass `labels` to `exposeLens`). DOM lenses: `[]` |
 
+**`player.approach(t)`**: `{wall, p}` or `null`: `wall` is the wall seconds at 1x left until the climax beat, from the player's own clock (the slower of the beat hold and the moment rate); `p = 1 - wall/span` runs 0 to 1 over `APPROACH.span` (4 wall s at 1x; shorter when the story starts later or a found or rescue moment is still showing). It is `null` before the approach, from the climax beat on, with moments off, and for a story without a climax. It reads the clock and never moves it. A countdown in a lens is `wall / speed`, one decimal. Tests: `tools/test/approach.test.mjs`.
+
 The page also marks: `data-wow="now"` (shows `now`), `data-wow="phase"` (shows the stage name), `data-wow="theme"` (one click: light/dark), `data-wow="calm"` (the Calm switch), `data-wow="label"` (labels, for the overlap check), `data-wow="stage"` (the scene only: the box that holds the labelled shapes, never the header, the caption bar or the controls; the gate counts labels in it), `data-wow="finding"`, `data-wow="primary"` (the play button).
 
 Keys: Space play/pause, Left/Right previous/next beat, Up/Down speed, Home/End. A focused slider keeps its own arrows; Space on it plays and pauses. `onPlayerKey(p, event)` is the handler.

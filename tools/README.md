@@ -21,6 +21,8 @@ node capture.mjs --name xray --path /lenses/xray/dist/index.html --story /storie
 | `a11y/axe.mjs` | Accessibility engine plug-in (`--a11y <name>` swaps it; contract in the file) |
 | `png.mjs` | Reads screenshots for the light and dark checks |
 | `url-allow.txt` | Exact URLs allowed in request places of a `dist/` (the validator reviews it) |
+| `measure.mjs` | Motion and flash of a lens in headless Chrome (below). `flash.mjs` is its WCAG 2.2 flash detector, `measure-core.mjs` its pure parts, `approach-times.mjs` where the approach is |
+| `test-measure.mjs` | `npm run measure:selftest`: the tool on `fixtures/measure-lens`, which moves and flashes by a known amount |
 | `fixtures/` | Stub lens, bad lens, 3 small stories (served under `/stories/` for the self-test only) |
 
 ## The tour (each story; default demo-1, the shuffled demo-1, the Ops story)
@@ -59,6 +61,17 @@ Load in a fresh profile with a **dark OS** → 1 s → 5 s (beat hold at 1x, ali
 | notices, fps | `NOTICES_MISSING` `NOTICES_INCOMPLETE` `NOTICES_LICENSE`; `FPS_LOW` (only with `--headed`) |
 
 The JSON marks R7, R10-R13 as `CRITIC` and R2, R4, R8, R9, R12's cold-user trial, R15 beyond the engine and R19 as `NOT CHECKED`, never PASS.
+
+## measure.mjs: motion and flash
+
+`node measure.mjs --lens lenses/<name>/dist --stories /stories/demo-1.story.js,... --what motion,flash --out result.json` (also `--speeds 1,2,4,8`, `--themes light,dark`, `--runs 3`, `--attempts 6`, `--stretches before,load`, `--width 480` for motion, `--flash-width 960` for flash). Headless Chrome at 1920x1080, one lens at a time on an idle machine. It needs `window.__lens` (the same contract as the gate) and the stage marked `data-wow="stage"`.
+
+- **Recording.** Timestamped compositor frames (CDP screencast, PNG, scaled to 480 px wide for motion and 960 px wide for flash), not a screenshot loop. A 4x4 px element that flips colour on every animation frame is added and left out of every measure, so a still screen still paints and a dropped frame shows as a gap.
+- **Valid run.** No gap over 20 ms from 0.5 wall s before the climax to the end of the reveal and through every rescue, and none over 50 ms elsewhere (the first 0.5 s after play is warm-up). An invalid run is thrown away and run again (`--attempts`). When no attempt is valid the cell says `valid: false` with the gaps and where (story time); its `unvalidated` reading is for information only. Nothing is relaxed.
+- **Motion** (1x). `before`: the 4 wall s before the climax beat; `load`: 5 to 7 s after play starts from 0. Per 0.5 s window: the mean, over every frame that starts in it, of the share of stage pixels that changed by more than 16/255 (any of R, G, B) between that frame and the frame nearest 0.25 s later by time stamp; both frames lie inside the stretch. The stage is the nearest box around `data-wow="stage"` that the camera does not move. Left out: the caption (`data-wow="now"`), moment title, counters and top bar, act card, target card, finding card, and anything a lens marks `data-measure-mask`. A cell's value is its worst window; 3 runs give the median and the spread.
+- **Flash** (real playback at 1, 2, 4, 8x, light and dark). From before the approach to after the reveal, and across every rescue. WCAG 2.2 general flash (0.1 luminance, darker state below 0.80) and red flash (R/(R+G+B) at least 0.8, more than 0.2 apart in u'v'), per pixel; a flash counts when it fills at least 25% of some 341x256 CSS px rectangle; pass = at most 2 of each in any 1 s window. The result gives the worst count, where (story time and rectangle) and, per count, the largest share of a rectangle, so the margin is visible.
+- **Proof of the detector** (`npm test`, `test/flash.test.mjs`): fails a 3 Hz strobe, general and red; passes 1 Hz; catches a strobe filling only 30% of one rectangle (not 20%); sees one 37 ms pulse as one flash at any frame phase. `npm run measure:selftest` runs the whole tool on a fixture lens.
+- **Limits.** The fine-pattern exception of WCAG is not applied (the count stays on the safe side). Black is taken as the neutral white point for u'v'. Red transitions are followed on the distance to pure red, so two colours at the same distance from red in different directions are not told apart. Flash frames are 960 px wide. At 480 px the 25% area share was 3 to 12 points lower and a count near the limit could pass (PR 61 validator: Film demo-1 at 1x, 6 flashes at full size, 5 at 480 px). The PR 61 re-validator compared 960 px with full size on four cells at 1x, light: pass or fail agreed on all, counts were equal except Film demo-1 (6 at full size; 5 in 4 of 5 runs at 960 px). 960 px is not full size, so a cell whose share of a rectangle at the third flash is between 20% and 30% needs a full-size re-count, and until it has one that cell counts as not measured, never as passed. The reversal rule (a retrace of 0.1 luminance or 0.2 u'v') can also read one flash fewer than a more conservative reading when a 1 s window cuts a long leg (PR 61 validator: Arena nextflow-run 1x dark, 22.4% of a rectangle at full size with this detector, 26.0% with the earlier one). The screencast sees the compositor's frames, not a monitor.
 
 ## Honest limits
 
