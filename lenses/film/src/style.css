@@ -141,6 +141,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #mtitle { top: 17%; font-size: 76px; line-height: 1.05; font-weight: 900; letter-spacing: -.01em; }
 :root[data-theme] #mtitle { color: var(--hot); }
 #mtitle::after { content: ""; display: block; height: 5px; width: 120px; margin: 10px auto 0; border-radius: 3px; background: var(--hot, var(--red)); }
+/* the climax title slam (main.js poseTitle): the same element, placed by an inline transform from story time. --tm is 0 for the full title and 1 for the chip (a card pill; the bar under the words goes). */
+#mtitle.slam { left: 0; top: 0; transform-origin: 0 0; padding: .06em .35em; border: 3px solid color-mix(in srgb, var(--line2) calc(var(--tm, 0) * 100%), transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--card) calc(var(--tm, 0) * 100%), transparent); }
+#mtitle.slam::after { opacity: calc(1 - var(--tm, 0)); }
+#mtitle.slam.chip::after { display: none; }
 #mflow { top: calc(17% + 112px); font-size: 24px; font-weight: 700; }
 /* the aftermath sentence rides in the caption bar (a strip on top of the dock), not on the stage: the stage keeps its 8 words */
 #aft { --hot: var(--red); position: absolute; z-index: 6; left: 24px; right: 24px; top: -52px; display: flex; align-items: center; gap: 12px; padding: 9px 16px; background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--hot); border-radius: 12px; box-shadow: var(--shadow); font-size: 21px; line-height: 1.25; font-weight: 700; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .35s ease, visibility 0s .35s; }
