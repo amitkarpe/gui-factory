@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseStory } from "../../blocks/story/load.mjs";
-import { GAP_MS, STEP, median, spread, strictRanges, storyAt, checkGaps, changedShare, motionWindows } from "../measure-core.mjs";
+import { GAP_MS, STEP, median, spread, strictRanges, storyAt, checkGaps, changedShare, motionWindows, motionCellValue } from "../measure-core.mjs";
 import { climaxTime } from "../approach-times.mjs";
 
 const real = (name) => parseStory(readFileSync(fileURLToPath(new URL("../../stories/" + name + ".story.js", import.meta.url)), "utf8"));
@@ -80,4 +80,11 @@ test("a pair never reaches past the end of the stretch (the impact flash must no
   const times = []; for (let i = 0; i < 150; i++) times.push(i / 60);
   const w = motionWindows(times.map(frame), 1, { x0: 0, y0: 0, x1: 1, y1: 1 }, 0, 1.9);
   assert.ok(w.every((x) => !x.pairs || x.value === 0), JSON.stringify(w));
+});
+
+test("a motion cell's value is its stillest window, the busiest is kept apart; windows with no frame pair do not count (baseline of 1 Dec 2026)", () => {
+  const wins = [{ value: 0.0128, pairs: 30 }, { value: 0.005, pairs: 30 }, { value: 0.271, pairs: 30 }, { value: 0, pairs: 0 }];
+  assert.deepEqual(motionCellValue(wins), { still: 0.005, busiest: 0.271 });
+  assert.equal(motionCellValue([{ value: 0, pairs: 0 }]), null);
+  assert.equal(motionCellValue([]), null);
 });

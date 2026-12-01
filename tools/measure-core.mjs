@@ -80,3 +80,10 @@ export function motionWindows(frames, w, region, from, to, maskFor = () => null)
   }
   return out;
 }
+
+/** A motion cell's value from its 0.5 s windows (each { value 0..1, pairs }): the plan's "worst window" for a floor is the STILLEST one
+ *  (a stretch must never go near-still); the busiest is kept for information. null when no window has a frame pair. */
+export function motionCellValue(wins) {
+  const v = wins.filter((x) => x.pairs).map((x) => x.value);
+  return v.length ? { still: Math.min(...v), busiest: Math.max(...v) } : null;
+}
