@@ -22,7 +22,7 @@ import { parseStory } from "../blocks/story/load.mjs";
 import { MOMENT, RESCUE } from "../blocks/story/moment.mjs";
 import { approachWindow, climaxTime, timeAtWall } from "./approach-times.mjs";
 import { detectFlashes, LIMIT } from "./flash.mjs";
-import { checkGaps, strictRanges, storyAt, motionWindows, median, spread } from "./measure-core.mjs";
+import { checkGaps, strictRanges, storyAt, motionWindows, motionCellValue, median, spread } from "./measure-core.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url)), REPO = resolve(TOOLS, "..");
 const VW = 1920, VH = 1080;
@@ -152,14 +152,15 @@ async function motionCell(browser, origin, lensDir, storyPath, stretch, runs, at
       if (from === null || to === null) return { value: NaN, windows: [], error: "never reached the climax beat" };
       if (process.env.MEASURE_DEBUG) { const mf = makeMaskFor(rec, w, h)(from, from + 0.3); let c = 0; for (const v of mf) c += v; log(`    debug: frame ${w}x${h}, region ${JSON.stringify(reg)}, mask covers ${(c / (w * h) * 100).toFixed(1)}%, from ${(from - rec.playE).toFixed(2)} to ${(to - rec.playE).toFixed(2)} after play, rects ${rec.rects.length}, frames ${frames.length}, first ${(frames[0].ts - rec.playE).toFixed(2)}`); }
       const wins = motionWindows(frames, w, reg, from, to, makeMaskFor(rec, w, h));
-      return { value: Math.max(...wins.filter((x) => x.pairs).map((x) => x.value)), windows: wins.map((x) => ({ at: +(x.t0 - from).toFixed(2), value: +(x.value * 100).toFixed(2), pairs: x.pairs })), note, region: { px: reg, frame: [w, h] } };
+      const cv = motionCellValue(wins); if (!cv) return { value: NaN, windows: [], error: "no window had a frame pair" };
+      return { value: cv.still, busiest: cv.busiest, windows: wins.map((x) => ({ at: +(x.t0 - from).toFixed(2), value: +(x.value * 100).toFixed(2), pairs: x.pairs })), note, region: { px: reg, frame: [w, h] } };
     }, attempts);
     results.push(res);
     if (res.valid) { vals.push(res.value); log(`  ${stretch} run ${r}: ${(res.value * 100).toFixed(2)}% (${res.gaps.frames} frames, worst gap strict ${res.gaps.worstStrict} ms)`); }
     else log(`  ${stretch} run ${r}: INVALID after ${attempts} attempts`);
   }
   const ok = vals.length === runs;
-  return { stretch, median: ok ? +(median(vals) * 100).toFixed(2) : null, min: ok ? +(spread(vals).min * 100).toFixed(2) : null, max: ok ? +(spread(vals).max * 100).toFixed(2) : null, runs: results };
+  return { stretch, median: ok ? +(median(vals) * 100).toFixed(2) : null, busiestMedian: ok ? +(median(results.map((x) => x.busiest)) * 100).toFixed(2) : null, min: ok ? +(spread(vals).min * 100).toFixed(2) : null, max: ok ? +(spread(vals).max * 100).toFixed(2) : null, runs: results };
 }
 
 // ---- Flash ----
