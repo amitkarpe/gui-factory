@@ -52,7 +52,7 @@ your process  ->  one story file (data, no code)  ->  any lens plays it
 
 You write **one story file**. You write no lens code.
 
-1. **Clone** this repo (read only for you; it is private): `gh repo clone amitkarpe/gui-factory`.
+1. **Clone** this repo (read only for you): `gh repo clone amitkarpe/gui-factory`.
 2. **Write** `stories/<your-name>.story.js`. Copy [`stories/nextflow-run.story.js`](stories/nextflow-run.story.js)
    (a pipeline run: 4 actors, 3 steps, one retry, no security finding) and change it. The full example is
    [`stories/demo-1.story.js`](stories/demo-1.story.js). Fields and allowed values: [docs/STORY-FORMAT.md](docs/STORY-FORMAT.md).
