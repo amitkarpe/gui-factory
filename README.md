@@ -2,6 +2,28 @@
 
 Turn any technical process into a story people can **watch, pause and explore**: no logs, no slides.
 
+![Film lens playing the "more memory in DEV" story: step 5 of 7, with play, speed and four depths](lenses/film/shots/final-ops.jpg)
+
+## Try it in 2 minutes
+
+You need Python 3 and a browser. Nothing is installed and nothing is sent out.
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Then open `http://127.0.0.1:8000/lenses/arena/dist/index.html?story=/stories/ops-change.story.js`.
+Swap `arena` for `xray`, or for `film` (3D, needs a GPU; the picture above), to see the same story in another lens.
+Press play, change the speed, then go deeper.
+
+## What it shows
+
+- **One story file, three players.** A process is written once as data. No lens code changes per story.
+- **A gate, not an opinion.** One script proves a lens works offline, sends nothing out, has 0 console errors and
+  0 serious accessibility issues ([tools/README.md](tools/README.md)).
+- **Built by a small team of AI agents** with a written intent, a policy, review rounds and proof pages
+  ([docs/proof/](docs/proof/)). Scores and misses are recorded as they are, including where the Film lens fell short.
+
 ## Vision
 
 Interns, junior engineers, Ops and test engineers cannot learn a complex process from logs. A GUI that shows what is
@@ -82,3 +104,7 @@ answers on the Issue. Do not push or send PRs here; that is how this factory lea
 | `docs/` | Story format, research, lifecycle |
 
 For agents: start at [AGENTS.md](AGENTS.md). Authority: [POLICY.md](POLICY.md). Live work: [GOALS.md](GOALS.md).
+
+## Licence
+
+Apache License 2.0. See [LICENSE](LICENSE). Each lens keeps its own `THIRD-PARTY-NOTICES`.
